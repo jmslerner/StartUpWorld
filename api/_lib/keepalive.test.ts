@@ -256,6 +256,24 @@ describe("keepalive: failures are loud", () => {
     for (const secret of ["s3cret", "0ther", "db.example.com", "db2.example.com"]) expect(logged()).not.toContain(secret);
   });
 
+  it("keeps a password out of the log when the server repeats a login it does not know", async () => {
+    // A server that does not know AUTH repeats its arguments, the user and the password, and that reply can reach a
+    // command waiting behind the login. A working database never sends it; if one does, the log keeps the reason only.
+    const reply = "ERR unknown command 'AUTH', with args beginning with: 'default' 's3cret' ";
+    const scheduled = fakeRedis();
+    scheduled.set.mockRejectedValue(new Error(reply));
+    useRedis(scheduled);
+    expect((await call({ userAgent: SCHEDULER })).status).toBe(503);
+    expect(logged()).toContain("scheduled write failed, trying once more: ERR unknown command 'AUTH', with args beginning with: [not logged]");
+    expect(logged()).toContain("Redis command failed: ERR unknown command 'AUTH', with args beginning with: [not logged]");
+
+    const read = fakeRedis();
+    read.get.mockRejectedValue(new Error(reply));
+    useRedis(read);
+    expect((await call()).status).toBe(503);
+    expect(logged()).not.toContain("s3cret");
+  });
+
   it("says why when the error has no message of its own (a connection refused on every address)", async () => {
     const redis = fakeRedis();
     redis.get.mockRejectedValue(

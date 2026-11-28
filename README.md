@@ -137,8 +137,7 @@ deployed, with the daily request described below, so the database is not taken a
 ### Leaderboard database
 
 The leaderboard and the graveyard (`api/`) store their data in Redis. Connect a Redis store to the Vercel project
-(Storage tab) so the functions get a `REDIS_URL` or `KV_URL` variable; without a reachable database they answer 503 and the
-game shows the leaderboard as offline.
+(Storage tab) so the functions get a `REDIS_URL` or `KV_URL` variable; without a reachable database they answer 503.
 
 With a connection, a request can still fail: the database refuses a command or does not answer it within 3 seconds, a
 stored entry cannot be read, or the request's own body cannot be read. The function then answers 500 and writes one line
@@ -150,7 +149,8 @@ command. The function adds nothing to it from the request or from the stored ent
 A free Redis database is taken away when nothing uses it: Upstash archives one after 30 days without activity, and its
 terms allow deleting one after a week without requests. To prevent that, `vercel.json` schedules one request a day to
 `/api/keepalive`, which writes a timestamp to the database. If the write fails, the same run tries it once more, on a
-new connection when the old one had stopped answering.
+new connection when the old one had stopped answering. Its log lines say why a write or a read failed, cleaned the same
+way: no connection string, and none of the arguments a database repeats when it does not know a command.
 
 To check that the schedule is working, open `/api/keepalive` in a browser:
 
