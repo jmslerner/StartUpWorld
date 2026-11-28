@@ -1,5 +1,8 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
+import { describeErrorWithoutArguments } from "./_lib/describeError.js";
 import { getRedis, withReplyDeadline } from "./_lib/redis.js";
+import { readBody } from "./_lib/requestBody.js";
+import { parseStoredEntry } from "./_lib/storedEntry.js";
 import { validateLeaderboard } from "./_lib/validate.js";
 
 const LEADERBOARD_KEY = "leaderboard";
@@ -16,12 +19,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (req.method === "GET") {
       // ZRANGE with REV returns highest scores first
       const raw = await withReplyDeadline(redis, redis.zRange(LEADERBOARD_KEY, 0, MAX_ENTRIES - 1, { REV: true }));
-      const entries = raw.map((e) => JSON.parse(String(e)));
+      const entries = raw.map((stored, index) => parseStoredEntry(stored, index));
       return res.json({ entries });
     }
 
     if (req.method === "POST") {
-      const data = validateLeaderboard(req.body);
+      const data = validateLeaderboard(readBody(req));
       if (!data) {
         return res.status(400).json({ error: "Invalid submission" });
       }
@@ -67,7 +70,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     return res.status(405).json({ error: "Method not allowed" });
-  } catch {
+  } catch (err) {
+    console.error(`leaderboard: request failed: ${describeErrorWithoutArguments(err)}`);
     return res.status(500).json({ error: "Internal server error" });
   }
 }
