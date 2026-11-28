@@ -137,8 +137,7 @@ deployed, with the daily request described below, so the database is not taken a
 ### Leaderboard database
 
 The leaderboard and the graveyard (`api/`) store their data in Redis. Connect a Redis store to the Vercel project
-(Storage tab) so the functions get a `REDIS_URL` or `KV_URL` variable; without a reachable database they answer 503 and the
-game shows the leaderboard as offline.
+(Storage tab) so the functions get a `REDIS_URL` or `KV_URL` variable; without a reachable database they answer 503.
 
 With a connection, a request can still fail: the database refuses a command or does not answer it within 3 seconds, a
 stored entry cannot be read, or the request's own body cannot be read. The function then answers 500 and writes one line
