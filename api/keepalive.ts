@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { describeError } from "./_lib/describeError.js";
+import { describeErrorWithoutArguments } from "./_lib/describeError.js";
 import { getRedis, withReplyDeadline } from "./_lib/redis.js";
 
 // A free Redis database is taken away when nothing uses it: Upstash archives one after 30 days without activity, and
@@ -57,7 +57,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         // a second try. A connection that had stopped answering was dropped by the deadline, and getRedis() opens a
         // new one; one that had been closed is reconnecting by now. Readers get no second try: a monitor asks again
         // by itself.
-        console.warn(`keepalive: scheduled write failed, trying once more: ${describeError(err)}`);
+        console.warn(`keepalive: scheduled write failed, trying once more: ${describeErrorWithoutArguments(err)}`);
         const again = await getRedis();
         if (!again) throw new Error("no connection for the second try");
         await withReplyDeadline(again, again.set(LAST_PING_KEY, now));
@@ -78,7 +78,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
     return res.json({ ok: true, scheduled: false, lastScheduledPing, hoursSinceLastPing });
   } catch (err) {
-    console.error(`keepalive: Redis command failed: ${describeError(err)}`);
+    console.error(`keepalive: Redis command failed: ${describeErrorWithoutArguments(err)}`);
     return res.status(503).json(UNAVAILABLE);
   }
 }

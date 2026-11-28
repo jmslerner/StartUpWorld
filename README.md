@@ -150,7 +150,8 @@ command. The function adds nothing to it from the request or from the stored ent
 A free Redis database is taken away when nothing uses it: Upstash archives one after 30 days without activity, and its
 terms allow deleting one after a week without requests. To prevent that, `vercel.json` schedules one request a day to
 `/api/keepalive`, which writes a timestamp to the database. If the write fails, the same run tries it once more, on a
-new connection when the old one had stopped answering.
+new connection when the old one had stopped answering. Its log lines say why a write or a read failed, cleaned the same
+way: no connection string, and none of the arguments a database repeats when it does not know a command.
 
 To check that the schedule is working, open `/api/keepalive` in a browser:
 
