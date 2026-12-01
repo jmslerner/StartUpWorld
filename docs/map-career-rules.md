@@ -148,6 +148,11 @@ The owner approved rulings 1 and 2 on 30 Nov 2026.
     draws, the year's end throws.
 20. A year resolved after the game's end changes nothing: the state is returned as it is, with the career's closed
     log and a map log of the usual shape in which nothing happened.
+21. A poach succeeds when `nextFloat01(streamSeed(seed, turn, STREAM.mapAction, companyId)).value < chance`: its roll
+    is keyed by the seed, the year and the company. A company poaches at most once a year, so the key is unique. This
+    replaces B2's key for a poach, the count of the company's actions in the year, under which a free `settings`
+    action before a poach changed its roll. `actionSeed` keeps B2's key for the rolls later phases add.
+    (the owner, 1 Dec 2026)
 22. The baseline bot opens a branch only when at least `baseline.minWorkers` people would still be at work
     afterwards: its head count, less the people off work now (ruling 6), less the new branch's `offices.staff`, is at
     least `baseline.minWorkers`. Rivals are not changed. (the owner, 1 Dec 2026)

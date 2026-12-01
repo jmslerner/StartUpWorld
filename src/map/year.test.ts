@@ -2,10 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { MapCareerConfig } from "../config";
 import { rulesForTurn } from "../engine/career";
 import { departmentWork, effectiveWork, poachChance, raiseAmount, round6, splitByWeights, valuationOf } from "../engine/formulas";
-import { nextFloat01 } from "../engine/rng";
+import { nextFloat01, STREAM, streamSeed } from "../engine/rng";
 import { BLITZ, BOOT, HUMAN, INCUMBENT, seedWhere } from "../engine/testKit";
 import type { Company, CompanyCareer, CompanyId, CompanyReport, DatedCard, Plan } from "../engine/types";
-import { actionSeed } from "./actions";
 import { freshFog } from "./fog";
 import { tilesWithin } from "./hex";
 import { spreadByWeights } from "./market";
@@ -236,7 +235,7 @@ describe("the year's settings", () => {
     // the player's home, then poaches one of them.
     const state = withTeam(board([branch(HUMAN, POWER), branch(INCUMBENT, HOME)]), HUMAN, 6, 1);
     const chance = poachChance(company(state, INCUMBENT).hype, company(state, HUMAN).hype, RULES);
-    const seed = seedWhere((candidate) => nextFloat01(actionSeed(candidate, 1, INCUMBENT, 0)).value < chance);
+    const seed = seedWhere((candidate) => nextFloat01(streamSeed(candidate, 1, STREAM.mapAction, INCUMBENT)).value < chance);
     const played = playYear(
       state,
       {

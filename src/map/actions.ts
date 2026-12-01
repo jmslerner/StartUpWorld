@@ -1,6 +1,7 @@
-// The actions of a turn (docs/map-career-rules.md, B2 and B7): why one is blocked, and what it does at once. Each
-// action rolls from its own stream, so the same action at the same point always rolls the same. An action is written
-// into its mover's year book with its events; the year's end (endYear) reads the book.
+// The actions of a turn (docs/map-career-rules.md, B2 and B7): why one is blocked, and what it does at once. A poach
+// rolls from a stream keyed by the seed, the year and the company (ruling 21), so the same poach always rolls the same,
+// whatever the company did before it. An action is written into its mover's year book with its events; the year's
+// end (endYear) reads the book.
 
 import { MAP_CAREER } from "../config";
 import type { MapCareerConfig } from "../config";
@@ -14,7 +15,11 @@ import { campaignCost, climateFor, offWork, openingCost } from "./money";
 import { citiesInRange, officesOf, sharedCities } from "./reach";
 import type { MapAction, MapCareerState, MapEvent, MapState, MapStep, YearBook } from "./types";
 
-/** The seed of a company's action in a year: its own stream, then the action's index among the company's that year. */
+/**
+ * The seed of a company's action in a year: its own stream, then the action's index among the company's that year
+ * (B2). Kept for the rolls later phases add; the poach no longer uses it, since a free settings action before a poach
+ * would change its index (ruling 21).
+ */
 export const actionSeed = (seed: number, turn: number, companyId: CompanyId, actionIndex: number): number =>
   streamSeed(streamSeed(seed, turn, STREAM.mapAction, companyId), actionIndex, STREAM.mapAction);
 
@@ -292,7 +297,8 @@ const effectOf = (
       const target = state.companies[targetId] as Company;
       const cost = costOf(state, companyId, action, config);
       const chance = poachChance(company.hype, target.hype, rules);
-      const roll = nextFloat01(actionSeed(seed, turn, companyId, map.actionsTaken[companyId] as number)).value;
+      // One poach a year, so the seed, the year and the company key it alone (ruling 21).
+      const roll = nextFloat01(streamSeed(seed, turn, STREAM.mapAction, companyId)).value;
       const success = roll < chance;
       const paid = pay(state, companyId, cost, "poaching");
       const booked = withBook(paid.map, companyId, (book) => ({ ...book, poach: { targetId, chance, success } }));

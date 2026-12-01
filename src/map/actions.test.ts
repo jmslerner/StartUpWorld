@@ -85,8 +85,10 @@ const qualifiedYear = (): MapCareerState => {
   return opened({ ...game, companies: qualify(game, 0).companies });
 };
 
-/** Company 0's poach roll in turn 1 at an action index. */
-const roll = (seed: number, index: number): number => nextFloat01(actionSeed(seed, 1, 0, index)).value;
+/** Company 0's poach roll in turn 1: keyed by the seed, the year and the company (ruling 21). */
+const roll = (seed: number): number => nextFloat01(streamSeed(seed, 1, STREAM.mapAction, 0)).value;
+/** What company 0's roll in turn 1 would be under B2's key, by the count of its actions before it. */
+const indexedRoll = (seed: number, index: number): number => nextFloat01(actionSeed(seed, 1, 0, index)).value;
 /** Company 0 (hype 10) poaching the Incumbent (hype 20). */
 const CHANCE = poachChance(10, 20, RULES);
 const seedWhere = (wanted: (seed: number) => boolean): number => {
@@ -475,23 +477,35 @@ describe("applyAction: what each action does", () => {
     expectBlocked(poached, 0, { kind: "poach", targetId: 3 }, "One poach a year.");
   });
 
-  it("a poach rolls the same when replayed, and differently at another action index", () => {
+  it("a poach rolls the same when replayed", () => {
     expect(CHANCE).toBe(0.45);
-    const seed = seedWhere((s) => roll(s, 0) < CHANCE !== roll(s, 1) < CHANCE);
     const poach: MapAction = { kind: "poach", targetId: 3 };
     const state = year(SHARED);
-    const first = applyAction(state, 0, poach, seed, MAP_TEST);
-    const again = applyAction(state, 0, poach, seed, MAP_TEST);
-    expect(again).toEqual(first);
-    expect(book(first.state, 0).poach).toEqual({ targetId: 3, chance: CHANCE, success: roll(seed, 0) < CHANCE });
-    // After a settings action the poach is the company's second action: the roll at index 1.
-    const later = applyAction(act(state, 0, SETTINGS, seed), 0, poach, seed, MAP_TEST);
-    expect(book(later.state, 0).poach).toEqual({ targetId: 3, chance: CHANCE, success: roll(seed, 1) < CHANCE });
-    expect(book(later.state, 0).poach?.success).not.toBe(book(first.state, 0).poach?.success);
+    for (const seed of [1, 2, 3]) {
+      const first = applyAction(state, 0, poach, seed, MAP_TEST);
+      const again = applyAction(state, 0, poach, seed, MAP_TEST);
+      expect(again).toEqual(first);
+      expect(book(first.state, 0).poach).toEqual({ targetId: 3, chance: CHANCE, success: roll(seed) < CHANCE });
+    }
+  });
+
+  it("a poach rolls the same whatever the company did earlier in the turn", () => {
+    const poach: MapAction = { kind: "poach", targetId: 3 };
+    for (const works of [true, false]) {
+      // A seed where B2's key, the count of actions before the poach, would have changed the outcome.
+      const seed = seedWhere((s) => roll(s) < CHANCE === works && [1, 3].some((index) => indexedRoll(s, index) < CHANCE !== works));
+      const outcomes = [0, 1, 3].map((settings) => {
+        let state = year(SHARED);
+        for (let n = 0; n < settings; n++) state = act(state, 0, SETTINGS, seed);
+        expect(state.map.actionsTaken[0]).toBe(settings);
+        return book(applyAction(state, 0, poach, seed, MAP_TEST).state, 0).poach;
+      });
+      expect(outcomes).toEqual([0, 1, 3].map(() => ({ targetId: 3, chance: CHANCE, success: works })));
+    }
   });
 
   it("a poach that works takes the person at once", () => {
-    const seed = seedWhere((s) => roll(s, 0) < CHANCE);
+    const seed = seedWhere((s) => roll(s) < CHANCE);
     const state = year(SHARED);
     const step = applyAction(state, 0, { kind: "poach", targetId: 3 }, seed, MAP_TEST);
     expect(company(step.state, 3).headcount).toBe(company(state, 3).headcount - 1);
@@ -505,7 +519,7 @@ describe("applyAction: what each action does", () => {
   it("a poach is paid for whether or not it works", () => {
     const state = year(SHARED);
     for (const works of [true, false]) {
-      const seed = seedWhere((s) => roll(s, 0) < CHANCE === works);
+      const seed = seedWhere((s) => roll(s) < CHANCE === works);
       const step = applyAction(state, 0, { kind: "poach", targetId: 3 }, seed, MAP_TEST);
       expect(company(step.state, 0).cash).toBe(company(state, 0).cash - RULES.poach.cost);
       expect(book(step.state, 0).paid).toEqual({ offices: 0, campaigns: 0, poaching: 50_000 });
@@ -576,8 +590,8 @@ describe("applyAction: what each action does", () => {
       [0, { kind: "endTurn" }],
       [3, { kind: "endTurn" }],
     ];
-    // The poach is company 0's sixth action: a seed on which it works, so the target's book changes too.
-    const seed = seedWhere((s) => roll(s, 5) < CHANCE);
+    // A seed on which the poach works, so the target's book changes too.
+    const seed = seedWhere((s) => roll(s) < CHANCE);
     let state = year([...SHARED, { companyId: 0, cityId: 4, hq: false }], { users: 1_000, headcount: 5 });
     for (const [id, action] of steps) {
       const copy = structuredClone(state);
