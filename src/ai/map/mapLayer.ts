@@ -1,5 +1,5 @@
-// The map layer of a map bot (docs/map-career-rules.md, B14, and ruling 15): which order it takes next. In Phase 1 a
-// rival only expands; the baseline expands, and scouts when it will not. A bot reads its own company in full, its
+// The map layer of a map bot (docs/map-career-rules.md, B14, and rulings 15 and 22): which order it takes next. In
+// Phase 1 a rival only expands; the baseline expands, and scouts when it will not. A bot reads its own company in full, its
 // rivals and their offices only through `mapViewFor`, and demand only on tiles its fog has seen.
 //
 // A rival's choice rolls from the `mapCpu` stream, keyed by the company and advanced by the actions it has taken this
@@ -11,7 +11,7 @@ import { nextFloat01, STREAM, streamSeed } from "../../engine/rng";
 import type { Company, CompanyId } from "../../engine/types";
 import { actionBlocker } from "../../map/actions";
 import { tileDistance, tilesWithin } from "../../map/hex";
-import { branchRent, openingCost, yearNewUsers } from "../../map/money";
+import { branchRent, offWork, openingCost, yearNewUsers } from "../../map/money";
 import { branchesOf, cityOf, officesOf, presenceOf } from "../../map/reach";
 import type { City, MapAction, MapCareerState, MapCompanyView, TileIndex } from "../../map/types";
 import { mapViewFor } from "../../map/view";
@@ -101,8 +101,14 @@ const rivalExpansion = (
   return best === null ? null : { kind: "openOffice", cityId: best };
 };
 
-/** The baseline's expansion: the city whose branch reaches the most demand it does not reach yet, lowest id on a tie. */
+/**
+ * The baseline's expansion: the city whose branch reaches the most demand it does not reach yet, lowest id on a tie.
+ * None while a branch would leave fewer than `baseline.minWorkers` people at work (ruling 22): the head count less
+ * everyone off work now and the new branch's `offices.staff`.
+ */
 const baselineExpansion = (state: MapCareerState, companyId: CompanyId, config: MapCareerConfig): MapAction | null => {
+  const { headcount } = state.companies[companyId] as Company;
+  if (headcount - offWork(state, companyId, config) - config.map.offices.staff < config.map.baseline.minWorkers) return null;
   const { demand } = state.map.grid;
   const presence = presenceOf(state.map, companyId, config);
   let best: number | null = null;
@@ -120,7 +126,7 @@ const baselineExpansion = (state: MapCareerState, companyId: CompanyId, config: 
 /**
  * The office the company opens next, or null: among the seen cities in range where it may open one, the best score
  * above 0 that leaves it the runway it needs. A computer seat scores as a rival, with its style's weights, and never
- * passes its style's most branches; any other seat scores as the baseline.
+ * passes its style's most branches; any other seat scores as the baseline, and keeps its people at work.
  */
 export const expandChoice = (state: MapCareerState, companyId: CompanyId, seed: number, config: MapCareerConfig): MapAction | null => {
   const { controller } = state.companies[companyId] as Company;

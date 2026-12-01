@@ -144,10 +144,13 @@ The owner approved rulings 1 and 2 on 30 Nov 2026.
     draws, the year's end throws.
 20. A year resolved after the game's end changes nothing: the state is returned as it is, with the career's closed
     log and a map log of the usual shape in which nothing happened.
+22. The baseline bot opens a branch only when at least `baseline.minWorkers` people would still be at work
+    afterwards: its head count, less the people off work now (ruling 6), less the new branch's `offices.staff`, is at
+    least `baseline.minWorkers`. Rivals are not changed. (the owner, 1 Dec 2026)
 
 ## Numbers added to B18
 
-Four numbers are not in the design's table (B18) and were added so that the rules above have a number to read.
+Five numbers are not in the design's table (B18) and were added so that the rules above have a number to read.
 
 | Number | Value | Why |
 |---|---|---|
@@ -155,6 +158,7 @@ Four numbers are not in the design's table (B18) and were added so that the rule
 | `cpu.rentYears` | 3 | The years of a branch's rent that an expand score subtracts (ruling 15). B14 says "3 years' rent" in the text; it is a number, so it lives in the config. |
 | `cpu.favour` | 0.25 | The share a favoured city type adds to an expand score (ruling 15). B14 says a personality "favours" some types but gives no size. |
 | `sim.leaderYear` | 2010 | The year whose leader is checked against `leaderHoldsBelow`: the career's own year, kept so the map's simulator reads the same checkpoint. |
+| `baseline.minWorkers` | 3 | The fewest people the baseline bot keeps at work when it opens a branch (ruling 22). With three at work its 40/40/20 split still has a recruiter, so it keeps hiring; with two it had none and never hired again (finding 4). |
 
 ## What Phase 1 found, left for Phase 2
 
@@ -182,7 +186,8 @@ for tuning.
    81 and 116 in the career's saved report; its career ends early in 40.8% of careers, against 18.9%; and in 150
    careers its split had exactly one worker in 3,539 of its 4,566 years. Two options for the owner, neither built:
    open a branch only while a set number of people stay at work, or keep one recruiter while the hire limit is above
-   0. Phase 1 does not change the bot.
+   0. Phase 1 does not change the bot. Settled by ruling 22: the bot opens a branch only while three people stay at
+   work.
 
 ## Tuning log
 

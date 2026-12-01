@@ -1409,8 +1409,8 @@ export interface MapRules {
   readonly compute: { readonly firstYear: number; readonly shareByEra: Readonly<Record<string, number>> };
   readonly cpu: { readonly rentYears: number; readonly favour: number;
     readonly personalities: Readonly<Record<CpuKind, MapCpuPersonality>> };
-  readonly baseline: { readonly minRunway: number; readonly scouts: boolean; readonly campaigns: boolean;
-    readonly poaches: boolean; readonly buys: boolean };
+  readonly baseline: { readonly minRunway: number; readonly minWorkers: number; readonly scouts: boolean;
+    readonly campaigns: boolean; readonly poaches: boolean; readonly buys: boolean };
   readonly sim: MapSimConfig;
 }
 
@@ -1463,7 +1463,7 @@ export const MAP_CAREER: MapCareerConfig = {
         incumbent: { expandWeight: 1, minRunway: 1.5, maxBranches: 13, campaignWeight: 1.5, buys: true, favours: ["financeHub", "techValley"] },
       },
     },
-    baseline: { minRunway: 3, scouts: true, campaigns: false, poaches: false, buys: false },
+    baseline: { minRunway: 3, minWorkers: 3, scouts: true, campaigns: false, poaches: false, buys: false },
     sim: {
       careers: 1_000,
       firstSeed: 1,

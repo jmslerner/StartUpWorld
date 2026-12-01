@@ -1364,7 +1364,7 @@ export const MAP_DESIGN: MapRules = {
       incumbent: { expandWeight: 1, minRunway: 1.5, maxBranches: 13, campaignWeight: 1.5, buys: true, favours: ["financeHub", "techValley"] },
     },
   },
-  baseline: { minRunway: 3, scouts: true, campaigns: false, poaches: false, buys: false },
+  baseline: { minRunway: 3, minWorkers: 3, scouts: true, campaigns: false, poaches: false, buys: false },
   sim: {
     careers: 1_000,
     firstSeed: 1,

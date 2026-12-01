@@ -86,9 +86,12 @@ const demandNewlyReached = (state: MapCareerState, id: CompanyId, cityId: number
 const fromOffices = (state: MapCareerState, id: CompanyId, tile: number): number =>
   Math.min(...officesOf(state.map, id).map((office) => tileDistance(cityOf(state.map, office.cityId).tile, tile, WIDTH)));
 
+/** A team of four with the cash for a branch: one opened leaves three at work (ruling 22) and 3.3 years of runway. */
+const FOUR: Partial<Company> = { headcount: 4, cash: 600_000 };
+
 describe("the baseline's map layer", () => {
   it("the baseline opens an office in the seen city in range with the most demand newly reached", () => {
-    const state = moverIs(board(), PLAYER);
+    const state = moverIs(withMapCompany(board(), PLAYER, FOUR), PLAYER);
     const power = demandNewlyReached(state, PLAYER, POWER);
     const university = demandNewlyReached(state, PLAYER, UNIVERSITY);
     expect(power).not.toBe(university);
@@ -104,11 +107,27 @@ describe("the baseline's map layer", () => {
   });
 
   it("the baseline opens no office when under 3 years of runway would be left", () => {
-    // $400,000 less the $40,000 office, over a payroll of 3 × $40,000 and a branch's $10,000 rent: 2.8 years.
-    const state = moverIs(withMapCompany(board(), PLAYER, { cash: 400_000 }), PLAYER);
+    // $540,000 less the $40,000 office, over a payroll of 4 × $40,000 and a branch's $10,000 rent: 2.9 years.
+    const state = moverIs(withMapCompany(board(), PLAYER, { ...FOUR, cash: 540_000 }), PLAYER);
     expect(expandChoice(state, PLAYER, SEED, MAP_TEST)).toBeNull();
-    // With $500,000 it is 3.5 years, and it opens one.
-    expect(expandChoice(moverIs(board(), PLAYER), PLAYER, SEED, MAP_TEST)).not.toBeNull();
+    // With $600,000 it is 3.3 years, and it opens one.
+    expect(expandChoice(moverIs(withMapCompany(board(), PLAYER, FOUR), PLAYER), PLAYER, SEED, MAP_TEST)).not.toBeNull();
+  });
+
+  it("the baseline opens no branch that would leave fewer than three people at work", () => {
+    const team = (headcount: number, extra: HandMapSpec["offices"] = []): MapCareerState =>
+      moverIs(withMapCompany(board(extra), PLAYER, { headcount, cash: 5_000_000 }), PLAYER);
+    // A seen city in range, plenty of cash: three people would leave two at work, four leave three.
+    expect(expandChoice(team(3), PLAYER, SEED, MAP_TEST)).toBeNull();
+    expect(expandChoice(team(4), PLAYER, SEED, MAP_TEST)).not.toBeNull();
+    // A branch already open keeps one more off work.
+    expect(expandChoice(team(4, [branch(PLAYER, POWER)]), PLAYER, SEED, MAP_TEST)).toBeNull();
+    expect(expandChoice(team(5, [branch(PLAYER, POWER)]), PLAYER, SEED, MAP_TEST)).toEqual({ kind: "openOffice", cityId: UNIVERSITY });
+    // In a whole turn the team of four opens one branch and no second, and scouts with the orders left.
+    const turn = takeBaselineTurn(team(4), PLAYER, SEED, MAP_TEST);
+    const orders = turn.actions.filter((action) => action.kind !== "settings" && action.kind !== "endTurn");
+    expect(orders[0]?.kind).toBe("openOffice");
+    expect(orders.slice(1).every((action) => action.kind === "scout")).toBe(true);
   });
 
   it("it scouts instead, toward the nearest unexplored tile", () => {
@@ -180,7 +199,8 @@ describe("a rival's map layer", () => {
     expect(expandChoice(changed(state), INCUMBENT, SEED, BIG)).toEqual(choice);
     expect(takeRivalTurn(changed(state), INCUMBENT, SEED, BIG).actions).toEqual(takeRivalTurn(state, INCUMBENT, SEED, BIG).actions);
 
-    const player = moverIs(base, PLAYER, BIG);
+    const player = moverIs(withMapCompany(base, PLAYER, FOUR), PLAYER, BIG);
+    expect(expandChoice(player, PLAYER, SEED, BIG)).not.toBeNull();
     const playerFog = player.map.fog[PLAYER] as Uint8Array;
     expect(playerFog[cityOf(player.map, UNSEEN_METRO).tile]).toBe(0);
     const metroChanged: MapCareerState = {

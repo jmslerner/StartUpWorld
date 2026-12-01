@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
 import type { MapCareerConfig } from "../../config";
-import { isCpuKind, rulesForTurn } from "../../engine/career";
+import { MAP_CAREER_DESIGN } from "../../config.design";
+import { isCpuKind, rulesForTurn, yearOf } from "../../engine/career";
 import type { Company, CompanyId, CompanyReport } from "../../engine/types";
 import { applyAction } from "../../map/actions";
 import { branchRent, openingCost } from "../../map/money";
 import { branchesOf } from "../../map/reach";
+import { createMapCareer } from "../../map/setup";
 import { handMap, MAP_TEST, newMapCareer, opened, withMap, withMapCompany } from "../../map/testKit";
 import type { CityType, MapAction, MapCareerState, MapYearLog } from "../../map/types";
 import { endYear, startYear } from "../../map/year";
+import { newGameSetup } from "../names";
 import { takeBaselineTurn, takeRivalTurn } from "./takeTurn";
 
 const YEARS = 10;
@@ -229,13 +232,38 @@ describe("a bot's turn", () => {
           { companyId: 3, cityId: 2, hq: true },
         ],
       });
-      const state = opened(withMapCompany(board, 0, { users: 20_000, launched: true, cash: 150_000 }));
+      // A team of five: the person raising and the new branch's staff leave three at work (ruling 22).
+      const state = opened(withMapCompany(board, 0, { users: 20_000, launched: true, cash: 150_000, headcount: 5 }));
       const turn = takeBaselineTurn(state, 0, 1, MAP_TEST);
       expect(turn.actions[0]?.kind).toBe("raise");
       expect(turn.actions[1]).toEqual({ kind: "openOffice", cityId: 1 });
       // A raise too recent to repeat: no raise, and the cash alone leaves under 3 years of runway, so no office.
       const unfunded = takeBaselineTurn(withMapCompany(state, 0, { lastRaise: { turn: 1, percent: 20, amount: 1 } }), 0, 1, MAP_TEST);
       expect(unfunded.actions.some((action) => action.kind === "raise" || action.kind === "openOffice")).toBe(false);
+    },
+    60_000,
+  );
+
+  it(
+    "the baseline bot hires after its first branch",
+    () => {
+      // Seeds 1 to 10 on the design's numbers, as the simulator plays them, to the close of 2010. Before ruling 22 the
+      // bot was still in the game in 4 of them, each time with 3 people and 2 branches.
+      const config = MAP_CAREER_DESIGN;
+      let inGame = 0;
+      let grown = 0;
+      for (let seed = 1; seed <= 10; seed++) {
+        let state = createMapCareer(newGameSetup(seed, "Baseline", "baseline"), seed, config);
+        const id = state.companies.findIndex((one) => !isCpuKind(one.controller));
+        while (state.outcome === null && yearOf(state.turn, config.career) <= 2010) state = botYear(state, seed, config).state;
+        const bot = company(state, id);
+        if (bot.out !== null) continue;
+        inGame += 1;
+        if (bot.headcount > 3 && branchesOf(state.map, id).length > 0) grown += 1;
+      }
+      // The bot is out in 7 of the 10 by then; in each of the other 3 it has grown past 3 people and has a branch.
+      expect(inGame).toBe(3);
+      expect(grown).toBe(3);
     },
     60_000,
   );
