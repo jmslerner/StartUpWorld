@@ -135,6 +135,9 @@ The owner approved rulings 1 and 2 on 30 Nov 2026.
     (1 + `cpu.favour` for a favoured city type)) - (opening cost + `cpu.rentYears` x the branch's rent). The users in
     the market are the users of every company still in the game, which are public (the company's own and each
     rival's), plus the year's new users. Phase 2 owns the final form. (the owner, 1 Dec 2026)
+
+The owner confirmed rulings 16 to 20 on 1 Dec 2026.
+
 16. Being off work means being left out of the split, as it does for the person raising in the career. The year's
     effective work is still that of everyone on the payroll who was not poached away, branch staff and the person
     raising included; a department's share of it is its people over that same number. So each person off work takes
@@ -171,10 +174,11 @@ Five numbers are not in the design's table (B18) and were added so that the rule
 
 ## What Phase 1 found, left for Phase 2
 
-Four things the first simulator runs showed. Phase 1 changed only the first, and only a number; the other three are
-for the owner to decide in Phase 2. Every simulator figure in this file is the baseline bot's, and finding 4 shows that
-bot stuck at three people for most of its careers: the targets recorded here are this bot's, so they are no baseline
-for tuning.
+Four things the first simulator runs showed. Phase 1 changed only the first, and only a number. The owner settled the
+third and the fourth on 1 Dec 2026 (rulings 15 and 22); the second is left for Phase 2. Every simulator figure in this
+file is the baseline bot's. The targets of the first two runs in the tuning log are those of the bot of finding 4,
+stuck at three people for most of its careers, so they are no baseline for tuning; the third run's, on the owner's
+decisions, are not that trapped bot's.
 
 1. **Fairness.** On the starting numbers, 536 of seeds 1 to 1,000 find no map within the spread of 0.10 in 50 tries
    and keep the fairest. The median kept spread is 0.105, the 90th percentile 0.176 and the worst 0.304. One draw
@@ -242,6 +246,30 @@ The map
   Median spread of the map kept                      0.073
   Median users nobody served, per career        57,561,413
   Median private hires, per career                      77
+```
+
+After the owner's decisions of 1 Dec 2026: the bot keeps three at work (ruling 22), a rival's expand score counts the
+users in the market (ruling 15), a finance hub lifts a valuation from the year after it opens (ruling 3), and a poach
+rolls by the seed, the year and the company (ruling 21). The same 1,000 careers from seed 1 on the shipped numbers. The
+bot's median team is 3, 9, 34, 123, 150 and 150 at the six checkpoint years, against 3 at all six before, and every
+bot still in the game has a branch from 2000 on. Its career ends early in 56.7% of careers, against 40.8%, in a median
+year of 1995, when no bot in the game yet has a branch; it wins 38.2%. The Blitzscaler and the Bootstrapper
+still have no branch at any checkpoint year (finding 2).
+
+```
+Targets
+  PASS  No CPU type wins more than 40.0%                     highest: Incumbent 34.4% (1990 company 18.2%)
+  FAIL  Baseline bot wins 15.0% to 35.0%                     38.2%
+  FAIL  Baseline bot's career ends early in 10.0% to 30.0%   56.7%
+  PASS  Baseline bot goes public in 40.0% to 80.0%           43.7%
+  PASS  The leader of 2010 wins in less than 60.0%           40.2%
+  Never-expands pilot: not measured until Phase 2
+
+The map
+  Needed the fairness fallback                        1.1%
+  Median spread of the map kept                      0.073
+  Median users nobody served, per career        55,247,962
+  Median private hires, per career                      94
 ```
 
 ### What reading of C4 the map career is tuned on
