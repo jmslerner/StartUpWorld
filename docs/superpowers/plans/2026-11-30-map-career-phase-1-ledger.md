@@ -134,3 +134,19 @@ packages it mentions were scratch files and are not kept; the commits it names a
   - `npm test`: 161 files, 3,377 tests pass in 28.8 s, with `careerGolden.test.ts` and `raceGolden.test.ts`.
   - `npm run sim` and `npm run sim:career` on seed 1 against the reports saved in Task 1, times masked: both diffs empty.
   - `npm run sim:map`: 1,000 careers in 53.2 s, report printed. Targets: Incumbent 46.2% FAIL; bot wins 33.2% PASS; ends early 40.8% FAIL; lists 37.8% FAIL; leader of 2010 36.4% PASS. Fairness fallback 1.1%.
+
+## After Phase 1: the owner's decisions of 1 Dec 2026
+
+The final report left six points open. The owner took the recommendation on each.
+
+- Decision 1, built as 6624550: the baseline bot opens a branch only while `baseline.minWorkers` (3) people stay at work (ruling 22; a number added to B18).
+- Decision 2, built as 3a98f5a: a rival's expand score counts the users in the market, not only the year's new ones (ruling 15 reworded). Rivals still cannot see a city without scouting, which is Phase 2's.
+- Decision 3, built as 3d68bd5: a finance hub lifts a valuation only for an office that was open as the year opened (rulings 3 and 17 reworded).
+- Decision 4, built as 2a0d682: a poach's roll is keyed by the seed, the year and the company (ruling 21, in place of B2's key for a poach).
+- Decision 5, in ecd12f6: rulings 16 to 20 are confirmed by the owner.
+- Decision 6: the commit trailers stay mixed; no history is rewritten.
+- Review (sonnet) of 087df84..ecd12f6: spec ✅, approved, no Critical or Important. Minor (deferred): the test "the baseline bot hires after its first branch" asserts exact counts (3 of 10 seeds in the game in 2010, all 3 grown) that any later rule or number change will move.
+- Checks at ecd12f6, run by the controller: `npm test` 161 files, 3,384 tests, 28.3 s, both golden tests and the parity test among them; `npm run sim` and `npm run sim:career` on seed 1 match the saved reports; nothing under `src/engine` changed.
+- `npm run sim:map` on the new rules, 1,000 careers: Incumbent 34.4% PASS; bot wins 38.2% FAIL; ends early 56.7% FAIL (median year 1995, before the bot has a branch); lists 43.7% PASS; leader of 2010 40.2% PASS. The bot's median team at the checkpoint years is 3, 9, 34, 123, 150, 150, where it was 3 throughout.
+- The "Done when" comparison's mask was too narrow: a batch that takes 100 seconds or more shifts the padding before its time, and the diff showed three lines that differed in spaces only. The plan's commands now mask the padding too (`s/ +[0-9]+\.[0-9]s/ Xs/g`).
+- Under heavy load the two slowest tests can pass their limits (the 200 replayed careers, 120 s, normally 20 to 28 s; the generator's sweep, 60 s). They passed on every run on a quiet machine.

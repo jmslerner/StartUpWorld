@@ -902,10 +902,10 @@ Run each and keep its output for the owner:
 
 ```bash
 npm test
-diff <(npm run -s sim | sed -E 's/[0-9]+\.[0-9]s/Xs/g') \
-     <(sed -E 's/[0-9]+\.[0-9]s/Xs/g' docs/superpowers/plans/2026-11-30-map-career-phase-1-baseline/sim.txt)
-diff <(npm run -s sim:career | sed -E 's/[0-9]+\.[0-9]s/Xs/g') \
-     <(sed -E 's/[0-9]+\.[0-9]s/Xs/g' docs/superpowers/plans/2026-11-30-map-career-phase-1-baseline/sim-career.txt)
+diff <(npm run -s sim | sed -E 's/ +[0-9]+\.[0-9]s/ Xs/g') \
+     <(sed -E 's/ +[0-9]+\.[0-9]s/ Xs/g' docs/superpowers/plans/2026-11-30-map-career-phase-1-baseline/sim.txt)
+diff <(npm run -s sim:career | sed -E 's/ +[0-9]+\.[0-9]s/ Xs/g') \
+     <(sed -E 's/ +[0-9]+\.[0-9]s/ Xs/g' docs/superpowers/plans/2026-11-30-map-career-phase-1-baseline/sim-career.txt)
 npm run sim:map
 ```
 
