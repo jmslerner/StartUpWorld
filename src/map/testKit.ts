@@ -8,11 +8,13 @@ import { CAREER_DESIGN, MAP_DESIGN } from "../config.design";
 import { CAREER_RULES, CAREER_TEST } from "../engine/careerKit";
 import { createGame } from "../engine/setup";
 import { FOUR_SEATS } from "../engine/testKit";
-import type { CompanyId } from "../engine/types";
+import type { Company, CompanyId } from "../engine/types";
+import { applyAction } from "./actions";
 import { CITY_NAMES } from "./cityNames";
 import { demandFor } from "./generate";
 import { buildMapState, createMapCareer } from "./setup";
-import type { City, CityType, MapCareerState, MapGrid, Office, TileIndex } from "./types";
+import type { City, CityType, MapAction, MapCareerState, MapGrid, Office, TileIndex } from "./types";
+import { startYear } from "./year";
 
 /** The race's design numbers played as a career on the map, with the map's starting values and no random card. */
 export const MAP_TEST: MapCareerConfig = { ...CAREER_TEST, career: CAREER_RULES, sim: CAREER_DESIGN.sim, map: MAP_DESIGN };
@@ -68,3 +70,26 @@ export const handMap = (spec: HandMapSpec, config: MapCareerConfig = MAP_TEST): 
   const generated = { spread: 0, tries: 0, fallback: false };
   return buildMapState(createGame(FOUR_SEATS, config), { grid, cities, offices, generated }, config);
 };
+
+/** The state with its year opened. */
+export const opened = (state: MapCareerState, seed = 1, config: MapCareerConfig = MAP_TEST): MapCareerState =>
+  startYear(state, seed, config).state;
+
+/** The state after one company's action; throws the action's block reason when it is not allowed. */
+export const act = (
+  state: MapCareerState,
+  id: CompanyId,
+  action: MapAction,
+  seed = 1,
+  config: MapCareerConfig = MAP_TEST,
+): MapCareerState => applyAction(state, id, action, seed, config).state;
+
+/** The state after each of these companies, in this order, has ended its turn. */
+export const endTurns = (state: MapCareerState, ids: readonly CompanyId[]): MapCareerState =>
+  ids.reduce((next, id) => act(next, id, { kind: "endTurn" }), state);
+
+/** A copy of the state with one company's fields replaced, its map kept. */
+export const withMapCompany = (state: MapCareerState, id: CompanyId, patch: Partial<Company>): MapCareerState => ({
+  ...state,
+  companies: state.companies.map((company) => (company.id === id ? { ...company, ...patch } : company)),
+});
