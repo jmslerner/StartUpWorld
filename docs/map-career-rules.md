@@ -67,8 +67,8 @@ A line under a step says what the map career changes there; a step with no line 
      Rent is for the branches open as the year ends, and compute is charged on the users the year closes with.
    - Cash pays the year's total less what was paid when it was ordered, so nothing is paid twice.
 10. Hype.
-    - The valuation the year closes at carries the finance hub's x 1.1 for a company with an office there
-      (ruling 3).
+    - The valuation the year closes at carries the finance hub's x 1.1 for a company with an office there that was
+      open as the year opened (ruling 3).
 11. IPO check.
 12. Bankruptcy, then the board vote.
     - A company that goes out leaves the map: its offices close, and its users return to their tiles' pools. They
@@ -104,8 +104,11 @@ The owner approved rulings 1 and 2 on 30 Nov 2026.
 2. No startup's home is a city where the Incumbent starts with a branch.
 3. The finance hub's x 1.1 applies wherever that company's valuation is worked out: a raise, a listing, the year's
    close, after a rescue and the final ranking. It multiplies the funding climate handed to `valuationOf`, so the
-   valuation is rounded once. The finance hub's factor is read from the offices the company has at the moment a
-   valuation is worked out (`climateFor` at that moment).
+   valuation is rounded once. It counts only for a finance hub office the company has that was open as the year
+   opened: an office it opened by an order this year (an `openOffice` action for that city in its year book) counts
+   from next year, so a branch cannot be opened, used for a raise or a listing, and closed in one turn. Offices from
+   the game's start and a newcomer's HQ were open as their first year opened, so they count at once (`climateFor`).
+   (the owner, 1 Dec 2026)
 4. A poach keeps the career's floor: the target needs `poachFloor(rules)` people now. The person leaves at once; the
    target pays no salary for them this year; they join the poacher as the year ends.
 5. A branch closed during the year: its person still does no work that year, it pays no rent that year, and a
@@ -137,8 +140,8 @@ The owner approved rulings 1 and 2 on 30 Nov 2026.
     raising included; a department's share of it is its people over that same number. So each person off work takes
     one person's share of the work with them, and is paid.
 17. The year's end reads the offices as they stand when it runs. A branch opened this year reaches its tiles, pays
-    rent, gives its private candidates and its city's bonus that same year; a branch closed this year does none of
-    these (ruling 5).
+    rent, gives its private candidates and its city's bonus that same year, except the finance hub's bonus (ruling 3);
+    a branch closed this year does none of these (ruling 5). (the owner, 1 Dec 2026)
 18. Last year's costs (ruling 8) leave out a poach's fee too: it is paid when the poach is ordered, like an office or
     a campaign.
 19. A newcomer's home needs a city that is not a consumer metro. On a map with none, which the generator never

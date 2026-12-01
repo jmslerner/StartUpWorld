@@ -69,9 +69,17 @@ export const computeOf = (
   return Math.round(users * price * share * bonusFactor(state.map, companyId, "compute", config));
 };
 
-/** The funding climate a company is valued at: the state's, × the valuation bonus of a finance hub office (ruling 3). */
-export const climateFor = (state: MapCareerState, companyId: CompanyId, config: MapCareerConfig = MAP_CAREER): number =>
-  state.climate.multiplier * bonusFactor(state.map, companyId, "valuation", config);
+/**
+ * The funding climate a company is valued at: the state's, × the valuation bonus of a finance hub office that was open
+ * as the year opened (ruling 3). An office in a city the company has an `openOffice` order for in this year's book
+ * counts from next year; offices from the game's start and a newcomer's HQ count at once.
+ */
+export const climateFor = (state: MapCareerState, companyId: CompanyId, config: MapCareerConfig = MAP_CAREER): number => {
+  const ordered = new Set<number>();
+  for (const action of (state.map.books[companyId] as YearBook).actions) if (action.kind === "openOffice") ordered.add(action.cityId);
+  const offices = state.map.offices.filter((office) => office.companyId !== companyId || !ordered.has(office.cityId));
+  return state.climate.multiplier * bonusFactor({ ...state.map, offices }, companyId, "valuation", config);
+};
 
 /** The orders a company has for a year: `orders.base` plus `orders.perBranch` for each branch, at most `orders.max`. */
 export const orderBudget = (map: MapState, companyId: CompanyId, config: MapCareerConfig = MAP_CAREER): number => {

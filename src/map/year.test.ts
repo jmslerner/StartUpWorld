@@ -331,6 +331,22 @@ describe("the year's money", () => {
     expect(hub.valuation).toBeGreaterThan(valuationOf(hub.users.end, hub.hype.end, 1, RULES));
   });
 
+  it("a finance hub branch opened this year lifts the valuation from the next year's close, not this one's", () => {
+    // A tech valley branch puts the finance hub in range, and the player sees it.
+    const start = withUsers(withTeam(board([branch(HUMAN, TECH)]), HUMAN, 5, 1), HUMAN, 5_000);
+    const fog = (start.map.fog[HUMAN] as Uint8Array).map((level) => Math.max(level, 1));
+    const state: MapCareerState = { ...start, map: { ...start.map, fog: start.map.fog.map((own, id) => (id === HUMAN ? fog : own)) } };
+
+    const first = playYear(state, { [HUMAN]: [{ kind: "openOffice", cityId: FINANCE }] });
+    expect(officesOf(first.state.map, HUMAN).map((office) => office.cityId)).toContain(FINANCE);
+    const opening = reportOf(first, HUMAN);
+    expect(opening.valuation).toBe(valuationOf(opening.users.end, opening.hype.end, 1, RULES));
+
+    const next = reportOf(playYear(first.state), HUMAN);
+    expect(next.valuation).toBe(valuationOf(next.users.end, next.hype.end, 1.1, RULES));
+    expect(next.valuation).toBeGreaterThan(valuationOf(next.users.end, next.hype.end, 1, RULES));
+  });
+
   it("last year's costs leave out the moving bill and the one-off costs", () => {
     // Five people in a garage for four: the year ends with a move. The new branch is paid for at once.
     const state = withTeam(board(), HUMAN, 5, 0);

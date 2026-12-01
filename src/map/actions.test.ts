@@ -342,6 +342,29 @@ describe("applyAction: what each action does", () => {
     expect(book(act(cold, 0, { kind: "raise", percent: 10 }), 0).raise?.valuation).toBe(valuationOf(1_001, 11, 0.5 * 1.1, RULES));
   });
 
+  it("a finance hub branch opened this turn does not lift a raise or a listing taken after it", () => {
+    // A tech valley branch puts the finance hub, city 2, in range; a team of five has the people for a second branch.
+    const TECH = [{ companyId: 0, cityId: 1, hq: false }];
+    const HUB = { kind: "openOffice", cityId: 2 } as const;
+    const patch = { users: 1_001, hype: 11, headcount: 5 };
+    const raiseAfter = act(act(seeing(year(TECH, patch), 0), 0, HUB), 0, { kind: "raise", percent: 10 });
+    expect(book(raiseAfter, 0).actions).toEqual([HUB, { kind: "raise", percent: 10 }]);
+    expect(book(raiseAfter, 0).raise?.valuation).toBe(valuationOf(1_001, 11, 1, RULES));
+    // Closing the branch again changes nothing, and a hub branch from the start still counts.
+    const closed = act(act(seeing(year(TECH, patch), 0), 0, HUB), 0, { kind: "closeOffice", cityId: 2 });
+    expect(book(act(closed, 0, { kind: "raise", percent: 10 }), 0).raise?.valuation).toBe(valuationOf(1_001, 11, 1, RULES));
+    const fromStart = year([...TECH, { companyId: 0, cityId: 2, hq: false }], patch);
+    expect(book(act(fromStart, 0, { kind: "raise", percent: 10 }), 0).raise?.valuation).toBe(valuationOf(1_001, 11, 1.1, RULES));
+
+    // The same for a listing.
+    const game = withMapCompany(board(TECH), 0, { headcount: 5 });
+    const qualified = seeing(opened({ ...game, companies: qualify(game, 0).companies }), 0);
+    const before = company(qualified, 0);
+    const listed = act(act(qualified, 0, HUB), 0, { kind: "goPublic" });
+    expect(book(listed, 0).listing).toEqual(listingOf(before, 1, RULES));
+    expect(listingOf(before, 1.1, RULES).valuation).toBeGreaterThan(listingOf(before, 1, RULES).valuation);
+  });
+
   it("a scout reveals the tiles round its target and takes an order", () => {
     const state = year();
     const step = applyAction(state, 0, { kind: "scout", tile: tileAt(10) }, 1, MAP_TEST);
