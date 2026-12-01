@@ -47,8 +47,8 @@ const HOMES: HandMapSpec["offices"] = [
 const branch = (companyId: CompanyId, cityId: number): HandMapSpec["offices"][number] => ({ companyId, cityId, hq: false });
 
 /**
- * A market twenty times MAP_TEST's: at MAP_TEST's 20,000 new users in turn 1 a rival's branch here is not worth its
- * cost (ruling 15); at 400,000 the rivals' nearest cities are.
+ * New users twenty times MAP_TEST's: in a market of MAP_TEST's 20,000 new users in turn 1 and the Incumbent's 10,000
+ * a rival's branch here is not worth its cost (ruling 15); with 400,000 new users the rivals' nearest cities are.
  */
 const BIG = withMap({ market: { newUsersScale: 20 } });
 

@@ -46,40 +46,41 @@ const runwayAfterOpening = (state: MapCareerState, companyId: CompanyId, cityId:
 const leavesRunway = (runway: number | null, least: number): boolean => runway === null || runway >= least;
 
 /**
- * A rival's expansion (ruling 15). A city scores (the demand newly reached × the company's expected share there) × the
- * year's new users × its tier's price × `cpu.rentYears` × its expand weight × (1 + `cpu.favour` for a favoured city
- * type), less the opening cost and `cpu.rentYears` of the branch's rent; then × (1 + noise × (draw − 0.5)). Its
- * expected share on a tile is its presence there after opening over that plus the presence of every launched rival
- * still in the game from the offices it can see.
+ * A rival's expand score for each seen city in range where it may open an office, in id order (ruling 15). A city
+ * scores (the demand newly reached × the company's expected share there) × the users in the market × its tier's price
+ * × `cpu.rentYears` × its expand weight × (1 + `cpu.favour` for a favoured city type), less the opening cost and
+ * `cpu.rentYears` of the branch's rent; then × (1 + noise × (draw − 0.5)). The users in the market are the year's new
+ * users plus the users of every company still in the game, its own and its rivals' public counts. Its expected share
+ * on a tile is its presence there after opening over that plus the presence of every launched rival still in the game
+ * from the offices it can see. Each city draws its noise in turn, so a score is the same whichever cities the runway
+ * then rules out.
  */
-const rivalExpansion = (
+export const rivalScores = (
   state: MapCareerState,
   companyId: CompanyId,
   personality: MapCpuPersonality,
   seed: number,
   config: MapCareerConfig,
-): MapAction | null => {
+): { readonly cityId: number; readonly score: number }[] => {
   const { map, turn } = state;
-  if (branchesOf(map, companyId).length >= personality.maxBranches) return null;
   const view = mapViewFor(state, companyId);
   const candidates = candidatesOf(state, companyId, view, config);
-  if (candidates.length === 0) return null;
+  if (candidates.length === 0) return [];
 
   const rules = rulesForTurn(config, turn);
-  const self = state.companies[companyId] as Company;
+  const { self } = view.career;
   const { rentYears, favour } = config.map.cpu;
   const presence = presenceOf(map, companyId, config);
   const inSight = { ...map, offices: view.offices };
   const rivals = state.companies
     .filter((rival) => rival.id !== companyId && rival.launched && rival.out === null)
     .map((rival) => presenceOf(inSight, rival.id, config));
-  const usersValue = yearNewUsers(state, config) * rules.priceTiers[self.price].price * rentYears * personality.expandWeight;
+  const held = view.career.rivals.filter((rival) => rival.out === null).reduce((sum, rival) => sum + rival.users, self.users);
+  const usersValue = (held + yearNewUsers(state, config)) * rules.priceTiers[self.price].price * rentYears * personality.expandWeight;
   const cost = openingCost(state, companyId, config);
 
   let rng = streamSeed(streamSeed(seed, turn, STREAM.mapCpu, companyId), map.actionsTaken[companyId] as number, STREAM.mapCpu);
-  let best: number | null = null;
-  let bestScore = 0;
-  for (const city of candidates) {
+  return candidates.map((city) => {
     const draw = nextFloat01(rng);
     rng = draw.rng;
     const opened = { ...map, offices: [...map.offices, { companyId, cityId: city.id, hq: false, openedTurn: turn }] };
@@ -92,9 +93,24 @@ const rivalExpansion = (
     }
     const favoured = personality.favours.includes(city.type) ? 1 + favour : 1;
     const value = reached * usersValue * favoured - (cost + rentYears * branchRent(state, city.id, config));
-    const score = value * (1 + rules.cpu.noise * (draw.value - 0.5));
-    if (score > bestScore && leavesRunway(runwayAfterOpening(state, companyId, city.id, config), personality.minRunway)) {
-      best = city.id;
+    return { cityId: city.id, score: value * (1 + rules.cpu.noise * (draw.value - 0.5)) };
+  });
+};
+
+/** A rival's expansion: the best score above 0 that leaves it its style's runway, under its style's most branches. */
+const rivalExpansion = (
+  state: MapCareerState,
+  companyId: CompanyId,
+  personality: MapCpuPersonality,
+  seed: number,
+  config: MapCareerConfig,
+): MapAction | null => {
+  if (branchesOf(state.map, companyId).length >= personality.maxBranches) return null;
+  let best: number | null = null;
+  let bestScore = 0;
+  for (const { cityId, score } of rivalScores(state, companyId, personality, seed, config)) {
+    if (score > bestScore && leavesRunway(runwayAfterOpening(state, companyId, cityId, config), personality.minRunway)) {
+      best = cityId;
       bestScore = score;
     }
   }

@@ -128,9 +128,10 @@ The owner approved rulings 1 and 2 on 30 Nov 2026.
 14. A record's action list need not end with `endTurn`: `resolveYear` ends the turn itself. `[]` and `null` both mean
     "keep last year's settings and end the turn".
 15. The expand score of B14 is read, for Phase 1, as: (demand newly reached among seen tiles x the company's expected
-    share there x the year's new users x the price of the company's tier x `cpu.rentYears` x expand weight x
-    (1 + `cpu.favour` for a favoured city type)) - (opening cost + `cpu.rentYears` x the branch's rent). Phase 2 owns
-    the final form.
+    share there x the users in the market x the price of the company's tier x `cpu.rentYears` x expand weight x
+    (1 + `cpu.favour` for a favoured city type)) - (opening cost + `cpu.rentYears` x the branch's rent). The users in
+    the market are the users of every company still in the game, which are public (the company's own and each
+    rival's), plus the year's new users. Phase 2 owns the final form. (the owner, 1 Dec 2026)
 16. Being off work means being left out of the split, as it does for the person raising in the career. The year's
     effective work is still that of everyone on the payroll who was not poached away, branch staff and the person
     raising included; a department's share of it is its people over that same number. So each person off work takes
@@ -177,7 +178,9 @@ for tuning.
    rivals opened no office and the bot about 30.
 3. **The expand score of ruling 15 is negative at the plan's market sizes.** In 1990 a branch is worth about $9,000
    against $70,000 to $130,000 of opening cost and rent. One option for Phase 2: read "demand newly reached" as a
-   share of all the users in the market, which is public, and not of the year's new users.
+   share of all the users in the market, which is public, and not of the year's new users. Settled by ruling 15 as
+   reworded: the score counts the users in the market. Finding 2 still stands for Phase 2: a rival on a generated map
+   cannot see a city to expand to until it can scout.
 4. **The baseline bot traps itself at three people.** It opens a branch whenever its runway allows
    (`src/ai/map/mapLayer.ts`, `src/ai/map/takeTurn.ts`), then refits its split to the people left
    (`src/ai/map/companyLayer.ts`). With a team of 3, one branch leaves 2 people at work, and the bot's 40/40/20 split

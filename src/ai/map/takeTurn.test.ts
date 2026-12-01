@@ -11,6 +11,7 @@ import { handMap, MAP_TEST, newMapCareer, opened, withMap, withMapCompany } from
 import type { CityType, MapAction, MapCareerState, MapYearLog } from "../../map/types";
 import { endYear, startYear } from "../../map/year";
 import { newGameSetup } from "../names";
+import { expandChoice, rivalScores } from "./mapLayer";
 import { takeBaselineTurn, takeRivalTurn } from "./takeTurn";
 
 const YEARS = 10;
@@ -75,17 +76,17 @@ const CROWDED_CITIES = Array.from({ length: 24 }, (_, index) => {
   const col = index % 6;
   return { type: TYPES[(row * 6 + col * 5) % 6] as CityType, col: 4 + col * 4, row: 5 + row * 4 };
 });
-const crowdedBoard = (): MapCareerState =>
+const crowdedBoard = (config: MapCareerConfig = CROWDED): MapCareerState =>
   handMap(
     { width: 30, height: 22, cities: CROWDED_CITIES, offices: [0, 5, 18, 23].map((cityId, companyId) => ({ companyId, cityId, hq: true })) },
-    CROWDED,
+    config,
   );
 
 let sweepCache: Year[] | null = null;
 
 /** 20 careers on the generator's maps and 5 on the crowded board, 10 years each; worked out once for the tests. */
 const sweep = (): Year[] => {
-  sweepCache ??= [...playCareers(20, (seed) => newMapCareer(seed), MAP_TEST), ...playCareers(5, crowdedBoard, CROWDED)];
+  sweepCache ??= [...playCareers(20, (seed) => newMapCareer(seed), MAP_TEST), ...playCareers(5, () => crowdedBoard(), CROWDED)];
   return sweepCache;
 };
 
@@ -267,4 +268,40 @@ describe("a bot's turn", () => {
     },
     60_000,
   );
+});
+
+describe("a rival's expand score", () => {
+  const INCUMBENT = 3;
+  const BLITZ = 1;
+
+  /** The year opened on the crowded board, the Blitzscaler launched, with these users; every turn before the Incumbent's ended. */
+  const incumbentMoves = (users: Readonly<Record<CompanyId, number>>, config: MapCareerConfig): MapCareerState => {
+    let state = withMapCompany(crowdedBoard(config), BLITZ, { launched: true });
+    for (const [id, count] of Object.entries(users)) state = withMapCompany(state, Number(id), { users: count });
+    state = startYear(state, 1, config).state;
+    while (state.map.turnOrder[state.map.mover] !== INCUMBENT) {
+      state = applyAction(state, state.map.turnOrder[state.map.mover] as CompanyId, { kind: "endTurn" }, 1, config).state;
+    }
+    return state;
+  };
+  const scores = (state: MapCareerState, config: MapCareerConfig) =>
+    rivalScores(state, INCUMBENT, config.map.cpu.personalities.incumbent, 1, config);
+
+  it("a rival's expand score grows with the users in the market", () => {
+    // The same board, the same year's new users (newUsersScale unchanged), the same draws: only the users held differ.
+    const empty = scores(incumbentMoves({ [INCUMBENT]: 0, [BLITZ]: 0 }, CROWDED), CROWDED);
+    const full = scores(incumbentMoves({ [INCUMBENT]: 400_000, [BLITZ]: 200_000 }, CROWDED), CROWDED);
+    expect(empty.length).toBeGreaterThan(0);
+    expect(full.map((city) => city.cityId)).toEqual(empty.map((city) => city.cityId));
+    full.forEach((city, index) => expect(city.score).toBeGreaterThan((empty[index] as { score: number }).score));
+  });
+
+  it("a rival that would not expand with an empty market does expand with a full one", () => {
+    // On MAP_TEST's own market of 20,000 new users in turn 1, no branch is worth its cost to the Incumbent; with
+    // 2,000,000 users held between it and the Blitzscaler, its best city is.
+    const empty = incumbentMoves({ [INCUMBENT]: 0, [BLITZ]: 0 }, MAP_TEST);
+    expect(expandChoice(empty, INCUMBENT, 1, MAP_TEST)).toBeNull();
+    const full = incumbentMoves({ [INCUMBENT]: 1_500_000, [BLITZ]: 500_000 }, MAP_TEST);
+    expect(expandChoice(full, INCUMBENT, 1, MAP_TEST)).not.toBeNull();
+  });
 });
