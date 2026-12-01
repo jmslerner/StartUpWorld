@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MAP_CAREER } from "../config";
 import { formatMapReport } from "./mapReport";
-import { runMapBatch, runMapCareer } from "./runMap";
+import { playMapCareer, runMapBatch, runMapCareer } from "./runMap";
 
 const config = MAP_CAREER;
 const checkpointYears = config.map.sim.checkpointYears;
@@ -25,7 +25,12 @@ describe("the map career's simulator", () => {
 
   it("it records the map's facts", () => {
     const career = runMapCareer(2, config);
-    expect(typeof career.map.fallback).toBe("boolean");
+    const played = playMapCareer(2, config);
+    const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
+    expect(career.map.fallback).toBe(played.state.map.generated.fallback);
+    expect(career.map.spread).toBe(played.state.map.generated.spread);
+    expect(career.map.unserved).toBe(sum(played.logs.map((log) => log.map.unserved)));
+    expect(career.map.privateHires).toBe(sum(played.logs.flatMap((log) => log.map.privateHires)));
     expect(career.map.spread).toBeGreaterThanOrEqual(0);
     expect(career.map.unserved).toBeGreaterThanOrEqual(0);
     expect(career.map.privateHires).toBeGreaterThanOrEqual(0);
@@ -43,5 +48,6 @@ describe("the map career's simulator", () => {
     expect(report).toContain("Targets");
     expect(report).toMatch(/fairness fallback/);
     expect(report).toContain("not measured until Phase 2");
+    expect(report).toContain("The Incumbent starts with 2 branches, which these figures include.");
   }, 120_000);
 });

@@ -165,6 +165,21 @@ describe("actionBlocker: each reason, in the table's order", () => {
     }
   });
 
+  it("with no orders left, an order aimed at a city not seen or a tile off the grid still gives no orders left", () => {
+    const scout: MapAction = { kind: "scout", tile: tileAt(8) };
+    const spent = [1, 2, 3].reduce((next) => act(next, 0, scout), year(SHARED));
+    expect(spent.map.ordersLeft[0]).toBe(0);
+    for (const action of [
+      { kind: "scout", tile: -1 },
+      { kind: "scout", tile: WIDTH * HEIGHT },
+      { kind: "openOffice", cityId: 1 },
+      { kind: "openOffice", cityId: 99 },
+      { kind: "campaign", cityId: 1 },
+    ] as const) {
+      expectBlocked(spent, 0, action, "No orders left this year.");
+    }
+  });
+
   it("a scout off the grid or out of reach", () => {
     const state = year();
     for (const tile of [-1, WIDTH * HEIGHT, 1.5]) expectBlocked(state, 0, { kind: "scout", tile }, "No such tile.");
@@ -220,6 +235,17 @@ describe("actionBlocker: each reason, in the table's order", () => {
     expectBlocked(state, 0, { kind: "openOffice", cityId: 3 }, "Not enough cash: it costs $40,000.");
     expectBlocked(state, 0, { kind: "campaign", cityId: 0 }, "Not enough cash: it costs $20,000.");
     expectBlocked(state, 0, { kind: "poach", targetId: 3 }, "Not enough cash: it costs $50,000.");
+  });
+
+  it("an action that breaks a rule and costs more than the cash in hand gives the rule's reason", () => {
+    const state = seeing(year(SHARED, { cash: 1_000 }), 0);
+    expectBlocked(state, 0, { kind: "openOffice", cityId: 0 }, "The company already has an office there.");
+    expectBlocked(state, 0, { kind: "openOffice", cityId: 2 }, "Too far: a branch opens within 10 hexes of an office.");
+    expectBlocked(state, 0, { kind: "campaign", cityId: 3 }, "The company has no office there.");
+    expectBlocked(state, 0, { kind: "poach", targetId: 0 }, "That company cannot be poached from.");
+    const once = act(year(SHARED), 0, { kind: "poach", targetId: 3 });
+    const broke = withMapCompany(once, 0, { cash: 0 });
+    expectBlocked(broke, 0, { kind: "poach", targetId: 3 }, "One poach a year.");
   });
 });
 

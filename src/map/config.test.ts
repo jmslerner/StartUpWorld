@@ -35,22 +35,22 @@ describe("the map career's config", () => {
   });
 
   it("the city-type bag sums to the city count", () => {
-    const { bag, count } = MAP_CAREER.map.cities;
+    const { bag, count } = MAP_DESIGN.cities;
     expect(Object.values(bag).reduce((sum, n) => sum + n, 0)).toBe(count);
     expect(bag).toEqual({ consumerMetro: 3, techValley: 2, financeHub: 2, universityTown: 3, powerTown: 2, offshoreHub: 2 });
     expect(count).toBe(14);
   });
 
   it("every compute share names an era, and every era from 2022 has one", () => {
-    const { firstYear, shareByEra } = MAP_CAREER.map.compute;
-    const eras = MAP_CAREER.career.eras.filter((era) => era.firstYear >= firstYear).map((era) => era.id);
+    const { firstYear, shareByEra } = MAP_CAREER_DESIGN.map.compute;
+    const eras = MAP_CAREER_DESIGN.career.eras.filter((era) => era.firstYear >= firstYear).map((era) => era.id);
     expect(Object.keys(shareByEra).sort()).toEqual(["agents", "ambient", "winter-ai"]);
     expect(Object.keys(shareByEra).sort()).toEqual(eras.slice().sort());
-    for (const id of Object.keys(shareByEra)) expect(MAP_CAREER.career.eras.some((era) => era.id === id)).toBe(true);
+    for (const id of Object.keys(shareByEra)) expect(MAP_CAREER_DESIGN.career.eras.some((era) => era.id === id)).toBe(true);
   });
 
   it("B4's table", () => {
-    expect(MAP_CAREER.map.cityTypes).toEqual({
+    expect(MAP_DESIGN.cityTypes).toEqual({
       consumerMetro: { demand: 3, rentFactor: 1, privateShare: 0, bonus: "none", factor: 1 },
       techValley: { demand: 1.5, rentFactor: 1.5, privateShare: 0.25, bonus: "productWork", factor: 1.1 },
       financeHub: { demand: 1.5, rentFactor: 1.5, privateShare: 0, bonus: "valuation", factor: 1.1 },
@@ -64,7 +64,7 @@ describe("the map career's config", () => {
     const changed = withMap({ reach: { hqRadius: 1 } });
     expect(changed.map.reach).toEqual({ ...MAP_TEST.map.reach, hqRadius: 1 });
     expect(changed.map.grid).toBe(MAP_TEST.map.grid);
-    expect(MAP_TEST.map.reach.hqRadius).toBe(MAP_CAREER.map.reach.hqRadius);
+    expect(MAP_TEST.map.reach.hqRadius).toBe(MAP_DESIGN.reach.hqRadius);
     expect(changed.career).toBe(MAP_TEST.career);
   });
 });

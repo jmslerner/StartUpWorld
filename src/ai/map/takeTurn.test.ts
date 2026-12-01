@@ -129,6 +129,22 @@ describe("a bot's turn", () => {
     }
   });
 
+  it("the same state and seed give the same turn on the crowded board, where a rival's choice draws its noise", () => {
+    let state = crowdedBoard();
+    let rivalOpened = false;
+    for (let year = 0; year < 3 && state.outcome === null; year++) {
+      state = startYear(state, 7, CROWDED).state;
+      for (const id of state.map.turnOrder) {
+        const first = botTurn(state, id, 7, CROWDED);
+        expect(botTurn(structuredClone(state), id, 7, CROWDED)).toEqual(first);
+        if (isCpuKind(company(state, id).controller) && first.actions.some((action) => action.kind === "openOffice")) rivalOpened = true;
+        state = first.state;
+      }
+      state = endYear(state, 7, CROWDED).state;
+    }
+    expect(rivalOpened).toBe(true);
+  });
+
   it(
     "a rival only expands",
     () => {

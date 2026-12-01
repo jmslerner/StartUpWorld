@@ -30,7 +30,11 @@ export const formatMapReport = (careers: readonly SimMapCareer[], config: MapCar
   lines.push(row("Median users nobody served, per career", whole(median(careers.map((career) => career.map.unserved)))));
   lines.push(row("Median private hires, per career", whole(median(careers.map((career) => career.map.privateHires)))), "");
 
-  lines.push("Branches as the year closes (medians of companies in the game)", row("", "median", "with a branch"));
+  lines.push(
+    "Branches as the year closes (medians of companies in the game)",
+    `  The Incumbent starts with ${config.map.homes.incumbentBranches} branches, which these figures include.`,
+    row("", "median", "with a branch"),
+  );
   for (const year of sim.checkpointYears) {
     for (const seat of SEATS) {
       const counts = careers.flatMap((career) =>

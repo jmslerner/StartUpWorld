@@ -37,6 +37,13 @@ const FORBIDDEN_WORDS = [
   "Math.log",
 ];
 
+/**
+ * The exponent operator, `Math.pow` by another name, alone or as an assignment. Two stars next to a slash, or to a
+ * third star, open or close a block comment and are not it.
+ */
+const EXPONENT = /(?<![/*])\*\*(?![/*])/;
+const EXPONENT_PROBLEM = "the exponent operator";
+
 const isTest = (path: string): boolean => /\.test\.tsx?$/.test(path);
 
 const specifiersOf = (source: string): string[] => {
@@ -73,6 +80,7 @@ const wordProblems = (files: Files): string[] => {
     for (const word of FORBIDDEN_WORDS) {
       if (source.includes(word)) problems.push(`${path} uses ${word}`);
     }
+    if (EXPONENT.test(source)) problems.push(`${path} uses ${EXPONENT_PROBLEM}`);
   }
   return problems;
 };
@@ -152,6 +160,22 @@ describe("the map's rules code is pure", () => {
     const inTests = new Map(FORBIDDEN_WORDS.map((word, index) => [`src/map/w${index}.test.ts`, `const x = ${word};`]));
     expect(wordProblems(inTests)).toEqual([]);
     expect(wordProblems(new Map([["src/map/clean.ts", "export const half = Math.sqrt(4) + Math.round(1.5);"]]))).toEqual([]);
+
+    // The operator is spelled from its parts, so that the sources below are the only ones that hold it.
+    const power = "*".repeat(2);
+    const badPowers = new Map([
+      ["src/map/p1.ts", `export const cube = (x: number): number => x ${power} 3;`],
+      ["src/map/p2.ts", `export const grow = (x: number): number => {\n  let y = x;\n  y ${power}= 2;\n  return y;\n};`],
+      ["src/ai/map/p3.ts", `export const tight = 2${power}0.5;`],
+    ]);
+    expect(wordProblems(badPowers)).toEqual([...badPowers.keys()].map((path) => `${path} uses ${EXPONENT_PROBLEM}`));
+    expect(wordProblems(new Map([["src/map/p4.test.ts", `const cube = 2 ${power} 3;`]]))).toEqual([]);
+    const comments = new Map([
+      ["src/map/doc.ts", `/${power} One line. */\nexport const one = 1;`],
+      ["src/map/doc2.ts", `/${power}\n * Several lines,\n * the last one closing.\n */\nexport const two = 2 * 1;`],
+      ["src/map/doc3.ts", `/${power}${power}\n * A banner.\n ${power}${power}/\nexport const three = 3;`],
+    ]);
+    expect(wordProblems(comments)).toEqual([]);
   });
 
   it("an absent src/ai/map folder is an empty list, not an error", () => {
