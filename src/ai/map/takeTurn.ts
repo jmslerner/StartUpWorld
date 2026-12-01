@@ -39,7 +39,7 @@ const playTurn = (
 
   if (funding !== null && actionBlocker(now, companyId, funding, config) === null) take(funding);
   for (let order = nextOrder(now); order !== null; order = nextOrder(now)) take(order);
-  take(fittedSettings(now, companyId, settings));
+  take(fittedSettings(now, companyId, settings, config));
   take({ kind: "endTurn" });
   return { state: now, actions, events };
 };

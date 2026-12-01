@@ -1,21 +1,33 @@
 // Money on the map (docs/map-career-rules.md, B6, B7 and B10): what an office and a campaign cost, a branch's rent,
-// compute, the funding climate a company is valued at, the year's order budget and the people off work. Every amount
-// is whole dollars (ruling 11), at the salary and prices of the state's year.
+// compute, the funding climate a company is valued at, the year's order budget, the people off work and the year's
+// new users on the whole map. Every amount is whole dollars (ruling 11), at the salary and prices of the state's year.
 
 import { MAP_CAREER } from "../config";
 import type { MapCareerConfig } from "../config";
-import { eraIndexOf, rulesForTurn, yearOf } from "../engine/career";
+import { eraIndexOf, marketTurn, rulesForTurn, yearOf } from "../engine/career";
+import { newUsersForTurn } from "../engine/formulas";
 import type { CompanyId } from "../engine/types";
 import { bonusFactor, branchesOf, cityOf } from "./reach";
 import type { MapCareerState, MapState, YearBook } from "./types";
 
 /**
- * People off work this year: one for each branch open, one for each branch closed this year (ruling 5), and one in a
- * year the company raised.
+ * People off work this year: `offices.staff` for each branch open and for each branch closed this year (ruling 5),
+ * and one in a year the company raised.
  */
-export const offWork = (state: MapCareerState, companyId: CompanyId): number => {
+export const offWork = (state: MapCareerState, companyId: CompanyId, config: MapCareerConfig): number => {
   const book = state.map.books[companyId] as YearBook;
-  return branchesOf(state.map, companyId).length + book.closedBranches + (book.raise === null ? 0 : 1);
+  const branches = branchesOf(state.map, companyId).length + book.closedBranches;
+  return branches * config.map.offices.staff + (book.raise === null ? 0 : 1);
+};
+
+/**
+ * The year's new users on the whole map (ruling 11): the career's new users for the year, rounded as the career
+ * rounds them, then × `market.newUsersScale` and rounded again.
+ */
+export const yearNewUsers = (state: MapCareerState, config: MapCareerConfig): number => {
+  const rules = rulesForTurn(config, state.turn);
+  const multiplier = state.modifiers.newUsers * (state.wave?.multiplier ?? 1);
+  return Math.round(newUsersForTurn(marketTurn(config, state.turn), multiplier, rules) * config.map.market.newUsersScale);
 };
 
 /** A new branch's cost: `offices.openSalaryYears` of the salary, growing by `offices.openGrowth` for each branch open. */

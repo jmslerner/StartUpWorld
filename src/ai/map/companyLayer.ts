@@ -39,11 +39,16 @@ export const companyActions = (
 
 /**
  * The settings action a bot sends last: the settings with their split refitted to the people who will work this year,
- * the head count less the layoffs and everyone off work (the person raising and one for each branch, those opened this
- * turn included).
+ * the head count less the layoffs and everyone off work (the person raising and `offices.staff` for each branch, those
+ * opened this turn included).
  */
-export const fittedSettings = (state: MapCareerState, companyId: CompanyId, settings: MapSettings): MapAction => {
+export const fittedSettings = (
+  state: MapCareerState,
+  companyId: CompanyId,
+  settings: MapSettings,
+  config: MapCareerConfig,
+): MapAction => {
   const { headcount } = state.companies[companyId] as Company;
-  const available = Math.max(0, headcount - settings.layoffs - offWork(state, companyId));
+  const available = Math.max(0, headcount - settings.layoffs - offWork(state, companyId, config));
   return { kind: "settings", ...settings, allocation: refitAllocation(settings.allocation, available) };
 };

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { CITY_NAMES } from "./cityNames";
 import { demandFor, drawMap, generateMap, incumbentBranchCities } from "./generate";
 import { tileDistance } from "./hex";
-import { MAP_TEST } from "./testKit";
+import { MAP_TEST, withMap } from "./testKit";
 import type { City, CityType } from "./types";
 
 const SEEDS = 1_000;
@@ -177,6 +177,14 @@ describe("the generator's rules on small made-up maps", () => {
       expect(incumbentBranchCities(drawn, home, width, config)).toEqual(expected);
     }
   }, 60_000);
+
+  it("a city bag that does not sum to the city count is refused", () => {
+    const short = withMap({ cities: { bag: { ...config.map.cities.bag, consumerMetro: 2 } } });
+    expect(() => drawMap(1, 1, short)).toThrow("The city bag holds 13 cities, not the 14 of cities.count.");
+    expect(() => generateMap(1, withMap({ cities: { count: 15 } }))).toThrow(
+      "The city bag holds 14 cities, not the 15 of cities.count.",
+    );
+  });
 });
 
 describe("CITY_NAMES", () => {

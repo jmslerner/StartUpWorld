@@ -31,7 +31,7 @@ export { bonusFactor, branchesOf, citiesInRange, cityOf, hasBonus, officeRadius,
 export { citySeen, freshFog, refreshView, revealed, scoutBlocker, scouted } from "./fog";
 export { mapViewFor } from "./view";
 export { buildMapState, createMapCareer, emptyBook } from "./setup";
-export { branchRent, campaignCost, climateFor, computeOf, offWork, openingCost, orderBudget, rentOf } from "./money";
+export { branchRent, campaignCost, climateFor, computeOf, offWork, openingCost, orderBudget, rentOf, yearNewUsers } from "./money";
 export { actionBlocker, actionSeed, applyAction } from "./actions";
 export { splitTileMarket, spreadByWeights, takeFromTiles } from "./market";
 export { hireByReach, privateCandidates } from "./hiring";

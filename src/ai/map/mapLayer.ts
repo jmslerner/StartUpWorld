@@ -6,13 +6,12 @@
 // year, so a turn is a pure function of the state and the seed.
 
 import type { MapCareerConfig, MapCpuPersonality } from "../../config";
-import { isCpuKind, marketTurn, rulesForTurn } from "../../engine/career";
-import { newUsersForTurn } from "../../engine/formulas";
+import { isCpuKind, rulesForTurn } from "../../engine/career";
 import { nextFloat01, STREAM, streamSeed } from "../../engine/rng";
 import type { Company, CompanyId } from "../../engine/types";
 import { actionBlocker } from "../../map/actions";
 import { tileDistance, tilesWithin } from "../../map/hex";
-import { branchRent, openingCost } from "../../map/money";
+import { branchRent, openingCost, yearNewUsers } from "../../map/money";
 import { branchesOf, cityOf, officesOf, presenceOf } from "../../map/reach";
 import type { City, MapAction, MapCareerState, MapCompanyView, TileIndex } from "../../map/types";
 import { mapViewFor } from "../../map/view";
@@ -46,13 +45,6 @@ const runwayAfterOpening = (state: MapCareerState, companyId: CompanyId, cityId:
 
 const leavesRunway = (runway: number | null, least: number): boolean => runway === null || runway >= least;
 
-/** The year's new users on the whole map, as the year's end works them out (ruling 11). */
-const yearsNewUsers = (state: MapCareerState, config: MapCareerConfig): number => {
-  const rules = rulesForTurn(config, state.turn);
-  const multiplier = state.modifiers.newUsers * (state.wave?.multiplier ?? 1);
-  return Math.round(newUsersForTurn(marketTurn(config, state.turn), multiplier, rules) * config.map.market.newUsersScale);
-};
-
 /**
  * A rival's expansion (ruling 15). A city scores (the demand newly reached × the company's expected share there) × the
  * year's new users × its tier's price × `cpu.rentYears` × its expand weight × (1 + `cpu.favour` for a favoured city
@@ -81,7 +73,7 @@ const rivalExpansion = (
   const rivals = state.companies
     .filter((rival) => rival.id !== companyId && rival.launched && rival.out === null)
     .map((rival) => presenceOf(inSight, rival.id, config));
-  const usersValue = yearsNewUsers(state, config) * rules.priceTiers[self.price].price * rentYears * personality.expandWeight;
+  const usersValue = yearNewUsers(state, config) * rules.priceTiers[self.price].price * rentYears * personality.expandWeight;
   const cost = openingCost(state, companyId, config);
 
   let rng = streamSeed(streamSeed(seed, turn, STREAM.mapCpu, companyId), map.actionsTaken[companyId] as number, STREAM.mapCpu);

@@ -2,11 +2,14 @@
 // which hands out the orders and starts every company's year book afresh; and the year's end, which plays the
 // career's fourteen steps from the career engine's own helpers, in the career's order, with the market split tile by
 // tile. On a map of one tile with no map effect, a year is the career's year to the last character
-// (year.parity.test.ts): the career's part of the state and of the log is built as `resolveTurn` builds it.
+// (year.parity.test.ts): the career's part of the state and of the log is built as `resolveTurn` builds it. Three
+// kinds of year differ: one in which no company has pull (the map counts the pool unserved, ruling 9); one with a
+// poach (the target pays no salary for the person, who does no work, ruling 4, and the fee is left out of last year's
+// costs, ruling 18); and one in which a company raises and its layoffs would take the person raising (ruling 6).
 
 import { MAP_CAREER } from "../config";
 import type { MapCareerConfig } from "../config";
-import { boardPaused, closingValuation, heldCeiling, hiresWithinCap, isCpuKind, marketTurn, officeMove, rulesForTurn, withMoving } from "../engine/career";
+import { boardPaused, closingValuation, heldCeiling, hiresWithinCap, isCpuKind, officeMove, rulesForTurn, withMoving } from "../engine/career";
 import { NEUTRAL_MODIFIERS, applyEvent, drawEvent } from "../engine/events";
 import type { EventContext } from "../engine/events";
 import {
@@ -16,7 +19,6 @@ import {
   effectiveWork,
   founderStake,
   hiringCapacity,
-  newUsersForTurn,
   nextQuality,
   pullOf,
   qualityGain,
@@ -36,7 +38,7 @@ import { freshFog } from "./fog";
 import { tileDistance, tilesWithin } from "./hex";
 import { hireByReach, privateCandidates } from "./hiring";
 import { splitTileMarket, spreadByWeights, takeFromTiles } from "./market";
-import { climateFor, computeOf, offWork, orderBudget, rentOf } from "./money";
+import { climateFor, computeOf, offWork, orderBudget, rentOf, yearNewUsers } from "./money";
 import { bonusFactor, cityOf, officeRadius, officesOf, presenceOf } from "./reach";
 import { emptyBook } from "./setup";
 import type { MapAction, MapCareerState, MapLog, MapState, MapStep, MapYearLog, Office, YearBook } from "./types";
@@ -114,7 +116,7 @@ const openDesk = (state: MapCareerState, now: Company, config: MapCareerConfig):
   const company = book.opened;
   const shadow: Company = {
     ...now,
-    headcount: Math.max(0, now.headcount - offWork(state, now.id)),
+    headcount: Math.max(0, now.headcount - offWork(state, now.id, config)),
     cash: book.cashAtEndTurn ?? now.cash,
   };
   const asked: Plan | null = book.settings === null ? null : { ...book.settings, raisePercent: 0, poachTarget: null };
@@ -225,9 +227,8 @@ const splitMarket = (state: MapCareerState, desks: readonly Desk[], config: MapC
   const tiles = map.tileCarry.length;
   const launched = new Map(desks.filter((desk) => desk.launched).map((desk) => [desk.company.id, desk]));
 
-  // The career's new users for the year, rounded as the career rounds them, then scaled and rounded again (ruling 11).
-  const careerNewUsers = newUsersForTurn(marketTurn(config, turn), state.modifiers.newUsers * (state.wave?.multiplier ?? 1), rules);
-  const newUsers = Math.round(careerNewUsers * config.map.market.newUsersScale);
+  // The year's new users on the whole map (ruling 11).
+  const newUsers = yearNewUsers(state, config);
   const lost = state.companies.map(({ id }) => {
     const desk = launched.get(id);
     if (desk === undefined) return new Uint32Array(tiles);

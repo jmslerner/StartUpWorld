@@ -276,8 +276,14 @@ const spreadOf = (grid: MapGrid, cities: readonly City[], homes: readonly number
   return (best - worst) / best;
 };
 
-/** Try `attempt` of a seed's map, from its own stream. Null when the cities or the homes could not all be placed. */
+/**
+ * Try `attempt` of a seed's map, from its own stream. Null when the cities or the homes could not all be placed.
+ * Throws when the city bag does not hold `cities.count` cities.
+ */
 export const drawMap = (seed: number, attempt: number, config: MapCareerConfig): DrawnMap | null => {
+  const { bag, count } = config.map.cities;
+  const inBag = Object.values(bag).reduce((sum, n) => sum + n, 0);
+  if (inBag !== count) throw new Error(`The city bag holds ${inBag} cities, not the ${count} of cities.count.`);
   const { width, height } = config.map.grid;
   const drawnTerrain = drawTerrain(streamSeed(seed, attempt, STREAM.mapGen), config);
   const { terrain } = drawnTerrain;

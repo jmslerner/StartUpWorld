@@ -85,7 +85,9 @@ const orderReason = (state: MapCareerState, company: Company, action: Order, con
       if (!citiesInRange(map, id, expansionRange).includes(action.cityId)) {
         return `Too far: a branch opens within ${expansionRange} hexes of an office.`;
       }
-      if (company.headcount - offWork(state, id) - 1 < 1) return "Nobody would be left to work: a branch takes one person.";
+      if (company.headcount - offWork(state, id, config) - config.map.offices.staff < 1) {
+        return "Nobody would be left to work: a branch takes one person.";
+      }
       return null;
     }
     case "campaign":
@@ -111,7 +113,10 @@ const orderReason = (state: MapCareerState, company: Company, action: Order, con
   }
 };
 
-/** What an action costs from cash in hand at once: an office, a campaign or a poach; 0 for any other. */
+/**
+ * What an action costs from cash in hand at once: an office, a campaign or a poach. Every other kind is listed as
+ * free, so a new kind does not compile until it is given a cost.
+ */
 const costOf = (state: MapCareerState, companyId: CompanyId, action: MapAction, config: MapCareerConfig): number => {
   switch (action.kind) {
     case "openOffice":
@@ -120,7 +125,12 @@ const costOf = (state: MapCareerState, companyId: CompanyId, action: MapAction, 
       return campaignCost(state, config);
     case "poach":
       return rulesForTurn(config, state.turn).poach.cost;
-    default:
+    case "settings":
+    case "raise":
+    case "goPublic":
+    case "scout":
+    case "closeOffice":
+    case "endTurn":
       return 0;
   }
 };
@@ -246,7 +256,7 @@ const effectOf = (
     }
     case "openOffice": {
       const { cityId } = action;
-      const cost = openingCost(state, companyId, config);
+      const cost = costOf(state, companyId, action, config);
       const paid = pay(state, companyId, cost, "offices");
       const offices = [...paid.map.offices, { companyId, cityId, hq: false, openedTurn: turn }];
       return {
@@ -270,7 +280,7 @@ const effectOf = (
     }
     case "campaign": {
       const { cityId } = action;
-      const cost = campaignCost(state, config);
+      const cost = costOf(state, companyId, action, config);
       const paid = pay(state, companyId, cost, "campaigns");
       return {
         state: { ...paid, map: { ...paid.map, campaigns: [...paid.map.campaigns, { companyId, cityId }] } },
@@ -280,7 +290,7 @@ const effectOf = (
     case "poach": {
       const { targetId } = action;
       const target = state.companies[targetId] as Company;
-      const cost = rules.poach.cost;
+      const cost = costOf(state, companyId, action, config);
       const chance = poachChance(company.hype, target.hype, rules);
       const roll = nextFloat01(actionSeed(seed, turn, companyId, map.actionsTaken[companyId] as number)).value;
       const success = roll < chance;

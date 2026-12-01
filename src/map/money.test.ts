@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { MAP_CAREER_DESIGN } from "../config.design";
 import type { MapCareerConfig } from "../config";
+import { rulesForTurn } from "../engine/career";
+import { actionBlocker } from "./actions";
 import { branchRent, campaignCost, climateFor, computeOf, offWork, openingCost, orderBudget, rentOf } from "./money";
-import { act, handMap, MAP_TEST, opened, withMapCompany } from "./testKit";
+import { act, handMap, MAP_TEST, opened, withMap, withMapCompany } from "./testKit";
 import type { HandMapSpec } from "./testKit";
-import type { MapCareerState } from "./types";
+import type { MapAction, MapCareerState } from "./types";
 
 const ROW = 12;
 const SALARY = MAP_TEST.salary;
@@ -91,11 +93,42 @@ describe("money", () => {
 
   it("offWork counts branches, branches closed this year and the person raising", () => {
     const state = opened(withMapCompany(board([1, 3]), 0, { users: 1_000 }));
-    expect(offWork(state, 0)).toBe(2);
+    expect(offWork(state, 0, MAP_TEST)).toBe(2);
     const closed = act(state, 0, { kind: "closeOffice", cityId: 1 });
-    expect(offWork(closed, 0)).toBe(2);
+    expect(offWork(closed, 0, MAP_TEST)).toBe(2);
     const raised = act(closed, 0, { kind: "raise", percent: 10 });
-    expect(offWork(raised, 0)).toBe(3);
-    expect(offWork(raised, 3)).toBe(0);
+    expect(offWork(raised, 0, MAP_TEST)).toBe(3);
+    expect(offWork(raised, 3, MAP_TEST)).toBe(0);
+  });
+
+  it("with offices.staff at 2 a branch takes two people off work, and an office that would leave nobody at work is blocked", () => {
+    const staffTwo = withMap({ offices: { staff: 2 } });
+    /** The year opened with company 0 at this head count, a branch in city 1, and every tile seen. */
+    const year = (headcount: number): MapCareerState => {
+      const state = opened(withMapCompany(board([1], staffTwo), 0, { headcount }), 1, staffTwo);
+      const fog = state.map.fog.map((tiles, owner) => (owner === 0 ? tiles.map((level) => Math.max(level, 1)) : tiles));
+      return { ...state, map: { ...state.map, fog } };
+    };
+    expect(offWork(year(5), 0, staffTwo)).toBe(2);
+    expect(offWork(year(5), 0, MAP_TEST)).toBe(1);
+    const open: MapAction = { kind: "openOffice", cityId: 2 };
+    // 4 people, 2 off work for the branch and 2 for the new one: nobody left.
+    expect(actionBlocker(year(4), 0, open, staffTwo)).toBe("Nobody would be left to work: a branch takes one person.");
+    expect(actionBlocker(year(4), 0, open, MAP_TEST)).toBeNull();
+    expect(actionBlocker(year(5), 0, open, staffTwo)).toBeNull();
+  });
+
+  it("costs are at the year's salary: in 2007 on the design numbers, $100,000", () => {
+    const in2007 = (branches: readonly number[]): MapCareerState => ({
+      ...board(branches, MAP_CAREER_DESIGN),
+      turn: turnOfYear(2007),
+    });
+    const salary = rulesForTurn(MAP_CAREER_DESIGN, turnOfYear(2007)).salary;
+    expect(salary).toBe(100_000);
+    expect(salary).not.toBe(MAP_CAREER_DESIGN.salary);
+    expect(openingCost(in2007([]), 0, MAP_CAREER_DESIGN)).toBe(100_000);
+    expect(openingCost(in2007([1]), 0, MAP_CAREER_DESIGN)).toBe(150_000);
+    expect(campaignCost(in2007([]), MAP_CAREER_DESIGN)).toBe(50_000);
+    expect(branchRent(in2007([1]), 1, MAP_CAREER_DESIGN)).toBe(75_000);
   });
 });
