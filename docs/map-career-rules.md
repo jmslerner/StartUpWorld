@@ -86,8 +86,14 @@ A line under a step says what the map career changes there; a step with no line 
     - The year is then closed: no movers, no orders left, no campaigns, and a fresh year book for every company.
 
 On a map of one tile where every company has its HQ, with no compute charged, a year is the career's year to the last
-character of its state and its log (`src/map/year.parity.test.ts`). The one exception is a year in which no company
-has pull: the career keeps the pool for the next year, and the map counts it unserved (ruling 9).
+character of its state and its log (`src/map/year.parity.test.ts`), except in three kinds of year:
+
+- a year in which no company has pull: the career keeps the pool for the next year, and the map counts it unserved
+  (ruling 9);
+- a year with a poach: the target pays no salary for the person poached, who does no work for it (ruling 4), and the
+  fee is left out of last year's costs (ruling 18);
+- a year in which a company raises and its layoffs would take the person raising: the map's layoffs never take them
+  (ruling 6).
 
 ## Rulings on open points
 
@@ -152,8 +158,10 @@ Four numbers are not in the design's table (B18) and were added so that the rule
 
 ## What Phase 1 found, left for Phase 2
 
-Three things the first simulator run showed. Phase 1 changed only the first, and only a number; the other two are for
-the owner to decide in Phase 2.
+Four things the first simulator runs showed. Phase 1 changed only the first, and only a number; the other three are
+for the owner to decide in Phase 2. Every simulator figure in this file is the baseline bot's, and finding 4 shows that
+bot stuck at three people for most of its careers: the targets recorded here are this bot's, so they are no baseline
+for tuning.
 
 1. **Fairness.** On the starting numbers, 536 of seeds 1 to 1,000 find no map within the spread of 0.10 in 50 tries
    and keep the fairest. The median kept spread is 0.105, the 90th percentile 0.176 and the worst 0.304. One draw
@@ -166,6 +174,15 @@ the owner to decide in Phase 2.
 3. **The expand score of ruling 15 is negative at the plan's market sizes.** In 1990 a branch is worth about $9,000
    against $70,000 to $130,000 of opening cost and rent. One option for Phase 2: read "demand newly reached" as a
    share of all the users in the market, which is public, and not of the year's new users.
+4. **The baseline bot traps itself at three people.** It opens a branch whenever its runway allows
+   (`src/ai/map/mapLayer.ts`, `src/ai/map/takeTurn.ts`), then refits its split to the people left
+   (`src/ai/map/companyLayer.ts`). With a team of 3, one branch leaves 2 people at work, and the bot's 40/40/20 split
+   of 2 people has no recruiter. Its recruiting work is then 0, so it never hires again, and no bot ever closes a
+   branch. In the tuned 1,000-career report its median team is 3 at all six checkpoint years, against 4, 10, 28, 56,
+   81 and 116 in the career's saved report; its career ends early in 40.8% of careers, against 18.9%; and in 150
+   careers its split had exactly one worker in 3,539 of its 4,566 years. Two options for the owner, neither built:
+   open a branch only while a set number of people stay at work, or keep one recruiter while the hire limit is above
+   0. Phase 1 does not change the bot.
 
 ## Tuning log
 
@@ -191,6 +208,24 @@ The map
   Median spread of the map kept                      0.105
   Median users nobody served, per career        57,903,281
   Median private hires, per career                      78
+```
+
+The same two blocks from the run on the shipped numbers (`homes.tries` at 400), 1,000 careers from seed 1:
+
+```
+Targets
+  FAIL  No CPU type wins more than 40.0%                     highest: Incumbent 46.2% (1990 company 34.0%)
+  PASS  Baseline bot wins 15.0% to 35.0%                     33.2%
+  FAIL  Baseline bot's career ends early in 10.0% to 30.0%   40.8%
+  FAIL  Baseline bot goes public in 40.0% to 80.0%           37.8%
+  PASS  The leader of 2010 wins in less than 60.0%           36.4%
+  Never-expands pilot: not measured until Phase 2
+
+The map
+  Needed the fairness fallback                        1.1%
+  Median spread of the map kept                      0.073
+  Median users nobody served, per career        57,561,413
+  Median private hires, per career                      77
 ```
 
 ### What reading of C4 the map career is tuned on
