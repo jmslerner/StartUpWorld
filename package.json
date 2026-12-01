@@ -9,6 +9,7 @@
     "lint": "eslint .",
     "sim": "tsx scripts/sim.ts",
     "sim:career": "tsx scripts/sim.ts mode=career",
+    "sim:map": "tsx scripts/sim.ts mode=map",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",

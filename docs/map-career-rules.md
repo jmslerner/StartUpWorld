@@ -150,6 +150,21 @@ Four numbers are not in the design's table (B18) and were added so that the rule
 | `cpu.favour` | 0.25 | The share a favoured city type adds to an expand score (ruling 15). B14 says a personality "favours" some types but gives no size. |
 | `sim.leaderYear` | 2010 | The year whose leader is checked against `leaderHoldsBelow`: the career's own year, kept so the map's simulator reads the same checkpoint. |
 
+## What Phase 1 found, left for Phase 2
+
+Three things the first simulator run showed. None is changed in Phase 1; each is for the owner to decide in Phase 2.
+
+1. **Fairness.** On the starting numbers, 536 of seeds 1 to 1,000 find no map within the spread of 0.10 in 50 tries
+   and keep the fairest. The median kept spread is 0.105, the 90th percentile 0.176 and the worst 0.304. One draw
+   costs about 0.07 ms, so more tries are cheap: `homes.tries` can go up a long way before a run is any slower.
+2. **Rivals never open an office on a generated map.** Cities are at least 5 hexes apart (`cities.minSpacing`), a
+   company's starting fog reveals 4 (`fog.startRadius`), and rivals get scouting only in Phase 2 (B14), so a rival
+   never sees a city to expand to. Only the baseline bot, which scouts, expands. Over seeds 1 to 20 and ten years the
+   rivals opened no office and the bot about 30.
+3. **The expand score of ruling 15 is negative at the plan's market sizes.** In 1990 a branch is worth about $9,000
+   against $70,000 to $130,000 of opening cost and rent. One option for Phase 2: read "demand newly reached" as a
+   share of all the users in the market, which is public, and not of the year's new users.
+
 ## Tuning log
 
 Nothing tuned yet. `MAP_CAREER_DESIGN` equals `MAP_CAREER`, and the simulator will list any number that moves from it.

@@ -6,23 +6,34 @@ import { takeBaselineTurn, takeRivalTurn } from "../ai/map/takeTurn";
 import { newGameSetup } from "../ai/names";
 import { MAP_CAREER } from "../config";
 import type { MapCareerConfig } from "../config";
-import { isCpuKind } from "../engine/career";
-import type { Company } from "../engine/types";
+import { isCpuKind, turnOf, yearOf } from "../engine/career";
+import type { Company, CompanyId } from "../engine/types";
+import { branchesOf } from "../map/reach";
 import { createMapCareer } from "../map/setup";
 import type { MapAction, MapCareerRecord, MapCareerState, MapYearLog } from "../map/types";
 import { endYear, startYear } from "../map/year";
+import { freshStory, idleRivals, leaderOf, snapshotOf, stakeOf, type CareerSnapshot, type SimCareer, type Story } from "./runCareer";
 
-/** A whole career played by the bots: the record that replays it, the final state, and each year's log. */
+/** One year as the simulator reads it: the state as the year opened, the year's log, and the state after it. */
+export interface MapYear {
+  readonly opening: MapCareerState;
+  readonly log: MapYearLog;
+  readonly after: MapCareerState;
+}
+
+/** A whole career played by the bots: the record that replays it, the final state, each year's log, and each year's states. */
 export const playMapCareer = (
   seed: number,
   config: MapCareerConfig = MAP_CAREER,
-): { record: MapCareerRecord; state: MapCareerState; logs: MapYearLog[] } => {
+): { record: MapCareerRecord; state: MapCareerState; logs: MapYearLog[]; years: MapYear[] } => {
   const setup = newGameSetup(seed, "Baseline", "baseline");
   let state = createMapCareer(setup, seed, config);
-  const years: (readonly MapAction[] | null)[][] = [];
+  const actionsByYear: (readonly MapAction[] | null)[][] = [];
   const logs: MapYearLog[] = [];
+  const years: MapYear[] = [];
   while (state.outcome === null) {
-    let now = startYear(state, seed, config).state;
+    const opening = startYear(state, seed, config).state;
+    let now = opening;
     // A company that does not move this year (one that is out) has null for its actions.
     const actions: (readonly MapAction[] | null)[] = now.companies.map(() => null);
     for (const id of now.map.turnOrder) {
@@ -32,9 +43,105 @@ export const playMapCareer = (
       now = turn.state;
     }
     const year = endYear(now, seed, config);
-    years.push(actions);
+    actionsByYear.push(actions);
     logs.push(year.log);
+    years.push({ opening, log: year.log, after: year.state });
     state = year.state;
   }
-  return { record: { setup, seed, years }, state, logs };
+  return { record: { setup, seed, years: actionsByYear }, state, logs, years };
 };
+
+/** A career as the career's simulator records it, with the map's facts beside it. */
+export interface SimMapCareer extends SimCareer {
+  readonly map: {
+    /** Whether no map came within the spread allowed and the fairest was kept. */
+    readonly fallback: boolean;
+    /** The kept map's spread of home values. */
+    readonly spread: number;
+    /** Users in no company's reach, summed over the years. */
+    readonly unserved: number;
+    /** People hired from a private pool, summed over the years and the companies. */
+    readonly privateHires: number;
+    /** By checkpoint year, then seat: the branches the company has as that year closes. */
+    readonly branches: Readonly<Record<number, readonly number[]>>;
+  };
+}
+
+const foundedOf = (company: Company): number => company.career?.founded ?? 1;
+
+const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
+
+/** One whole map career, read off one pass of the bots' play with the career's own helpers. Pure. */
+export const runMapCareer = (seed: number, config: MapCareerConfig = MAP_CAREER): SimMapCareer => {
+  const career = config.career;
+  const year = (turn: number): number => yearOf(turn, career);
+  const leaderTurn = turnOf(config.map.sim.leaderYear, career);
+  const checkpointTurns = new Set(config.map.sim.checkpointYears.map((each) => turnOf(each, career)));
+
+  const played = playMapCareer(seed, config);
+  const stories: Story[] = played.years.length === 0 ? [] : played.years[0].opening.companies.map(freshStory);
+  /** Which story each seat's company is telling. */
+  const holder = stories.map((_, seat) => seat);
+  const checkpoints: Record<number, CareerSnapshot[]> = {};
+  const branches: Record<number, number[]> = {};
+  const targetedCards: { year: number; hit: boolean }[] = [];
+  const targetedYears = new Set(career.dated.filter((card) => card.target !== undefined).map((card) => card.year));
+  let idleRivalYears = 0;
+  let leader: { readonly seat: CompanyId; readonly founded: number } | null = null;
+
+  for (const { opening, log, after } of played.years) {
+    const turn = opening.turn;
+    idleRivalYears += idleRivals(opening, config);
+    log.career.companies.forEach((report, seat) => {
+      if (report === null) return;
+      const story = stories[holder[seat]];
+      if (report.career?.listing) story.listedYear = year(turn);
+      if (report.career?.rescue) story.rescuedYear = year(turn);
+      if (report.out !== null) {
+        story.outYear = year(turn);
+        story.outReason = report.out;
+      }
+      story.finalStake = report.out === null ? stakeOf(report) : 0;
+    });
+    if (targetedYears.has(year(turn))) targetedCards.push({ year: year(turn), hit: (opening.event?.targetId ?? null) !== null });
+    if (checkpointTurns.has(turn)) {
+      checkpoints[year(turn)] = snapshotOf(opening, log.career);
+      branches[year(turn)] = after.companies.map((company) => branchesOf(after.map, company.id).length);
+    }
+    if (turn === leaderTurn) {
+      const best = leaderOf(log.career);
+      leader = best === null ? null : { seat: best.companyId, founded: foundedOf(opening.companies[best.companyId]) };
+    }
+    // Newcomers take their seats for the next year: the turn after this log.
+    for (const seat of log.career.entrants ?? []) holder[seat] = stories.push(freshStory(after.companies[seat])) - 1;
+  }
+
+  const final = played.state;
+  const outcome = final.outcome;
+  const winnerSeat = outcome === null ? null : outcome.winnerId;
+  const winner = winnerSeat === null ? null : final.companies[winnerSeat];
+  const winnerFounded = winner === null ? null : foundedOf(winner);
+  return {
+    seed,
+    idleRivalYears,
+    winner: winner === null ? null : winner.controller,
+    winnerSeat,
+    winnerFounded,
+    companies: stories,
+    player: stories[0],
+    leaderHeld: leader === null ? null : leader.seat === winnerSeat && leader.founded === winnerFounded,
+    checkpoints,
+    targetedCards,
+    map: {
+      fallback: final.map.generated.fallback,
+      spread: final.map.generated.spread,
+      unserved: sum(played.logs.map((each) => each.map.unserved)),
+      privateHires: sum(played.logs.flatMap((each) => each.map.privateHires)),
+      branches,
+    },
+  };
+};
+
+/** Map careers with seeds firstSeed, firstSeed + 1, … */
+export const runMapBatch = (careers: number, firstSeed: number, config: MapCareerConfig = MAP_CAREER): SimMapCareer[] =>
+  Array.from({ length: careers }, (_, i) => runMapCareer(firstSeed + i, config));
