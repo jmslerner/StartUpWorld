@@ -1,0 +1,80 @@
+Balance simulation: 1,000 games
+
+Win rate by player type
+                                  wins      by IPO  at turn 20    last one
+  Baseline bot                   23.8%        6.2%       17.6%        0.0%
+  Blitzscaler                    34.1%       34.1%        0.0%        0.0%
+  Bootstrapper                   14.4%        0.0%       14.4%        0.0%
+  Incumbent                      27.7%        8.3%       19.4%        0.0%
+
+How games end
+  IPO                            48.6%
+  Turn 20                        51.4%
+  Last one standing               0.0%
+
+Game length
+  Median                      20 turns
+  Mean                      19.5 turns
+  Median IPO turn                   19
+
+Out of the game
+                              bankrupt       fired median exit      raises
+  Baseline bot                    9.8%        7.5%      turn 7         3.4
+  Blitzscaler                     0.0%       27.3%     turn 10         5.7
+  Bootstrapper                    0.0%        0.0%           -         0.0
+  Incumbent                       0.0%        0.0%           -         0.6
+  All companies                   2.5%        8.7%
+  Games with a bankruptcy         9.8%
+
+Typical position (medians of companies still in the game)
+                               in game       users        cash        team     quality
+  T5 Baseline bot               100.0%       15.2K       $391K           8          30
+  T5 Blitzscaler                100.0%       23.4K       $438K           5          33
+  T5 Bootstrapper               100.0%       10.6K       $552K           3          40
+  T5 Incumbent                  100.0%       57.2K      $1.37M           9          61
+  T10 Baseline bot               90.2%       50.7K       $314K           9          55
+  T10 Blitzscaler                73.1%       78.3K       $481K           9          49
+  T10 Bootstrapper              100.0%       28.5K       $570K           3          57
+  T10 Incumbent                 100.0%      103.6K       $612K          11          72
+  T15 Baseline bot               85.6%      110.9K       $748K          19          76
+  T15 Blitzscaler                72.7%      195.0K      $3.11M          10          65
+  T15 Bootstrapper              100.0%       55.7K       $708K           7          74
+  T15 Incumbent                 100.0%      159.5K       $870K          14          78
+
+Targets
+  PASS  No CPU type wins more than 40.0%                 highest: Blitzscaler 34.1%
+  PASS  Baseline bot wins 15.0% to 35.0%                 23.8%
+  PASS  Median game lasts 14 to 20 turns                 20 turns
+  PASS  40.0% to 80.0% of games end in an IPO            48.6%
+
+Seeds 1 to 1000, 3.1s.
+
+Numbers changed from the design's starting values: 28
+  ipo.users                                       250,000 -> 330,000
+  archetypes.startup.cash                         500,000 -> 900,000
+  archetypes.incumbent.workExponent               0.8 -> 0.625
+  salary                                          40,000 -> 30,000
+  poach.cost                                      50,000 -> 75,000
+  poach.minTargetHeadcount                        2 -> 4
+  quality.gainPerWork                             5 -> 4.5
+  market.newUsersTurn1                            20,000 -> 16,000
+  market.growthPerTurn                            0.1 -> 0.09
+  pull.marketingCoefficient                       0.5 -> 0.3
+  priceTiers.budget.pullFactor                    1.25 -> 1.05
+  priceTiers.premium.churnDelta                   0.04 -> 0.01
+  valuation.perUser                               150 -> 80
+  events.deck.burnout.target.minHeadcount         2 -> 4
+  cpu.personalities.blitzscaler.teamCap           14 -> 11
+  cpu.personalities.blitzscaler.hireRunway        2 -> 1.5
+  cpu.personalities.blitzscaler.marketingShares   0, 0.1, 0.2, 0.35, 0.5 -> 0, 0.05, 0.1, 0.175, 0.25
+  cpu.personalities.blitzscaler.boardRiskPenalty  3 -> 0
+  cpu.personalities.blitzscaler.weights.users     3 -> 3.25
+  cpu.personalities.blitzscaler.weights.runway    0.5 -> 0
+  cpu.personalities.bootstrapper.teamCap          6 -> 7
+  cpu.personalities.bootstrapper.marketingShares  0, 0.03, 0.06 -> 0, 0.081, 0.162
+  cpu.personalities.bootstrapper.weights.runway   2 -> 2.25
+  cpu.personalities.incumbent.teamCap             16 -> 14
+  cpu.personalities.incumbent.marketingShares     0, 0.05, 0.1 -> 0, 0.075, 0.15
+  cpu.personalities.incumbent.boardRiskPenalty    3 -> 2
+  cpu.personalities.incumbent.weights.users       1.5 -> 2.5
+  cpu.personalities.incumbent.weights.quality     2.5 -> 3
