@@ -67,8 +67,8 @@ export interface TurnResult {
   readonly log: TurnLog;
 }
 
-/** One company's working figures while the turn resolves. Local to this file, so it may be mutable. */
-interface Desk {
+/** One company's working figures while a turn resolves, here or in the map career's year end. Mutable: it never leaves a resolution. */
+export interface Desk {
   /** The company as the turn started. */
   readonly company: Company;
   plan: Plan;
@@ -202,7 +202,7 @@ const build = (desk: Desk, bestRivalQuality: number, marketingModifier: number, 
 };
 
 /** The best of a list by the given keys, highest first; the lowest id breaks a full tie. */
-const best = (desks: readonly Desk[], ...keys: ((desk: Desk) => number)[]): Desk =>
+export const best = (desks: readonly Desk[], ...keys: ((desk: Desk) => number)[]): Desk =>
   [...desks].sort((a, b) => {
     for (const key of keys) {
       const diff = key(b) - key(a);
@@ -216,7 +216,7 @@ const best = (desks: readonly Desk[], ...keys: ((desk: Desk) => number)[]): Desk
  * investors hold more seats than the founders, the board looks at the year and its report is kept. A board that may
  * not fire this year still says what it saw.
  */
-const failureOf = (desk: Desk, mayFire: boolean, seed: number, turn: number, rules: RulesConfig): OutReason | null => {
+export const failureOf = (desk: Desk, mayFire: boolean, seed: number, turn: number, rules: RulesConfig): OutReason | null => {
   if (desk.cash < 0) return "bankrupt";
   if (desk.investorSeats <= desk.company.founderSeats) return null;
   const usersFell = desk.users < desk.company.usersAtLastClose;
@@ -230,7 +230,7 @@ const failureOf = (desk: Desk, mayFire: boolean, seed: number, turn: number, rul
  * A career company's one rescue, from what it would have gone out for: its equity, seats, hype and cash as
  * `rescueEffects` leaves them, then the valuation and the runway worked out again from those.
  */
-const rescue = (desk: Desk, reason: OutReason, climate: number, rules: RulesConfig): void => {
+export const rescue = (desk: Desk, reason: OutReason, climate: number, rules: RulesConfig): void => {
   const { company } = desk;
   desk.rescue = { reason, cashBefore: desk.cash, equityBefore: desk.equity };
   const after = rescueEffects(
@@ -254,10 +254,10 @@ const rescue = (desk: Desk, reason: OutReason, climate: number, rules: RulesConf
 };
 
 /** The funding climate one year on; a career's wave of new users ticks down the same way. */
-const tickClimate = (climate: Climate): Climate =>
+export const tickClimate = (climate: Climate): Climate =>
   climate.turnsLeft <= 1 ? { multiplier: 1, turnsLeft: 0 } : { multiplier: climate.multiplier, turnsLeft: climate.turnsLeft - 1 };
 
-const reportOf = (desk: Desk, rules: RulesConfig): CompanyReport => {
+export const reportOf = (desk: Desk, rules: RulesConfig): CompanyReport => {
   const { company } = desk;
   const report: CompanyReport = {
     companyId: company.id,
@@ -310,7 +310,7 @@ const reportOf = (desk: Desk, rules: RulesConfig): CompanyReport => {
   return { ...report, career: { listing: desk.listing, rescue: desk.rescue, office: desk.office, hype: { listing: desk.listingHype, rescue: desk.rescueHype }, qualityLostToEvent } };
 };
 
-const closedLog = (state: GameState): TurnLog => ({
+export const closedLog = (state: GameState): TurnLog => ({
   turn: state.turn,
   event: state.event,
   climateMultiplier: state.climate.multiplier,
@@ -326,7 +326,7 @@ const closedLog = (state: GameState): TurnLog => ({
  * out at least `replacement.afterYears` turns before it gets a new startup, in seat order. Each newcomer's name joins
  * the names taken before the next seat draws. Without a career nobody enters.
  */
-const seatNewcomers = (
+export const seatNewcomers = (
   companies: readonly Company[],
   coming: number,
   seed: number,

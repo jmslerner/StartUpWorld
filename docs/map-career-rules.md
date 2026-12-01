@@ -31,37 +31,63 @@ A line under a step says what the map career changes there; a step with no line 
    - The settings are checked as the career checks a plan, with the branch staff taken off the people available.
    - Marketing is cut to the cash in hand when the company ended its turn, rounded down to the marketing step: the
      career's ruling 23, read at End Turn.
+   - The check is made as the year ends, on the company as it then stands: its head count less the people off work
+     (ruling 6). So a company poached from after it set its split has the split refitted, with the career's note. A
+     company that set nothing keeps last year's settings, refitted to the people it has.
+   - The resolved plan then says what the company did in its turn: its raise percent, its poach target and whether
+     it went public.
 2. Layoffs.
    - Layoffs never take branch staff or the person raising (ruling 6).
+   - The payroll is the head count the year opened with, less the layoffs.
 3. The raise closes.
    - Nothing closes here. A raise or a listing closed when it was taken, at the opening valuation.
 4. Work is done.
+   - The work is that of everyone on the payroll who was not poached away, shared out by the split. The people off
+     work are left out of the split, so they do no department's work (ruling 16).
    - A tech valley office adds its bonus to Product work (x 1.1).
 5. Product quality: gain, then decay, then the launch test.
 6. Market: churn, then the pool is split by pull.
    - Split tile by tile: new users spread by demand, churn taken off each company's tiles, released users joined to
      their tiles' pools, each pool split by pull x presence (x 1.5 on a campaign's tiles). A tile no launched company
      reaches signs nobody up, and the report counts its users as unserved.
+   - A company's churn is the career's count. A campaign's tiles are those its office in that city reaches. A
+     company's share in its report is its share of every pool together, the unserved ones included.
+   - The log counts the users each company won and lost by city: a tile's city is the nearest within the demand
+     radius, the lower id on a tie, and a tile near no city is counted under none.
 7. Poach attempts, in hype order.
    - None at this step. Each poach resolved when it was ordered; the person joins the poacher as the year ends
      (ruling 4).
 8. Hiring, one candidate at a time in hype order.
    - Private candidates first, within each company's capacity, hire limit and campus cap; those it does not hire join
      the shared pool, which works as in the career (ruling 10).
+   - The log's candidates and picks are the shared pool's; its private hires are listed by company.
 9. Revenue and costs.
    - Rent and compute are added. The year's costs include the one-off costs paid during the turn (ruling 8).
+   - Salaries are for the payroll less anyone poached away (ruling 4): branch staff and the person raising are paid.
+     Rent is for the branches open as the year ends, and compute is charged on the users the year closes with.
+   - Cash pays the year's total less what was paid when it was ordered, so nothing is paid twice.
 10. Hype.
     - The valuation the year closes at carries the finance hub's x 1.1 for a company with an office there
       (ruling 3).
 11. IPO check.
 12. Bankruptcy, then the board vote.
-    - A company that goes out leaves the map: its offices close, and its users return to their tiles' pools.
+    - A company that goes out leaves the map: its offices close, and its users return to their tiles' pools. They
+      wait on the tiles they were on, and they are all that is carried into the next year (ruling 9).
     - After a rescue the valuation is worked out again with the finance hub's factor (ruling 3).
 13. Last company standing, then the ranking at the last turn.
     - The final ranking uses the valuation with the finance hub's factor (ruling 3).
+    - Closing the books: what a company carries forward as last year's costs leaves out the moving bill and
+      everything paid when it was ordered (rulings 8 and 18).
 14. The funding climate ticks down and next year's card is drawn.
     - A newcomer taking a seat gets a new home: its HQ goes in the non-metro city with the fewest offices, ties to the
       lowest city id, with a fog that starts fresh. From Phase 5, research meters fill and callbacks fall due.
+    - A newcomer takes nothing from the company whose seat it has: no office, no users on any tile, no year book.
+    - Users a card takes from a company come off its tiles in proportion and wait on those tiles (ruling 9).
+    - The year is then closed: no movers, no orders left, no campaigns, and a fresh year book for every company.
+
+On a map of one tile where every company has its HQ, with no compute charged, a year is the career's year to the last
+character of its state and its log (`src/map/year.parity.test.ts`). The one exception is a year in which no company
+has pull: the career keeps the pool for the next year, and the map counts it unserved (ruling 9).
 
 ## Rulings on open points
 
@@ -72,7 +98,8 @@ The owner approved rulings 1 and 2 on 30 Nov 2026.
 2. No startup's home is a city where the Incumbent starts with a branch.
 3. The finance hub's x 1.1 applies wherever that company's valuation is worked out: a raise, a listing, the year's
    close, after a rescue and the final ranking. It multiplies the funding climate handed to `valuationOf`, so the
-   valuation is rounded once.
+   valuation is rounded once. The finance hub's factor is read from the offices the company has at the moment a
+   valuation is worked out (`climateFor` at that moment).
 4. A poach keeps the career's floor: the target needs `poachFloor(rules)` people now. The person leaves at once; the
    target pays no salary for them this year; they join the poacher as the year ends.
 5. A branch closed during the year: its person still does no work that year, it pays no rent that year, and a
@@ -98,6 +125,19 @@ The owner approved rulings 1 and 2 on 30 Nov 2026.
     share there x the year's new users x the price of the company's tier x `cpu.rentYears` x expand weight x
     (1 + `cpu.favour` for a favoured city type)) - (opening cost + `cpu.rentYears` x the branch's rent). Phase 2 owns
     the final form.
+16. Being off work means being left out of the split, as it does for the person raising in the career. The year's
+    effective work is still that of everyone on the payroll who was not poached away, branch staff and the person
+    raising included; a department's share of it is its people over that same number. So each person off work takes
+    one person's share of the work with them, and is paid.
+17. The year's end reads the offices as they stand when it runs. A branch opened this year reaches its tiles, pays
+    rent, gives its private candidates and its city's bonus that same year; a branch closed this year does none of
+    these (ruling 5).
+18. Last year's costs (ruling 8) leave out a poach's fee too: it is paid when the poach is ordered, like an office or
+    a campaign.
+19. A newcomer's home needs a city that is not a consumer metro. On a map with none, which the generator never
+    draws, the year's end throws.
+20. A year resolved after the game's end changes nothing: the state is returned as it is, with the career's closed
+    log and a map log of the usual shape in which nothing happened.
 
 ## Numbers added to B18
 

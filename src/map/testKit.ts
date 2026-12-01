@@ -8,13 +8,13 @@ import { CAREER_DESIGN, MAP_DESIGN } from "../config.design";
 import { CAREER_RULES, CAREER_TEST } from "../engine/careerKit";
 import { createGame } from "../engine/setup";
 import { FOUR_SEATS } from "../engine/testKit";
-import type { Company, CompanyId } from "../engine/types";
+import type { Company, CompanyId, GameSetup } from "../engine/types";
 import { applyAction } from "./actions";
 import { CITY_NAMES } from "./cityNames";
 import { demandFor } from "./generate";
 import { buildMapState, createMapCareer } from "./setup";
-import type { City, CityType, MapAction, MapCareerState, MapGrid, Office, TileIndex } from "./types";
-import { startYear } from "./year";
+import type { City, CityType, MapAction, MapCareerState, MapGrid, MapYearLog, Office, TileIndex } from "./types";
+import { resolveYear, startYear } from "./year";
 
 /** The race's design numbers played as a career on the map, with the map's starting values and no random card. */
 export const MAP_TEST: MapCareerConfig = { ...CAREER_TEST, career: CAREER_RULES, sim: CAREER_DESIGN.sim, map: MAP_DESIGN };
@@ -46,11 +46,11 @@ export interface HandMapSpec {
 }
 
 /**
- * A map career on FOUR_SEATS on a map built as told: all land unless told otherwise, demand from `demandFor`, every
- * office opened in turn 1. It assumes none of the generator's guarantees: cities may stand side by side, several
- * companies may share a city, and the grid may be a single tile.
+ * A map career on a map built as told, on FOUR_SEATS unless given other seats: all land unless told otherwise, demand
+ * from `demandFor`, every office opened in turn 1. It assumes none of the generator's guarantees: cities may stand
+ * side by side, several companies may share a city, and the grid may be a single tile.
  */
-export const handMap = (spec: HandMapSpec, config: MapCareerConfig = MAP_TEST): MapCareerState => {
+export const handMap = (spec: HandMapSpec, config: MapCareerConfig = MAP_TEST, setup: GameSetup = FOUR_SEATS): MapCareerState => {
   const { width, height } = spec;
   const terrain = new Uint8Array(width * height).fill(1);
   for (const tile of spec.water ?? []) terrain[tile] = 0;
@@ -68,8 +68,24 @@ export const handMap = (spec: HandMapSpec, config: MapCareerConfig = MAP_TEST): 
   const grid: MapGrid = { width, height, terrain, demand: demandFor(width, height, terrain, cities, config), cityAt };
   const offices: Office[] = spec.offices.map((office) => ({ ...office, openedTurn: 1 }));
   const generated = { spread: 0, tries: 0, fallback: false };
-  return buildMapState(createGame(FOUR_SEATS, config), { grid, cities, offices, generated }, config);
+  return buildMapState(createGame(setup, config), { grid, cities, offices, generated }, config);
 };
+
+/**
+ * A map career with no map to speak of: one tile, one power town on it, and every company's HQ there, so each is
+ * present at 1 on the whole market. With no compute charged it plays as the career does.
+ */
+export const oneTileCareer = (config: MapCareerConfig = MAP_TEST, setup: GameSetup = FOUR_SEATS): MapCareerState =>
+  handMap(
+    {
+      width: 1,
+      height: 1,
+      cities: [{ type: "powerTown", col: 0, row: 0 }],
+      offices: setup.seats.map((_, companyId) => ({ companyId, cityId: 0, hq: true })),
+    },
+    config,
+    setup,
+  );
 
 /** The state with its year opened. */
 export const opened = (state: MapCareerState, seed = 1, config: MapCareerConfig = MAP_TEST): MapCareerState =>
@@ -93,3 +109,20 @@ export const withMapCompany = (state: MapCareerState, id: CompanyId, patch: Part
   ...state,
   companies: state.companies.map((company) => (company.id === id ? { ...company, ...patch } : company)),
 });
+
+/**
+ * A whole year: each company's actions by id (none given: last year's settings), every turn ended and the year
+ * resolved.
+ */
+export const playYear = (
+  state: MapCareerState,
+  actionsById: Readonly<Record<number, readonly MapAction[]>> = {},
+  seed = 1,
+  config: MapCareerConfig = MAP_TEST,
+): { state: MapCareerState; log: MapYearLog } =>
+  resolveYear(
+    state,
+    state.companies.map((company) => actionsById[company.id] ?? null),
+    seed,
+    config,
+  );
