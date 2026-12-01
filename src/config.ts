@@ -5,8 +5,9 @@
 // Nothing here is code. To add an event, add a card to `events.deck` using the effects listed in
 // EventEffect (src/engine/types.ts).
 
-import type { BaselineConfig, CareerSimConfig, CpuConfig, SimConfig } from "./ai/types";
-import type { CareerRules, EraConfig, Overlay, RulesConfig } from "./engine/types";
+import type { BaselineConfig, CareerSimConfig, CareerTargets, CpuConfig, SimConfig } from "./ai/types";
+import type { CareerRules, CpuKind, EraConfig, Overlay, RulesConfig } from "./engine/types";
+import type { CityType } from "./map/types";
 
 const K = 1_000;
 const M = 1_000_000;
@@ -1344,5 +1345,140 @@ export const CAREER: CareerGameConfig = {
       { id: "campus", name: "Campus", capacity: 150 },
     ],
     moving: { salaryYears: 0.5 },
+  },
+};
+
+// ── The map career ──
+// The third game: the career played on a hex map of cities (docs/map-career-rules.md). `MAP_CAREER` is the career's
+// own numbers, untouched, plus a `map` block. Tuning the map career changes only the `map` block, never `CAREER`;
+// `MAP_DESIGN` in src/config.design.ts freezes the block's starting values.
+
+/** What a city's office gives the company that has one there. */
+export type CityBonus = "none" | "productWork" | "valuation" | "research" | "compute";
+
+export interface CityTypeRules {
+  /** The type's weight in the map's demand. */
+  readonly demand: number;
+  /** Multiplies a branch's rent. */
+  readonly rentFactor: number;
+  /** Share of the year's candidates that only a company with an office here may hire, for each such office. */
+  readonly privateShare: number;
+  readonly bonus: CityBonus;
+  /** What the bonus multiplies by: 1 where the bonus is "none". */
+  readonly factor: number;
+}
+
+/** What one computer style does with its orders. */
+export interface MapCpuPersonality {
+  readonly expandWeight: number;
+  /** The fewest years of runway an order may leave. */
+  readonly minRunway: number;
+  readonly maxBranches: number;
+  readonly campaignWeight: number;
+  readonly buys: boolean;
+  readonly favours: readonly CityType[];
+}
+
+export interface MapTargets extends CareerTargets {
+  /** The baseline bot may expand in fewer careers than this share. */
+  readonly neverExpandsBelow: number;
+}
+
+export interface MapSimConfig extends CareerSimConfig {
+  readonly targets: MapTargets;
+}
+
+/** Every number of the map career's own rules. */
+export interface MapRules {
+  readonly grid: { readonly width: number; readonly height: number; readonly waterShare: number;
+    readonly hillsShare: number; readonly hillsDemand: number; readonly noiseCell: number };
+  readonly cities: { readonly count: number; readonly minSpacing: number; readonly edgeMargin: number;
+    readonly bag: Readonly<Record<CityType, number>> };
+  readonly cityTypes: Readonly<Record<CityType, CityTypeRules>>;
+  readonly demand: { readonly radius: number; readonly falloff: number };
+  readonly homes: { readonly incumbentBranches: number; readonly minHomeSpacing: number;
+    readonly fairnessRange: number; readonly contestedRadius: number; readonly contestedWeight: number;
+    readonly maxSpread: number; readonly tries: number };
+  readonly fog: { readonly startRadius: number; readonly scoutRange: number; readonly scoutRadius: number };
+  readonly reach: { readonly hqRadius: number; readonly branchRadius: number; readonly presenceFalloff: number };
+  readonly offices: { readonly expansionRange: number; readonly openSalaryYears: number; readonly openGrowth: number;
+    readonly rentSalaryYears: number; readonly staff: number };
+  readonly orders: { readonly base: number; readonly perBranch: number; readonly max: number };
+  readonly campaign: { readonly salaryYears: number; readonly pull: number };
+  readonly market: { readonly newUsersScale: number };
+  readonly compute: { readonly firstYear: number; readonly shareByEra: Readonly<Record<string, number>> };
+  readonly cpu: { readonly rentYears: number; readonly favour: number;
+    readonly personalities: Readonly<Record<CpuKind, MapCpuPersonality>> };
+  readonly baseline: { readonly minRunway: number; readonly scouts: boolean; readonly campaigns: boolean;
+    readonly poaches: boolean; readonly buys: boolean };
+  readonly sim: MapSimConfig;
+}
+
+/** The career's config with the map's numbers beside it. */
+export interface MapCareerConfig extends CareerGameConfig {
+  readonly map: MapRules;
+}
+
+export const MAP_CAREER: MapCareerConfig = {
+  ...CAREER,
+  map: {
+    grid: { width: 36, height: 25, waterShare: 0.25, hillsShare: 0.15, hillsDemand: 0.5, noiseCell: 6 },
+    cities: {
+      count: 14,
+      minSpacing: 5,
+      edgeMargin: 1,
+      bag: { consumerMetro: 3, techValley: 2, financeHub: 2, universityTown: 3, powerTown: 2, offshoreHub: 2 },
+    },
+    cityTypes: {
+      consumerMetro: { demand: 3, rentFactor: 1, privateShare: 0, bonus: "none", factor: 1 },
+      techValley: { demand: 1.5, rentFactor: 1.5, privateShare: 0.25, bonus: "productWork", factor: 1.1 },
+      financeHub: { demand: 1.5, rentFactor: 1.5, privateShare: 0, bonus: "valuation", factor: 1.1 },
+      universityTown: { demand: 1, rentFactor: 0.5, privateShare: 0.25, bonus: "research", factor: 1.25 },
+      powerTown: { demand: 0.5, rentFactor: 0.5, privateShare: 0, bonus: "compute", factor: 0.6 },
+      offshoreHub: { demand: 0.5, rentFactor: 0.5, privateShare: 0.5, bonus: "none", factor: 1 },
+    },
+    demand: { radius: 3, falloff: 0.5 },
+    homes: {
+      incumbentBranches: 2,
+      minHomeSpacing: 6,
+      fairnessRange: 10,
+      contestedRadius: 4,
+      contestedWeight: 0.5,
+      maxSpread: 0.1,
+      tries: 50,
+    },
+    fog: { startRadius: 4, scoutRange: 8, scoutRadius: 3 },
+    reach: { hqRadius: 3, branchRadius: 2, presenceFalloff: 0.7 },
+    offices: { expansionRange: 10, openSalaryYears: 1, openGrowth: 0.5, rentSalaryYears: 0.5, staff: 1 },
+    orders: { base: 3, perBranch: 1, max: 8 },
+    campaign: { salaryYears: 0.5, pull: 1.5 },
+    market: { newUsersScale: 1 },
+    compute: { firstYear: 2022, shareByEra: { "winter-ai": 0.2, agents: 0.35, ambient: 0.25 } },
+    cpu: {
+      rentYears: 3,
+      favour: 0.25,
+      personalities: {
+        blitzscaler: { expandWeight: 1.5, minRunway: 1, maxBranches: 13, campaignWeight: 0.5, buys: false, favours: ["consumerMetro"] },
+        bootstrapper: { expandWeight: 0.6, minRunway: 3, maxBranches: 3, campaignWeight: 0.5, buys: false, favours: ["universityTown", "powerTown"] },
+        incumbent: { expandWeight: 1, minRunway: 1.5, maxBranches: 13, campaignWeight: 1.5, buys: true, favours: ["financeHub", "techValley"] },
+      },
+    },
+    baseline: { minRunway: 3, scouts: true, campaigns: false, poaches: false, buys: false },
+    sim: {
+      careers: 1_000,
+      firstSeed: 1,
+      leaderYear: 2010,
+      checkpointYears: [1995, 2000, 2010, 2020, 2030, 2038],
+      overspendYear: 1993,
+      loopholeMargin: 0.03,
+      targets: {
+        maxCpuWinShare: 0.4,
+        baselineWinShare: [0.15, 0.35],
+        baselineOutShare: [0.1, 0.3],
+        baselineListedShare: [0.4, 0.8],
+        leaderHoldsBelow: 0.6,
+        neverExpandsBelow: 0.5,
+      },
+    },
   },
 };

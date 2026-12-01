@@ -6,7 +6,8 @@
 //
 // To change the game, edit src/config.ts.
 
-import type { CareerGameConfig, GameConfig, PlayConfig } from "./config";
+import { CAREER } from "./config";
+import type { CareerGameConfig, GameConfig, MapCareerConfig, MapRules, PlayConfig } from "./config";
 import type { Overlay } from "./engine/types";
 
 const K = 1_000;
@@ -1315,3 +1316,72 @@ export const CAREER_DESIGN: CareerGameConfig = {
     moving: { salaryYears: 0.5 },
   },
 };
+
+// ── The map career ──
+// The starting values of the map block, frozen as they stood before any tuning (docs/map-career-rules.md). Like
+// CAREER_DESIGN, the game never reads it: the map's rule tests and `npm run sim` compare against it. It is a separate
+// literal from MAP_CAREER.map on purpose, with equal values.
+
+export const MAP_DESIGN: MapRules = {
+  grid: { width: 36, height: 25, waterShare: 0.25, hillsShare: 0.15, hillsDemand: 0.5, noiseCell: 6 },
+  cities: {
+    count: 14,
+    minSpacing: 5,
+    edgeMargin: 1,
+    bag: { consumerMetro: 3, techValley: 2, financeHub: 2, universityTown: 3, powerTown: 2, offshoreHub: 2 },
+  },
+  cityTypes: {
+    consumerMetro: { demand: 3, rentFactor: 1, privateShare: 0, bonus: "none", factor: 1 },
+    techValley: { demand: 1.5, rentFactor: 1.5, privateShare: 0.25, bonus: "productWork", factor: 1.1 },
+    financeHub: { demand: 1.5, rentFactor: 1.5, privateShare: 0, bonus: "valuation", factor: 1.1 },
+    universityTown: { demand: 1, rentFactor: 0.5, privateShare: 0.25, bonus: "research", factor: 1.25 },
+    powerTown: { demand: 0.5, rentFactor: 0.5, privateShare: 0, bonus: "compute", factor: 0.6 },
+    offshoreHub: { demand: 0.5, rentFactor: 0.5, privateShare: 0.5, bonus: "none", factor: 1 },
+  },
+  demand: { radius: 3, falloff: 0.5 },
+  homes: {
+    incumbentBranches: 2,
+    minHomeSpacing: 6,
+    fairnessRange: 10,
+    contestedRadius: 4,
+    contestedWeight: 0.5,
+    maxSpread: 0.1,
+    tries: 50,
+  },
+  fog: { startRadius: 4, scoutRange: 8, scoutRadius: 3 },
+  reach: { hqRadius: 3, branchRadius: 2, presenceFalloff: 0.7 },
+  offices: { expansionRange: 10, openSalaryYears: 1, openGrowth: 0.5, rentSalaryYears: 0.5, staff: 1 },
+  orders: { base: 3, perBranch: 1, max: 8 },
+  campaign: { salaryYears: 0.5, pull: 1.5 },
+  market: { newUsersScale: 1 },
+  compute: { firstYear: 2022, shareByEra: { "winter-ai": 0.2, agents: 0.35, ambient: 0.25 } },
+  cpu: {
+    rentYears: 3,
+    favour: 0.25,
+    personalities: {
+      blitzscaler: { expandWeight: 1.5, minRunway: 1, maxBranches: 13, campaignWeight: 0.5, buys: false, favours: ["consumerMetro"] },
+      bootstrapper: { expandWeight: 0.6, minRunway: 3, maxBranches: 3, campaignWeight: 0.5, buys: false, favours: ["universityTown", "powerTown"] },
+      incumbent: { expandWeight: 1, minRunway: 1.5, maxBranches: 13, campaignWeight: 1.5, buys: true, favours: ["financeHub", "techValley"] },
+    },
+  },
+  baseline: { minRunway: 3, scouts: true, campaigns: false, poaches: false, buys: false },
+  sim: {
+    careers: 1_000,
+    firstSeed: 1,
+    leaderYear: 2010,
+    checkpointYears: [1995, 2000, 2010, 2020, 2030, 2038],
+    overspendYear: 1993,
+    loopholeMargin: 0.03,
+    targets: {
+      maxCpuWinShare: 0.4,
+      baselineWinShare: [0.15, 0.35],
+      baselineOutShare: [0.1, 0.3],
+      baselineListedShare: [0.4, 0.8],
+      leaderHoldsBelow: 0.6,
+      neverExpandsBelow: 0.5,
+    },
+  },
+};
+
+/** The career's tuned numbers with the map's starting values: what `npm run sim` compares MAP_CAREER with. */
+export const MAP_CAREER_DESIGN: MapCareerConfig = { ...CAREER, map: MAP_DESIGN };

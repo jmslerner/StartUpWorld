@@ -101,6 +101,14 @@ export const STREAM = {
   names: 9,
   poachTarget: 10,
   entrant: 11,
+  // The map career's own streams (src/map): the map's draw, the turn order, each action's rolls, the computer
+  // players' choices, the story events and the research deck.
+  mapGen: 12,
+  mapTurnOrder: 13,
+  mapAction: 14,
+  mapCpu: 15,
+  mapStory: 16,
+  mapResearch: 17,
 } as const;
 
 /**
