@@ -3,7 +3,7 @@
 
 import type { MapCareerConfig } from "../config";
 import type { CompanyId } from "../engine/types";
-import { tilesWithin } from "./hex";
+import { tileDistance, tilesWithin } from "./hex";
 import { cityOf, officesOf, presenceOf } from "./reach";
 import type { FogLevel, MapState, TileIndex } from "./types";
 
@@ -38,4 +38,44 @@ export const freshFog = (map: MapState, companyId: CompanyId, config: MapCareerC
   );
   const seen = revealed(new Uint8Array(width * height), near, 1);
   return inView(seen, presenceOf(map, companyId, config));
+};
+
+/** The state with one company's fog, and no other's, replaced. */
+const withFog = (map: MapState, companyId: CompanyId, fog: Uint8Array): MapState => ({
+  ...map,
+  fog: map.fog.map((own, id) => (id === companyId ? fog : own)),
+});
+
+/**
+ * The company's fog worked out again from its offices: in view exactly where it has presence, a tile that was in view
+ * and no longer is seen, and every other tile as it was.
+ */
+export const refreshView = (map: MapState, companyId: CompanyId, config: MapCareerConfig): MapState =>
+  withFog(map, companyId, inView(map.fog[companyId] as Uint8Array, presenceOf(map, companyId, config)));
+
+/** Whether the company has seen the city's tile (seen or in view). */
+export const citySeen = (map: MapState, companyId: CompanyId, cityId: number): boolean =>
+  ((map.fog[companyId] as Uint8Array)[cityOf(map, cityId).tile] as number) > 0;
+
+/** Why the company cannot scout this tile, in a sentence a player can read, or null when it can. */
+export const scoutBlocker = (
+  map: MapState,
+  companyId: CompanyId,
+  tile: TileIndex,
+  config: MapCareerConfig,
+): string | null => {
+  const { width, height } = map.grid;
+  if (!Number.isInteger(tile) || tile < 0 || tile >= width * height) return "No such tile.";
+  const { scoutRange } = config.map.fog;
+  const near = officesOf(map, companyId).some(
+    (office) => tileDistance(cityOf(map, office.cityId).tile, tile, width) <= scoutRange,
+  );
+  return near ? null : `Too far: a scout reaches ${scoutRange} hexes from an office.`;
+};
+
+/** The company's fog with every tile within `fog.scoutRadius` of the target seen at least; nothing else changes. */
+export const scouted = (map: MapState, companyId: CompanyId, tile: TileIndex, config: MapCareerConfig): MapState => {
+  const { width, height } = map.grid;
+  const around = tilesWithin(tile, config.map.fog.scoutRadius, width, height);
+  return withFog(map, companyId, revealed(map.fog[companyId] as Uint8Array, around, 1));
 };
