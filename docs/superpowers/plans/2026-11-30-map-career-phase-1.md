@@ -21,7 +21,7 @@ decision of 30 Nov 2026 and wins. Sections are cited as B7, C2 and so on.
 
 - **Branch `map-career`. Never push, never deploy.** One commit per task, message `area: sentence` as in `git log`,
   ending with the line `Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>`.
-- **Stage files by path.** `CLAUDE.md` in the repo root is deliberately uncommitted: never `git add -A` or `git add .`.
+- **Stage files by path:** never `git add -A` or `git add .`.
 - **Never read `src/engine/resolveTurn.ts` whole** (the repo's `CLAUDE.md`). Search it, or read the line ranges this
   plan names.
 - **The race and today's career do not change.** No existing test file is edited except the one line Task 12 names.
