@@ -1445,7 +1445,7 @@ export const MAP_CAREER: MapCareerConfig = {
       contestedRadius: 4,
       contestedWeight: 0.5,
       maxSpread: 0.1,
-      tries: 50,
+      tries: 400, // about one map in a hundred falls back to the fairest draw, where one in two did at 50
     },
     fog: { startRadius: 4, scoutRange: 8, scoutRadius: 3 },
     reach: { hqRadius: 3, branchRadius: 2, presenceFalloff: 0.7 },

@@ -152,11 +152,13 @@ Four numbers are not in the design's table (B18) and were added so that the rule
 
 ## What Phase 1 found, left for Phase 2
 
-Three things the first simulator run showed. None is changed in Phase 1; each is for the owner to decide in Phase 2.
+Three things the first simulator run showed. Phase 1 changed only the first, and only a number; the other two are for
+the owner to decide in Phase 2.
 
 1. **Fairness.** On the starting numbers, 536 of seeds 1 to 1,000 find no map within the spread of 0.10 in 50 tries
    and keep the fairest. The median kept spread is 0.105, the 90th percentile 0.176 and the worst 0.304. One draw
-   costs about 0.07 ms, so more tries are cheap: `homes.tries` can go up a long way before a run is any slower.
+   costs about 0.07 ms, so more tries are cheap. Phase 1 then raised `homes.tries` to 400, which leaves about 1% of
+   maps falling back; the bar of 0.10 is unchanged (see "Numbers changed").
 2. **Rivals never open an office on a generated map.** Cities are at least 5 hexes apart (`cities.minSpacing`), a
    company's starting fog reveals 4 (`fog.startRadius`), and rivals get scouting only in Phase 2 (B14), so a rival
    never sees a city to expand to. Only the baseline bot, which scouts, expands. Over seeds 1 to 20 and ten years the
@@ -167,9 +169,29 @@ Three things the first simulator run showed. None is changed in Phase 1; each is
 
 ## Tuning log
 
-Nothing tuned yet. `MAP_CAREER_DESIGN` equals `MAP_CAREER`, and the simulator will list any number that moves from it.
+One number is tuned so far (below). `MAP_CAREER_DESIGN` is the starting values; the simulator lists any number that
+moves from it.
 
 ### Where the starting numbers stood
+
+This is `npm run sim:map`: 1,000 careers from seed 1, on the starting numbers, at the end of Phase 1, with rivals
+that do not yet expand.
+
+```
+Targets
+  FAIL  No CPU type wins more than 40.0%                     highest: Incumbent 42.9% (1990 company 31.4%)
+  FAIL  Baseline bot wins 15.0% to 35.0%                     35.1%
+  FAIL  Baseline bot's career ends early in 10.0% to 30.0%   39.5%
+  FAIL  Baseline bot goes public in 40.0% to 80.0%           36.9%
+  PASS  The leader of 2010 wins in less than 60.0%           35.1%
+  Never-expands pilot: not measured until Phase 2
+
+The map
+  Needed the fairness fallback                       53.6%
+  Median spread of the map kept                      0.105
+  Median users nobody served, per career        57,903,281
+  Median private hires, per career                      78
+```
 
 ### What reading of C4 the map career is tuned on
 
@@ -177,6 +199,19 @@ Nothing tuned yet. `MAP_CAREER_DESIGN` equals `MAP_CAREER`, and the simulator wi
 
 | Number | Start | Now | Why |
 |---|---|---|---|
+| `map.homes.tries` | 50 | 400 | On 50 tries, 53.6% of maps found no spread within 0.10 and kept the fairest, and the worst kept spread was 0.304. At 400 only 1.1% fall back and the worst is 0.141, for about 6 ms a map on average (28 ms at worst). The bar `homes.maxSpread` stays 0.10. |
+
+What the number of tries bought, measured with `drawMap` over seeds 1 to 1,000. One draw costs 0.070 ms.
+
+| `map.homes.tries` | maps that fall back | worst kept spread | 90th percentile | average draws a map |
+|---|---|---|---|---|
+| 50 | 53.6% | 0.304 | 0.176 | 37.5 |
+| 100 | 28.1% | 0.232 | 0.134 | 57.7 |
+| 150 | 15.3% | 0.206 | 0.111 | 68.1 |
+| 200 | 8.4% | 0.159 | 0.099 | 73.8 |
+| 250 | 5.1% | 0.150 | 0.098 | 77.1 |
+| 300 | 2.9% | 0.145 | 0.097 | 79.1 |
+| 400 | 1.1% | 0.141 | 0.096 | 80.9 |
 
 ### The five batches
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MAP_CAREER, CAREER } from "../config";
-import { MAP_CAREER_DESIGN } from "../config.design";
+import { MAP_CAREER_DESIGN, MAP_DESIGN } from "../config.design";
 import { STREAM } from "../engine/rng";
 import { changedNumbers } from "../sim/changes";
 import { MAP_TEST, withMap } from "./testKit";
@@ -10,9 +10,14 @@ describe("the map career's config", () => {
     expect(Object.fromEntries(Object.entries(MAP_CAREER).filter(([key]) => key !== "map"))).toEqual(CAREER);
   });
 
-  it("MAP_CAREER_DESIGN equals MAP_CAREER at the start", () => {
-    // Phase 2's first tuned number replaces this with a check that no key is on one side only.
-    expect(changedNumbers(MAP_CAREER_DESIGN, MAP_CAREER)).toEqual([]);
+  it("the design and the shipped config have the same keys", () => {
+    const oneSided = changedNumbers(MAP_CAREER_DESIGN, MAP_CAREER).filter((change) => change.start === undefined || change.now === undefined);
+    expect(oneSided).toEqual([]);
+  });
+
+  it("the generator tries 400 draws for a fair map, and the design keeps the plan's 50", () => {
+    expect(MAP_CAREER.map.homes.tries).toBe(400);
+    expect(MAP_DESIGN.homes.tries).toBe(50);
   });
 
   it("the map block is plain data that survives a JSON round trip", () => {
