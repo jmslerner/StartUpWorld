@@ -6,6 +6,13 @@
 import type { MapCareerConfig, MapRules } from "../config";
 import { CAREER_DESIGN, MAP_DESIGN } from "../config.design";
 import { CAREER_RULES, CAREER_TEST } from "../engine/careerKit";
+import { createGame } from "../engine/setup";
+import { FOUR_SEATS } from "../engine/testKit";
+import type { CompanyId } from "../engine/types";
+import { CITY_NAMES } from "./cityNames";
+import { demandFor } from "./generate";
+import { buildMapState, createMapCareer } from "./setup";
+import type { City, CityType, MapCareerState, MapGrid, Office, TileIndex } from "./types";
 
 /** The race's design numbers played as a career on the map, with the map's starting values and no random card. */
 export const MAP_TEST: MapCareerConfig = { ...CAREER_TEST, career: CAREER_RULES, sim: CAREER_DESIGN.sim, map: MAP_DESIGN };
@@ -20,4 +27,44 @@ export type MapPatch = { readonly [Block in keyof MapRules]?: Partial<MapRules[B
 export const withMap = (patch: MapPatch, base: MapCareerConfig = MAP_TEST): MapCareerConfig => {
   const blocks = (Object.keys(patch) as (keyof MapRules)[]).map((block) => [block, { ...base.map[block], ...patch[block] }]);
   return { ...base, map: { ...base.map, ...Object.fromEntries(blocks) } };
+};
+
+/** A map career on FOUR_SEATS (the player in seat 0, the Incumbent in seat 3), on the seed's map. */
+export const newMapCareer = (seed = 1, config: MapCareerConfig = MAP_TEST): MapCareerState =>
+  createMapCareer(FOUR_SEATS, seed, config);
+
+/** A map drawn by hand: a grid size, cities by column and row, the offices, and any water or hills tiles. */
+export interface HandMapSpec {
+  readonly width: number;
+  readonly height: number;
+  readonly cities: readonly { readonly type: CityType; readonly col: number; readonly row: number }[];
+  readonly offices: readonly { readonly companyId: CompanyId; readonly cityId: number; readonly hq: boolean }[];
+  readonly water?: readonly TileIndex[];
+  readonly hills?: readonly TileIndex[];
+}
+
+/**
+ * A map career on FOUR_SEATS on a map built as told: all land unless told otherwise, demand from `demandFor`, every
+ * office opened in turn 1. It assumes none of the generator's guarantees: cities may stand side by side, several
+ * companies may share a city, and the grid may be a single tile.
+ */
+export const handMap = (spec: HandMapSpec, config: MapCareerConfig = MAP_TEST): MapCareerState => {
+  const { width, height } = spec;
+  const terrain = new Uint8Array(width * height).fill(1);
+  for (const tile of spec.water ?? []) terrain[tile] = 0;
+  for (const tile of spec.hills ?? []) terrain[tile] = 2;
+
+  const named: Partial<Record<CityType, number>> = {};
+  const cities: City[] = spec.cities.map(({ type, col, row }, id) => {
+    const nth = named[type] ?? 0;
+    named[type] = nth + 1;
+    return { id, name: CITY_NAMES[type][nth] ?? `City ${id}`, type, tile: row * width + col };
+  });
+  const cityAt = new Int16Array(width * height).fill(-1);
+  for (const city of cities) cityAt[city.tile] = city.id;
+
+  const grid: MapGrid = { width, height, terrain, demand: demandFor(width, height, terrain, cities, config), cityAt };
+  const offices: Office[] = spec.offices.map((office) => ({ ...office, openedTurn: 1 }));
+  const generated = { spread: 0, tries: 0, fallback: false };
+  return buildMapState(createGame(FOUR_SEATS, config), { grid, cities, offices, generated }, config);
 };
