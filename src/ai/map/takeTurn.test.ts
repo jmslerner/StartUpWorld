@@ -2,13 +2,14 @@ import { describe, expect, it } from "vitest";
 import type { MapCareerConfig } from "../../config";
 import { MAP_CAREER_DESIGN } from "../../config.design";
 import { isCpuKind, rulesForTurn, yearOf } from "../../engine/career";
+import { refitAllocation } from "../../engine/formulas";
 import type { Company, CompanyId, CompanyReport } from "../../engine/types";
 import { applyAction } from "../../map/actions";
-import { branchRent, campaignCost, openingCost } from "../../map/money";
+import { branchRent, campaignCost, offWork, openingCost } from "../../map/money";
 import { branchesOf } from "../../map/reach";
 import { createMapCareer } from "../../map/setup";
 import { handMap, MAP_TEST, newMapCareer, opened, withMap, withMapCompany } from "../../map/testKit";
-import type { CityType, MapAction, MapCareerState, MapYearLog } from "../../map/types";
+import type { CityType, MapAction, MapCareerState, MapSettings, MapYearLog } from "../../map/types";
 import { endYear, startYear } from "../../map/year";
 import { newGameSetup } from "../names";
 import { expandChoice, orderRunway, rivalScores } from "./mapLayer";
@@ -107,6 +108,53 @@ const replayed = (turn: Turn): { action: MapAction; before: MapCareerState }[] =
 /** Whether the poacher took a person from the target in the year. */
 const poachedFrom = (year: Year, poacher: CompanyId, target: CompanyId): boolean =>
   (year.log.map.events[poacher] ?? []).some((event) => event.kind === "poachWon" && event.targetId === target);
+
+/** The settings a turn sent. Every turn sends them once. */
+const settingsOf = (turn: Turn): MapSettings => {
+  const sent = turn.actions.find((action) => action.kind === "settings");
+  if (sent?.kind !== "settings") throw new Error(`company ${turn.id} sent no settings`);
+  return sent;
+};
+
+/**
+ * The people a company has at work in the state, by the sum of rulings 6 and 22: its head count, which a poach it
+ * lost has already cut, less everyone off work (the staff of each branch and the person raising).
+ */
+const atWork = (state: MapCareerState, id: CompanyId, config: MapCareerConfig): number =>
+  company(state, id).headcount - offWork(state, id, config);
+
+/** The note the year's end writes when it refits a split to this many people. */
+const refitNote = (people: number): string => `Team split refitted to ${people === 1 ? "1 person" : `${people} people`}.`;
+
+/**
+ * Whether rivals' poaches took the company under the baseline's fewest people at work in the year: as the year's
+ * turns ended it had fewer than `baseline.minWorkers` at work, and with the people poached from it that year it would
+ * have had at least that many.
+ */
+const poachedShort = (year: Year, id: CompanyId): boolean => {
+  const last = year.turns[year.turns.length - 1] as Turn;
+  const { minWorkers } = last.config.map.baseline;
+  const lost = year.turns.filter((turn) => poachedFrom(year, turn.id, id)).length;
+  const left = atWork(last.state, id, last.config);
+  return lost > 0 && left < minWorkers && left + lost >= minWorkers;
+};
+
+/**
+ * A career on the design's numbers, as the simulator plays it, to the close of 2010: the baseline bot's seat, the
+ * years played and the state they leave.
+ */
+const designCareer = (seed: number): { id: CompanyId; years: Year[]; state: MapCareerState } => {
+  const config = MAP_CAREER_DESIGN;
+  let state = createMapCareer(newGameSetup(seed, "Baseline", "baseline"), seed, config);
+  const id = state.companies.findIndex((one) => !isCpuKind(one.controller));
+  const years: Year[] = [];
+  while (state.outcome === null && yearOf(state.turn, config.career) <= 2010) {
+    const played = botYear(state, seed, config);
+    years.push(played.year);
+    state = played.state;
+  }
+  return { id, years, state };
+};
 
 const reportOf = (log: MapYearLog, id: CompanyId): CompanyReport => {
   const report = log.career.companies[id];
@@ -240,19 +288,32 @@ describe("a bot's turn", () => {
     "the split fits the people available after its orders",
     () => {
       const kinds = new Set<string>();
+      let poachedLater = 0;
       for (const year of sweep()) {
         year.turns.forEach((turn, index) => {
           if (!opensAnOffice(turn)) return;
-          // A company that loses a person to a poach after its own turn has its split refitted by the year's end (step
-          // 1 of the year), whatever its bot sent.
-          if (year.turns.slice(index + 1).some((later) => poachedFrom(year, later.id, turn.id))) return;
           kinds.add(company(turn.before, turn.id).controller);
-          expect(reportOf(year.log, turn.id).notes.filter((note) => note.startsWith("Team split refitted"))).toEqual([]);
+          const refits = reportOf(year.log, turn.id).notes.filter((note) => note.startsWith("Team split refitted"));
+          const lostLater = year.turns.slice(index + 1).filter((later) => poachedFrom(year, later.id, turn.id)).length;
+          if (lostLater === 0) {
+            expect(refits).toEqual([]);
+            return;
+          }
+          // A company that loses a person to a poach after its own turn has its split refitted by the year's end (step
+          // 1 of the year), whatever its bot sent. No such turn is left out: the split it sent fitted the people it
+          // had as its turn ended, and the year's one refit is to those people less the ones poached since.
+          poachedLater += 1;
+          const sent = settingsOf(turn);
+          const people = Math.max(0, atWork(turn.state, turn.id, turn.config) - sent.layoffs);
+          expect(refitAllocation(sent.allocation, people)).toEqual(sent.allocation);
+          expect(refits).toEqual([refitNote(people - lostLater)]);
         });
       }
       // Both bots opened offices: the baseline in the player's seat and at least one rival.
       expect(kinds.has("human")).toBe(true);
       expect([...kinds].some((kind) => kind !== "human")).toBe(true);
+      // And some of those turns were poached from before the year was out.
+      expect(poachedLater).toBeGreaterThan(0);
     },
     60_000,
   );
@@ -297,34 +358,72 @@ describe("a bot's turn", () => {
     () => {
       // Seeds 1 to 10 on the design's numbers, as the simulator plays them, to the close of 2010. Before ruling 22 the
       // bot was still in the game in 4 of them, each time with 3 people and 2 branches.
-      const config = MAP_CAREER_DESIGN;
-      const { staff } = config.map.offices;
       let inGame = 0;
       let grown = 0;
+      const leftOut: number[] = [];
       for (let seed = 1; seed <= 10; seed++) {
-        let state = createMapCareer(newGameSetup(seed, "Baseline", "baseline"), seed, config);
-        const id = state.companies.findIndex((one) => !isCpuKind(one.controller));
-        // Ruling 22 keeps three at work through the bot's own orders. A rival's poach is not one of them: a year in
-        // which the bot loses a person to a poach and closes with fewer than three at work leaves it where it stood
-        // before ruling 22, with no recruiter (seed 8: poached in 1998, the year of its first branch). Those careers
-        // are not counted here.
-        let poachedShort = false;
-        while (state.outcome === null && yearOf(state.turn, config.career) <= 2010) {
-          const played = botYear(state, seed, config);
-          state = played.state;
-          const lostOne = played.year.turns.some((turn) => poachedFrom(played.year, turn.id, id));
-          const atWork = company(state, id).headcount - branchesOf(state.map, id).length * staff;
-          if (lostOne && atWork < config.map.baseline.minWorkers) poachedShort = true;
-        }
+        const { id, years, state } = designCareer(seed);
         const bot = company(state, id);
-        if (bot.out !== null || poachedShort) continue;
+        if (bot.out !== null) continue;
+        // Ruling 22 keeps three at work through the bot's own orders. A rival's poach is not one of them, and no
+        // ruling covers it: a career in which poaches took the bot under three at work is left out here, and the next
+        // test says what becomes of the bot in it.
+        if (years.some((year) => poachedShort(year, id))) {
+          leftOut.push(seed);
+          continue;
+        }
         inGame += 1;
         if (bot.headcount > 3 && branchesOf(state.map, id).length > 0) grown += 1;
       }
+      // The careers left out are pinned, so that this test cannot come to pass over more of them unseen.
+      expect(leftOut).toEqual([8]);
       // How many of the 10 the bot is still in by then moves with how its rivals plan, so the count is not pinned.
       // Wherever it is still in the game, it has grown past 3 people and has a branch.
       expect(inGame).toBeGreaterThan(0);
       expect(grown).toBe(inGame);
+    },
+    60_000,
+  );
+
+  it(
+    "a rival's poach can leave the baseline bot two at work, where it never hires again (a known trap, not ruled on)",
+    () => {
+      // Seed 8 on the design's numbers: the career the test above leaves out. This is finding 4 again, by a rival's
+      // poach and not by the bot's own branch. It is written down as the bot plays today so that it stays in sight; it
+      // is not a rule. When the owner rules on it, this test and the pinned exclusion above change together.
+      const config = MAP_CAREER_DESIGN;
+      const { minWorkers } = config.map.baseline;
+      const { id, years, state } = designCareer(8);
+      const ownTurn = (year: Year): Turn => year.turns.find((turn) => turn.id === id) as Turn;
+      const trapped = years.findIndex((year) => poachedShort(year, id));
+      expect(trapped).not.toBe(-1);
+      const year = years[trapped] as Year;
+      const own = ownTurn(year);
+      const last = year.turns[year.turns.length - 1] as Turn;
+
+      // 1998: with four people the bot opens its first branch, which leaves the three at work that ruling 22 asks for.
+      expect(yearOf(own.before.turn, config.career)).toBe(1998);
+      expect(company(own.before, id).headcount).toBe(4);
+      expect(branchesOf(own.before.map, id)).toHaveLength(0);
+      expect(opensAnOffice(own)).toBe(true);
+      expect(atWork(own.state, id, config)).toBe(minWorkers);
+      // A rival then takes one of them the same year: two at work.
+      expect(atWork(last.state, id, config)).toBe(2);
+
+      // Every year after it the bot begins with three people and one branch, and the split it sends has no recruiter,
+      // so it hires nobody.
+      const after = years.slice(trapped + 1);
+      expect(after).toHaveLength(2010 - 1998);
+      for (const later of after) {
+        const turn = ownTurn(later);
+        expect(company(turn.before, id).headcount).toBe(3);
+        expect(branchesOf(turn.before.map, id)).toHaveLength(1);
+        expect(settingsOf(turn).allocation.recruiting).toBe(0);
+      }
+      const bot = company(state, id);
+      expect(bot.out).toBeNull();
+      expect(bot.headcount).toBe(3);
+      expect(branchesOf(state.map, id)).toHaveLength(1);
     },
     60_000,
   );
