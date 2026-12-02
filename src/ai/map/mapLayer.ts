@@ -1,20 +1,31 @@
-// The map layer of a map bot (docs/map-career-rules.md, B14, and rulings 15 and 22): which order it takes next. In
-// Phase 1 a rival only expands; the baseline expands, and scouts when it will not. A bot reads its own company in full, its
-// rivals and their offices only through `mapViewFor`, and demand only on tiles its fog has seen.
+// The map layer of a map bot (docs/map-career-rules.md, B14, and rulings 15, 22 and 24 to 27): which order it takes
+// next. A rival scores every order the rules allow that leaves it its style's runway (an office, a campaign, a scout)
+// and takes the best above 0. The baseline expands, and scouts when it will not. A bot reads its own company in full,
+// its rivals and their offices only through `mapViewFor`, and demand only on tiles its fog has seen.
 //
 // A rival's choice rolls from the `mapCpu` stream, keyed by the company and advanced by the actions it has taken this
 // year, so a turn is a pure function of the state and the seed.
 
 import type { MapCareerConfig, MapCpuPersonality } from "../../config";
 import { isCpuKind, rulesForTurn } from "../../engine/career";
+import { churnRate } from "../../engine/formulas";
 import { nextFloat01, STREAM, streamSeed } from "../../engine/rng";
 import type { Company, CompanyId } from "../../engine/types";
 import { actionBlocker } from "../../map/actions";
+import { citySeen } from "../../map/fog";
 import { tileDistance, tilesWithin } from "../../map/hex";
-import { branchRent, offWork, openingCost, yearNewUsers } from "../../map/money";
-import { branchesOf, cityOf, officesOf, presenceOf } from "../../map/reach";
+import { branchRent, campaignCost, offWork, openingCost, yearNewUsers } from "../../map/money";
+import { estimateMarket } from "../../map/project";
+import type { MarketEstimate } from "../../map/project";
+import { branchesOf, citiesInRange, cityOf, officeRadius, officesOf, presenceOf } from "../../map/reach";
 import type { City, MapAction, MapCareerState, MapCompanyView, TileIndex } from "../../map/types";
 import { mapViewFor } from "../../map/view";
+
+/** An order a bot may take now, and what it expects of it: dollars for an office or a campaign, tiles for a scout. */
+export interface ScoredOrder {
+  readonly action: MapAction;
+  readonly score: number;
+}
 
 /** The seen cities, in id order, where the company may open an office now. */
 const candidatesOf = (state: MapCareerState, companyId: CompanyId, view: MapCompanyView, config: MapCareerConfig): City[] =>
@@ -32,18 +43,69 @@ const newlyReached = (state: MapCareerState, companyId: CompanyId, city: City, p
 };
 
 /**
- * Years of runway once a branch opens in the city: the cash left after the opening cost, over last year's costs less
- * last year's revenue (the payroll and no revenue before a first year) plus the branch's rent. null, no limit, when
- * that burn is 0 or less.
+ * Years of runway after an order (ruling 24): the cash left after its cost, over last year's costs less last year's
+ * revenue (the payroll and no revenue before a first year), plus the rent of every branch the company opened this year
+ * and the rent the order adds. null, no limit, when that burn is 0 or less.
  */
-const runwayAfterOpening = (state: MapCareerState, companyId: CompanyId, cityId: number, config: MapCareerConfig): number | null => {
+export const orderRunway = (state: MapCareerState, companyId: CompanyId, cost: number, rent: number, config: MapCareerConfig): number | null => {
   const self = state.companies[companyId] as Company;
   const payroll = self.headcount * rulesForTurn(config, state.turn).salary;
-  const burn = (self.lastCosts ?? payroll) - (self.lastRevenue ?? 0) + branchRent(state, cityId, config);
-  return burn > 0 ? (self.cash - openingCost(state, companyId, config)) / burn : null;
+  const openedNow = branchesOf(state.map, companyId)
+    .filter((office) => office.openedTurn === state.turn)
+    .reduce((sum, office) => sum + branchRent(state, office.cityId, config), 0);
+  const burn = (self.lastCosts ?? payroll) - (self.lastRevenue ?? 0) + openedNow + rent;
+  return burn > 0 ? (self.cash - cost) / burn : null;
 };
 
-const leavesRunway = (runway: number | null, least: number): boolean => runway === null || runway >= least;
+export const leavesRunway = (runway: number | null, least: number): boolean => runway === null || runway >= least;
+
+/** The stream of one decision of a rival: its own in the year, then the count of the actions it has taken. */
+const decisionStream = (state: MapCareerState, companyId: CompanyId, seed: number): number =>
+  streamSeed(streamSeed(seed, state.turn, STREAM.mapCpu, companyId), state.map.actionsTaken[companyId] as number, STREAM.mapCpu);
+
+/** The expand scores of `rivalScores` drawn from a stream, and the stream after their draws. */
+const expansionScores = (
+  state: MapCareerState,
+  companyId: CompanyId,
+  personality: MapCpuPersonality,
+  stream: number,
+  config: MapCareerConfig,
+): { readonly scores: { readonly cityId: number; readonly score: number }[]; readonly rng: number } => {
+  const { map, turn } = state;
+  const view = mapViewFor(state, companyId);
+  const candidates = candidatesOf(state, companyId, view, config);
+  if (candidates.length === 0) return { scores: [], rng: stream };
+
+  const rules = rulesForTurn(config, turn);
+  const { self } = view.career;
+  const { rentYears, favour } = config.map.cpu;
+  const presence = presenceOf(map, companyId, config);
+  const inSight = { ...map, offices: view.offices };
+  const rivals = state.companies
+    .filter((rival) => rival.id !== companyId && rival.launched && rival.out === null)
+    .map((rival) => presenceOf(inSight, rival.id, config));
+  const held = view.career.rivals.filter((rival) => rival.out === null).reduce((sum, rival) => sum + rival.users, self.users);
+  const usersValue = (held + yearNewUsers(state, config)) * rules.priceTiers[self.price].price * rentYears * personality.expandWeight;
+  const cost = openingCost(state, companyId, config);
+
+  let rng = stream;
+  const scores = candidates.map((city) => {
+    const draw = nextFloat01(rng);
+    rng = draw.rng;
+    const opened = { ...map, offices: [...map.offices, { companyId, cityId: city.id, hq: false, openedTurn: turn }] };
+    const after = presenceOf(opened, companyId, config);
+    let reached = 0;
+    for (const tile of newlyReached(state, companyId, city, presence, config)) {
+      const own = after[tile] as number;
+      const theirs = rivals.reduce((sum, rival) => sum + (rival[tile] as number), 0);
+      reached += ((map.grid.demand[tile] as number) * own) / (own + theirs);
+    }
+    const favoured = personality.favours.includes(city.type) ? 1 + favour : 1;
+    const value = reached * usersValue * favoured - (cost + rentYears * branchRent(state, city.id, config));
+    return { cityId: city.id, score: value * (1 + rules.cpu.noise * (draw.value - 0.5)) };
+  });
+  return { scores, rng };
+};
 
 /**
  * A rival's expand score for each seen city in range where it may open an office, in id order (ruling 15). A city
@@ -61,60 +123,34 @@ export const rivalScores = (
   personality: MapCpuPersonality,
   seed: number,
   config: MapCareerConfig,
-): { readonly cityId: number; readonly score: number }[] => {
-  const { map, turn } = state;
-  const view = mapViewFor(state, companyId);
-  const candidates = candidatesOf(state, companyId, view, config);
-  if (candidates.length === 0) return [];
+): { readonly cityId: number; readonly score: number }[] =>
+  expansionScores(state, companyId, personality, decisionStream(state, companyId, seed), config).scores;
 
-  const rules = rulesForTurn(config, turn);
-  const { self } = view.career;
-  const { rentYears, favour } = config.map.cpu;
-  const presence = presenceOf(map, companyId, config);
-  const inSight = { ...map, offices: view.offices };
-  const rivals = state.companies
-    .filter((rival) => rival.id !== companyId && rival.launched && rival.out === null)
-    .map((rival) => presenceOf(inSight, rival.id, config));
-  const held = view.career.rivals.filter((rival) => rival.out === null).reduce((sum, rival) => sum + rival.users, self.users);
-  const usersValue = (held + yearNewUsers(state, config)) * rules.priceTiers[self.price].price * rentYears * personality.expandWeight;
-  const cost = openingCost(state, companyId, config);
-
-  let rng = streamSeed(streamSeed(seed, turn, STREAM.mapCpu, companyId), map.actionsTaken[companyId] as number, STREAM.mapCpu);
-  return candidates.map((city) => {
-    const draw = nextFloat01(rng);
-    rng = draw.rng;
-    const opened = { ...map, offices: [...map.offices, { companyId, cityId: city.id, hq: false, openedTurn: turn }] };
-    const after = presenceOf(opened, companyId, config);
-    let reached = 0;
-    for (const tile of newlyReached(state, companyId, city, presence, config)) {
-      const own = after[tile] as number;
-      const theirs = rivals.reduce((sum, rival) => sum + (rival[tile] as number), 0);
-      reached += ((map.grid.demand[tile] as number) * own) / (own + theirs);
-    }
-    const favoured = personality.favours.includes(city.type) ? 1 + favour : 1;
-    const value = reached * usersValue * favoured - (cost + rentYears * branchRent(state, city.id, config));
-    return { cityId: city.id, score: value * (1 + rules.cpu.noise * (draw.value - 0.5)) };
-  });
-};
-
-/** A rival's expansion: the best score above 0 that leaves it its style's runway, under its style's most branches. */
-const rivalExpansion = (
+/**
+ * A rival's expansions as orders, in city order, and the stream after their draws: each scored city whose branch
+ * leaves the company its style's runway (ruling 24). None, and no draw, for a company at its style's most branches.
+ */
+const expansionOrders = (
   state: MapCareerState,
   companyId: CompanyId,
   personality: MapCpuPersonality,
-  seed: number,
+  stream: number,
   config: MapCareerConfig,
-): MapAction | null => {
-  if (branchesOf(state.map, companyId).length >= personality.maxBranches) return null;
-  let best: number | null = null;
-  let bestScore = 0;
-  for (const { cityId, score } of rivalScores(state, companyId, personality, seed, config)) {
-    if (score > bestScore && leavesRunway(runwayAfterOpening(state, companyId, cityId, config), personality.minRunway)) {
-      best = cityId;
-      bestScore = score;
-    }
-  }
-  return best === null ? null : { kind: "openOffice", cityId: best };
+): { readonly orders: ScoredOrder[]; readonly rng: number } => {
+  if (branchesOf(state.map, companyId).length >= personality.maxBranches) return { orders: [], rng: stream };
+  const { scores, rng } = expansionScores(state, companyId, personality, stream, config);
+  const cost = openingCost(state, companyId, config);
+  const orders = scores
+    .filter(({ cityId }) => leavesRunway(orderRunway(state, companyId, cost, branchRent(state, cityId, config), config), personality.minRunway))
+    .map(({ cityId, score }): ScoredOrder => ({ action: { kind: "openOffice", cityId }, score }));
+  return { orders, rng };
+};
+
+/** The action of the best score above 0, the first listed on a tie; null when no score is above 0. */
+const bestOrder = (orders: readonly ScoredOrder[]): MapAction | null => {
+  let best: ScoredOrder | null = null;
+  for (const order of orders) if (order.score > (best?.score ?? 0)) best = order;
+  return best?.action ?? null;
 };
 
 /**
@@ -131,7 +167,8 @@ const baselineExpansion = (state: MapCareerState, companyId: CompanyId, config: 
   let bestScore = 0;
   for (const city of candidatesOf(state, companyId, mapViewFor(state, companyId), config)) {
     const score = newlyReached(state, companyId, city, presence, config).reduce((sum, tile) => sum + (demand[tile] as number), 0);
-    if (score > bestScore && leavesRunway(runwayAfterOpening(state, companyId, city.id, config), config.map.baseline.minRunway)) {
+    const runway = orderRunway(state, companyId, openingCost(state, companyId, config), branchRent(state, city.id, config), config);
+    if (score > bestScore && leavesRunway(runway, config.map.baseline.minRunway)) {
       best = city.id;
       bestScore = score;
     }
@@ -147,17 +184,16 @@ const baselineExpansion = (state: MapCareerState, companyId: CompanyId, config: 
 export const expandChoice = (state: MapCareerState, companyId: CompanyId, seed: number, config: MapCareerConfig): MapAction | null => {
   const { controller } = state.companies[companyId] as Company;
   return isCpuKind(controller)
-    ? rivalExpansion(state, companyId, config.map.cpu.personalities[controller], seed, config)
+    ? bestOrder(expansionOrders(state, companyId, config.map.cpu.personalities[controller], decisionStream(state, companyId, seed), config).orders)
     : baselineExpansion(state, companyId, config);
 };
 
 /**
- * The baseline's scout, when `baseline.scouts`: of the tiles within `fog.scoutRange` of an office, the one nearest to
- * the unexplored tile nearest its offices (lowest index on a tie, both times), if the scout would reveal at least one
- * tile and may be ordered; else null.
+ * A scout and its score, or null: of the tiles within `fog.scoutRange` of an office, the one nearest to the unexplored
+ * tile nearest the company's offices (lowest index on a tie, both times). Its score is the number of unexplored tiles
+ * it would reveal. null when that is 0 or the scout may not be ordered.
  */
-export const scoutChoice = (state: MapCareerState, companyId: CompanyId, config: MapCareerConfig): MapAction | null => {
-  if (!config.map.baseline.scouts) return null;
+export const scoutOrder = (state: MapCareerState, companyId: CompanyId, config: MapCareerConfig): ScoredOrder | null => {
   const { map } = state;
   const { width, height } = map.grid;
   const fog = map.fog[companyId] as Uint8Array;
@@ -187,7 +223,99 @@ export const scoutChoice = (state: MapCareerState, companyId: CompanyId, config:
       tileDistanceToTarget = distance;
     }
   }
-  if (tile === null || !tilesWithin(tile, scoutRadius, width, height).some((near) => fog[near] === 0)) return null;
-  const scout: MapAction = { kind: "scout", tile };
-  return actionBlocker(state, companyId, scout, config) === null ? scout : null;
+  if (tile === null) return null;
+  const score = tilesWithin(tile, scoutRadius, width, height).filter((near) => fog[near] === 0).length;
+  if (score === 0) return null;
+  const action: MapAction = { kind: "scout", tile };
+  return actionBlocker(state, companyId, action, config) === null ? { action, score } : null;
 };
+
+/** The baseline's scout, when `baseline.scouts`: `scoutOrder`'s, or null. */
+export const scoutChoice = (state: MapCareerState, companyId: CompanyId, config: MapCareerConfig): MapAction | null =>
+  config.map.baseline.scouts ? (scoutOrder(state, companyId, config)?.action ?? null) : null;
+
+/**
+ * A launched company's campaign score for each city where it has an office and may campaign now, in id order
+ * (ruling 27). A city scores the users expected in this year's pools on the tiles its office there reaches where a
+ * rival in sight is present, × `cpu.campaignGain` × the style's campaign weight × its tier's price, less the
+ * campaign's cost; then × (1 + noise × (draw − 0.5)), one draw a city from `rng`. The users expected on a tile are the
+ * year's new users there, the users waiting there, the rivals' expected churn there and the company's own users there
+ * × its churn rate at the quality and price it has now. `market` is `estimateMarket` for the same state and company.
+ */
+export const campaignScores = (
+  state: MapCareerState,
+  companyId: CompanyId,
+  personality: MapCpuPersonality,
+  rng: number,
+  config: MapCareerConfig,
+  market?: MarketEstimate,
+): { readonly cityId: number; readonly score: number }[] => {
+  const { map } = state;
+  const self = state.companies[companyId] as Company;
+  if (!self.launched) return [];
+  const offices = officesOf(map, companyId)
+    .filter((office) => actionBlocker(state, companyId, { kind: "campaign", cityId: office.cityId }, config) === null)
+    .sort((a, b) => a.cityId - b.cityId);
+  if (offices.length === 0) return [];
+
+  const rules = rulesForTurn(config, state.turn);
+  const { width, height } = map.grid;
+  const { base, rivalChurn, rivalWeight } = market ?? estimateMarket(state, companyId, config);
+  const own = map.tileUsers[companyId] as Uint32Array;
+  const churn = churnRate(self.quality, self.price, rules);
+  const perUser = config.map.cpu.campaignGain * personality.campaignWeight * rules.priceTiers[self.price].price;
+  const cost = campaignCost(state, config);
+
+  let stream = rng;
+  return offices.map((office) => {
+    const draw = nextFloat01(stream);
+    stream = draw.rng;
+    let users = 0;
+    for (const tile of tilesWithin(cityOf(map, office.cityId).tile, officeRadius(office, config), width, height)) {
+      if ((rivalWeight[tile] as number) <= 0) continue;
+      users += (base[tile] as number) + (rivalChurn[tile] as number) + (own[tile] as number) * churn;
+    }
+    return { cityId: office.cityId, score: (users * perUser - cost) * (1 + rules.cpu.noise * (draw.value - 0.5)) };
+  });
+};
+
+/** How many cities are open to the company (ruling 26): seen, with no office of its own, within `offices.expansionRange` of one. */
+const openCities = (state: MapCareerState, companyId: CompanyId, config: MapCareerConfig): number => {
+  const { map } = state;
+  const own = new Set(officesOf(map, companyId).map((office) => office.cityId));
+  return citiesInRange(map, companyId, config.map.offices.expansionRange).filter((cityId) => !own.has(cityId) && citySeen(map, companyId, cityId)).length;
+};
+
+/**
+ * Every order a rival may take now, with its score (ruling 25): its expansions, then its campaigns, each in city
+ * order, then its scout. An expansion or a campaign is listed only if it leaves the company its style's runway
+ * (ruling 24). It scouts only while fewer than `cpu.scoutBelowCities` cities are open to it and it is under its
+ * style's most branches (ruling 26). One stream a decision: the expansions draw first, then the campaigns. Throws for
+ * a seat that is not a computer's.
+ */
+export const rivalOrders = (state: MapCareerState, companyId: CompanyId, seed: number, config: MapCareerConfig): ScoredOrder[] => {
+  const { map } = state;
+  const self = state.companies[companyId] as Company;
+  if (!isCpuKind(self.controller)) throw new Error("rivalOrders scores a computer seat's orders.");
+  if ((map.ordersLeft[companyId] as number) <= 0) return [];
+  const personality = config.map.cpu.personalities[self.controller];
+
+  const { orders, rng } = expansionOrders(state, companyId, personality, decisionStream(state, companyId, seed), config);
+  // A campaign costs the same in every city, so the runway rules all of them in or out. The market is estimated once
+  // a call, and only for a company that may campaign.
+  if (self.launched && leavesRunway(orderRunway(state, companyId, campaignCost(state, config), 0, config), personality.minRunway)) {
+    const market = estimateMarket(state, companyId, config);
+    for (const { cityId, score } of campaignScores(state, companyId, personality, rng, config, market)) {
+      orders.push({ action: { kind: "campaign", cityId }, score });
+    }
+  }
+  if (branchesOf(map, companyId).length < personality.maxBranches && openCities(state, companyId, config) < config.map.cpu.scoutBelowCities) {
+    const scout = scoutOrder(state, companyId, config);
+    if (scout !== null) orders.push(scout);
+  }
+  return orders;
+};
+
+/** A rival's next order (ruling 25): the best score above 0 among `rivalOrders`, the first listed on a tie; else null. */
+export const rivalOrder = (state: MapCareerState, companyId: CompanyId, seed: number, config: MapCareerConfig): MapAction | null =>
+  bestOrder(rivalOrders(state, companyId, seed, config));

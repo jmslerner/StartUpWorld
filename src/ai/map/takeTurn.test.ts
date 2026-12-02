@@ -4,14 +4,14 @@ import { MAP_CAREER_DESIGN } from "../../config.design";
 import { isCpuKind, rulesForTurn, yearOf } from "../../engine/career";
 import type { Company, CompanyId, CompanyReport } from "../../engine/types";
 import { applyAction } from "../../map/actions";
-import { branchRent, openingCost } from "../../map/money";
+import { branchRent, campaignCost, openingCost } from "../../map/money";
 import { branchesOf } from "../../map/reach";
 import { createMapCareer } from "../../map/setup";
 import { handMap, MAP_TEST, newMapCareer, opened, withMap, withMapCompany } from "../../map/testKit";
 import type { CityType, MapAction, MapCareerState, MapYearLog } from "../../map/types";
 import { endYear, startYear } from "../../map/year";
 import { newGameSetup } from "../names";
-import { expandChoice, rivalScores } from "./mapLayer";
+import { expandChoice, orderRunway, rivalScores } from "./mapLayer";
 import { takeBaselineTurn, takeRivalTurn } from "./takeTurn";
 
 const YEARS = 10;
@@ -65,10 +65,10 @@ const playCareers = (seeds: number, start: (seed: number) => MapCareerState, con
   return years;
 };
 
-// On the generator's maps no city stands within a company's first 4 hexes of sight but its own, and in Phase 1 a rival
-// never scouts: there only the baseline opens offices. The crowded board puts a city every 4 hexes, so every company
-// sees its neighbours from the start, and a market twenty times MAP_TEST's makes the nearest of them worth a rival's
-// branch.
+// On the generator's maps no city stands within a company's first 4 hexes of sight but its own: a rival scouts before
+// it can expand, and MAP_TEST's market makes few branches worth their cost. The crowded board puts a city every 4
+// hexes, so every company sees its neighbours from the start, and a market twenty times MAP_TEST's makes the nearest
+// of them worth a rival's branch.
 const CROWDED = withMap({ market: { newUsersScale: 20 } });
 const TYPES: readonly CityType[] = ["consumerMetro", "techValley", "financeHub", "universityTown", "powerTown", "offshoreHub"];
 const CROWDED_CITIES = Array.from({ length: 24 }, (_, index) => {
@@ -103,6 +103,10 @@ const replayed = (turn: Turn): { action: MapAction; before: MapCareerState }[] =
     return { action, before };
   });
 };
+
+/** Whether the poacher took a person from the target in the year. */
+const poachedFrom = (year: Year, poacher: CompanyId, target: CompanyId): boolean =>
+  (year.log.map.events[poacher] ?? []).some((event) => event.kind === "poachWon" && event.targetId === target);
 
 const reportOf = (log: MapYearLog, id: CompanyId): CompanyReport => {
   const report = log.career.companies[id];
@@ -150,13 +154,22 @@ describe("a bot's turn", () => {
   });
 
   it(
-    "a rival only expands",
+    "a rival scouts, expands and campaigns, and takes no more orders than it has",
     () => {
       const turns = rivalTurns();
-      expect(turns.some(opensAnOffice)).toBe(true);
+      const orderKinds = ["poach", "scout", "openOffice", "campaign"];
+      const taken = new Set<string>();
       for (const turn of turns) {
-        for (const action of turn.actions) expect(["raise", "goPublic", "openOffice", "settings", "endTurn"]).toContain(action.kind);
+        const orders = turn.actions.filter((action) => orderKinds.includes(action.kind));
+        expect(orders.length).toBeLessThanOrEqual(turn.before.map.ordersLeft[turn.id] as number);
+        for (const action of turn.actions) {
+          expect(["raise", "goPublic", ...orderKinds, "settings", "endTurn"]).toContain(action.kind);
+          taken.add(action.kind);
+        }
       }
+      expect(taken.has("scout")).toBe(true);
+      expect(taken.has("openOffice")).toBe(true);
+      expect(taken.has("campaign")).toBe(true);
     },
     60_000,
   );
@@ -174,23 +187,53 @@ describe("a bot's turn", () => {
   it(
     "no order leaves a rival under its minimum runway",
     () => {
-      let offices = 0;
+      const taken = { openOffice: 0, campaign: 0, poach: 0 };
       for (const turn of rivalTurns()) {
         const kind = company(turn.before, turn.id).controller;
         if (!isCpuKind(kind)) continue;
-        const { minRunway } = turn.config.map.cpu.personalities[kind];
+        const { config, id } = turn;
+        const { minRunway } = config.map.cpu.personalities[kind];
+        // Each order's runway (ruling 24) on the state it was taken in.
         for (const { action, before } of replayed(turn)) {
-          if (action.kind !== "openOffice") continue;
-          offices += 1;
-          const self = company(before, turn.id);
-          const payroll = self.headcount * rulesForTurn(turn.config, before.turn).salary;
-          const burn = (self.lastCosts ?? payroll) - (self.lastRevenue ?? 0) + branchRent(before, action.cityId, turn.config);
-          if (burn > 0) expect((self.cash - openingCost(before, turn.id, turn.config)) / burn).toBeGreaterThanOrEqual(minRunway);
+          let runway: number | null;
+          if (action.kind === "openOffice") runway = orderRunway(before, id, openingCost(before, id, config), branchRent(before, action.cityId, config), config);
+          else if (action.kind === "campaign") runway = orderRunway(before, id, campaignCost(before, config), 0, config);
+          else if (action.kind === "poach") runway = orderRunway(before, id, rulesForTurn(config, before.turn).poach.cost, 0, config);
+          else continue;
+          taken[action.kind] += 1;
+          if (runway !== null) expect(runway).toBeGreaterThanOrEqual(minRunway);
         }
       }
-      expect(offices).toBeGreaterThan(0);
+      expect(taken.openOffice).toBeGreaterThan(0);
+      expect(taken.campaign).toBeGreaterThan(0);
+      expect(taken.poach).toBeGreaterThan(0);
     },
     60_000,
+  );
+
+  it(
+    "over 50 seeds the Blitzscaler's median branch count after ten years is above the Bootstrapper's",
+    () => {
+      const branches: Record<"blitzscaler" | "bootstrapper", number[]> = { blitzscaler: [], bootstrapper: [] };
+      for (let seed = 1; seed <= 50; seed++) {
+        let state = crowdedBoard();
+        for (let year = 0; year < YEARS && state.outcome === null; year++) state = botYear(state, seed, CROWDED).state;
+        for (const one of state.companies) {
+          if (one.out !== null) continue;
+          if (one.controller === "blitzscaler" || one.controller === "bootstrapper") branches[one.controller].push(branchesOf(state.map, one.id).length);
+        }
+      }
+      const median = (counts: readonly number[]): number => {
+        const sorted = [...counts].sort((a, b) => a - b);
+        const middle = Math.floor(sorted.length / 2);
+        return sorted.length % 2 === 1 ? (sorted[middle] as number) : ((sorted[middle - 1] as number) + (sorted[middle] as number)) / 2;
+      };
+      // Each style is still in the game in most careers.
+      expect(branches.blitzscaler.length).toBeGreaterThan(25);
+      expect(branches.bootstrapper.length).toBeGreaterThan(25);
+      expect(median(branches.blitzscaler)).toBeGreaterThan(median(branches.bootstrapper));
+    },
+    120_000,
   );
 
   it(
@@ -198,10 +241,14 @@ describe("a bot's turn", () => {
     () => {
       const kinds = new Set<string>();
       for (const year of sweep()) {
-        for (const turn of year.turns.filter(opensAnOffice)) {
+        year.turns.forEach((turn, index) => {
+          if (!opensAnOffice(turn)) return;
+          // A company that loses a person to a poach after its own turn has its split refitted by the year's end (step
+          // 1 of the year), whatever its bot sent.
+          if (year.turns.slice(index + 1).some((later) => poachedFrom(year, later.id, turn.id))) return;
           kinds.add(company(turn.before, turn.id).controller);
           expect(reportOf(year.log, turn.id).notes.filter((note) => note.startsWith("Team split refitted"))).toEqual([]);
-        }
+        });
       }
       // Both bots opened offices: the baseline in the player's seat and at least one rival.
       expect(kinds.has("human")).toBe(true);
@@ -251,14 +298,26 @@ describe("a bot's turn", () => {
       // Seeds 1 to 10 on the design's numbers, as the simulator plays them, to the close of 2010. Before ruling 22 the
       // bot was still in the game in 4 of them, each time with 3 people and 2 branches.
       const config = MAP_CAREER_DESIGN;
+      const { staff } = config.map.offices;
       let inGame = 0;
       let grown = 0;
       for (let seed = 1; seed <= 10; seed++) {
         let state = createMapCareer(newGameSetup(seed, "Baseline", "baseline"), seed, config);
         const id = state.companies.findIndex((one) => !isCpuKind(one.controller));
-        while (state.outcome === null && yearOf(state.turn, config.career) <= 2010) state = botYear(state, seed, config).state;
+        // Ruling 22 keeps three at work through the bot's own orders. A rival's poach is not one of them: a year in
+        // which the bot loses a person to a poach and closes with fewer than three at work leaves it where it stood
+        // before ruling 22, with no recruiter (seed 8: poached in 1998, the year of its first branch). Those careers
+        // are not counted here.
+        let poachedShort = false;
+        while (state.outcome === null && yearOf(state.turn, config.career) <= 2010) {
+          const played = botYear(state, seed, config);
+          state = played.state;
+          const lostOne = played.year.turns.some((turn) => poachedFrom(played.year, turn.id, id));
+          const atWork = company(state, id).headcount - branchesOf(state.map, id).length * staff;
+          if (lostOne && atWork < config.map.baseline.minWorkers) poachedShort = true;
+        }
         const bot = company(state, id);
-        if (bot.out !== null) continue;
+        if (bot.out !== null || poachedShort) continue;
         inGame += 1;
         if (bot.headcount > 3 && branchesOf(state.map, id).length > 0) grown += 1;
       }

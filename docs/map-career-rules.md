@@ -166,10 +166,31 @@ The owner confirmed rulings 16 to 20 on 1 Dec 2026.
     company can see that rival's users, in proportion. Rent, compute and the turn's one-off costs are in the costs. A
     raise, a listing or a poach already taken this turn is read from the year book, not taken twice.
     (the owner, 1 Dec 2026)
+24. Runway after an order is (cash - the order's cost) / (last year's costs - last year's revenue + the rent of every
+    branch the company opened this year + the rent the order adds). Before a first year the costs are the payroll. No
+    limit when that burn is 0 or less. Bots and the baseline use the same sum. (the owner, 1 Dec 2026)
+25. A rival's turn. The plan is asked once, as the move begins. Its raise or listing goes first. A poach the plan asks
+    for goes next (ruling 28). Then the map layer scores every legal order that leaves the style's least runway and
+    takes the best above 0, again and again, until no order is left or none scores above 0. Scores are compared as
+    plain numbers: an expansion's and a campaign's are dollars, a scout's is a count of tiles. On a tie an expansion
+    beats a campaign beats a scout, then the lower city id. (the owner, 1 Dec 2026)
+26. Scout (B14). A rival scouts only while fewer than `cpu.scoutBelowCities` (2) cities are open to it and it is under
+    its style's most branches. A city is open when the company has seen it, has no office there, and it lies within
+    `offices.expansionRange` of one of its offices. The scout is Phase 1's: toward the unexplored tile nearest its
+    offices. Its score is the number of unexplored tiles it would reveal. It is free, so ruling 24 does not apply.
+    (the owner, 1 Dec 2026)
+27. Campaign (B14). For a launched company, in a city where it has an office: (the users expected in this year's pools
+    on that office's tiles where a rival it can see is present x `cpu.campaignGain` (0.5) x the style's campaign
+    weight x its tier's price) - the campaign's cost, then x (1 + noise x (draw - 0.5)). The users expected on a tile
+    are the year's new users there, the users waiting there, the rivals' expected churn there and the company's own
+    users there x its churn rate at the quality and price it has now. (the owner, 1 Dec 2026)
+28. Poach (B14). The career's planner decides, as it does in the career, among the rivals the company shares a city
+    with by the offices it can see. The map layer orders that poach if the rules allow it and it leaves the style's
+    least runway (ruling 24). (the owner, 1 Dec 2026)
 
 ## Numbers added to B18
 
-Five numbers are not in the design's table (B18) and were added so that the rules above have a number to read.
+Seven numbers are not in the design's table (B18) and were added so that the rules above have a number to read.
 
 | Number | Value | Why |
 |---|---|---|
@@ -178,14 +199,16 @@ Five numbers are not in the design's table (B18) and were added so that the rule
 | `cpu.favour` | 0.25 | The share a favoured city type adds to an expand score (ruling 15). B14 says a personality "favours" some types but gives no size. |
 | `sim.leaderYear` | 2010 | The year whose leader is checked against `leaderHoldsBelow`: the career's own year, kept so the map's simulator reads the same checkpoint. |
 | `baseline.minWorkers` | 3 | The fewest people the baseline bot keeps at work when it opens a branch (ruling 22). With three at work its 40/40/20 split still has a recruiter, so it keeps hiring; with two it had none and never hired again (finding 4). |
+| `cpu.campaignGain` | 0.5 | The share of a contested pool that a campaign's score counts as won (ruling 27). B14 writes "x 0.5" in the text of its campaign score; it is a number, so it lives in the config. |
+| `cpu.scoutBelowCities` | 2 | A rival scouts while fewer seen cities than this are open to it (ruling 26). B14 writes "fewer than 2 seen cities" in the text of its scout score; it is a number, so it lives in the config. |
 
 ## What Phase 1 found, left for Phase 2
 
 Four things the first simulator runs showed. Phase 1 changed only the first, and only a number. The owner settled the
-third and the fourth on 1 Dec 2026 (rulings 15 and 22); the second is left for Phase 2. Every simulator figure in this
-file is the baseline bot's. The targets of the first two runs in the tuning log are those of the bot of finding 4,
-stuck at three people for most of its careers, so they are no baseline for tuning; the third run's, on the owner's
-decisions, are not that trapped bot's.
+third and the fourth on 1 Dec 2026 (rulings 15 and 22); Phase 2 settled the second (ruling 26). Every simulator figure
+in this file is the baseline bot's. The targets of the first two runs in the tuning log are those of the bot of
+finding 4, stuck at three people for most of its careers, so they are no baseline for tuning; the third run's, on the
+owner's decisions, are not that trapped bot's.
 
 1. **Fairness.** On the starting numbers, 536 of seeds 1 to 1,000 find no map within the spread of 0.10 in 50 tries
    and keep the fairest. The median kept spread is 0.105, the 90th percentile 0.176 and the worst 0.304. One draw
@@ -194,7 +217,8 @@ decisions, are not that trapped bot's.
 2. **Rivals never open an office on a generated map.** Cities are at least 5 hexes apart (`cities.minSpacing`), a
    company's starting fog reveals 4 (`fog.startRadius`), and rivals get scouting only in Phase 2 (B14), so a rival
    never sees a city to expand to. Only the baseline bot, which scouts, expands. Over seeds 1 to 20 and ten years the
-   rivals opened no office and the bot about 30.
+   rivals opened no office and the bot about 30. Settled by ruling 26: a rival scouts while fewer than 2 seen cities
+   are open to it, so it comes to see the cities it can expand to.
 3. **The expand score of ruling 15 is negative at the plan's market sizes.** In 1990 a branch is worth about $9,000
    against $70,000 to $130,000 of opening cost and rent. One option for Phase 2: read "demand newly reached" as a
    share of all the users in the market, which is public, and not of the year's new users. Settled by ruling 15 as

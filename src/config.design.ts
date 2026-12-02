@@ -1358,6 +1358,8 @@ export const MAP_DESIGN: MapRules = {
   cpu: {
     rentYears: 3,
     favour: 0.25,
+    campaignGain: 0.5,
+    scoutBelowCities: 2,
     personalities: {
       blitzscaler: { expandWeight: 1.5, minRunway: 1, maxBranches: 13, campaignWeight: 0.5, buys: false, favours: ["consumerMetro"] },
       bootstrapper: { expandWeight: 0.6, minRunway: 3, maxBranches: 3, campaignWeight: 0.5, buys: false, favours: ["universityTown", "powerTown"] },

@@ -1,13 +1,21 @@
 import { describe, expect, it } from "vitest";
 import type { MapCareerConfig } from "../../config";
+import { isCpuKind, rulesForTurn } from "../../engine/career";
+import { churnRate } from "../../engine/formulas";
+import { nextFloat01 } from "../../engine/rng";
 import type { Company, CompanyId } from "../../engine/types";
-import { applyAction } from "../../map/actions";
+import { actionBlocker, applyAction } from "../../map/actions";
 import { tileDistance, tilesWithin } from "../../map/hex";
-import { cityOf, officesOf, presenceOf } from "../../map/reach";
+import { branchRent, campaignCost } from "../../map/money";
+import { estimateMarket } from "../../map/project";
+import { citiesInRange, cityOf, officesOf, presenceOf } from "../../map/reach";
 import { act, handMap, MAP_TEST, opened, withMap, withMapCompany } from "../../map/testKit";
 import type { HandMapSpec } from "../../map/testKit";
-import type { MapCareerState } from "../../map/types";
-import { expandChoice, scoutChoice } from "./mapLayer";
+import type { CityType, MapAction, MapCareerState } from "../../map/types";
+import { mapViewFor } from "../../map/view";
+import { endYear, startYear } from "../../map/year";
+import { companyActions } from "./companyLayer";
+import { campaignScores, expandChoice, orderRunway, rivalOrder, rivalOrders, scoutChoice, scoutOrder } from "./mapLayer";
 import { takeBaselineTurn, takeRivalTurn } from "./takeTurn";
 
 const ROW = 12;
@@ -88,6 +96,57 @@ const fromOffices = (state: MapCareerState, id: CompanyId, tile: number): number
 
 /** A team of four with the cash for a branch: one opened leaves three at work (ruling 22) and 3.3 years of runway. */
 const FOUR: Partial<Company> = { headcount: 4, cash: 600_000 };
+
+/** The state with these tiles seen by the company, at least. */
+const seeing = (state: MapCareerState, id: CompanyId, tiles: readonly number[]): MapCareerState => {
+  const shown = new Set(tiles);
+  const fog = (state.map.fog[id] as Uint8Array).map((level, tile) => (shown.has(tile) ? Math.max(level, 1) : level));
+  return { ...state, map: { ...state.map, fog: state.map.fog.map((own, owner) => (owner === id ? fog : own)) } };
+};
+
+/** The state with every tile seen by the company. */
+const seeingAll = (state: MapCareerState, id: CompanyId): MapCareerState =>
+  seeing(state, id, Array.from({ length: WIDTH * HEIGHT }, (_, tile) => tile));
+
+/** The state with so many users of the company, all on one tile. */
+const withUsersAt = (state: MapCareerState, id: CompanyId, tile: number, users: number): MapCareerState => {
+  const placed = withMapCompany(state, id, { users });
+  const row = new Uint32Array(WIDTH * HEIGHT);
+  row[tile] = users;
+  return { ...placed, map: { ...placed.map, tileUsers: placed.map.tileUsers.map((own, owner) => (owner === id ? row : own)) } };
+};
+
+/** How many cities are open to the company (ruling 26): seen, with no office of its own, in range of one. */
+const openCities = (state: MapCareerState, id: CompanyId, config: MapCareerConfig = MAP_TEST): number => {
+  const inRange = citiesInRange(state.map, id, config.map.offices.expansionRange);
+  const own = officesOf(state.map, id).map((office) => office.cityId);
+  return mapViewFor(state, id).cities.filter((city) => inRange.includes(city.id) && !own.includes(city.id)).length;
+};
+
+const kindsOf = (actions: readonly MapAction[]): MapAction["kind"][] => actions.map((action) => action.kind);
+const scoutsIn = (state: MapCareerState, id: CompanyId, config: MapCareerConfig): number =>
+  rivalOrders(state, id, SEED, config).filter((order) => order.action.kind === "scout").length;
+const campaignsIn = (state: MapCareerState, id: CompanyId, config: MapCareerConfig): MapAction[] =>
+  rivalOrders(state, id, SEED, config)
+    .map((order) => order.action)
+    .filter((action) => action.kind === "campaign");
+
+const HOME = 4; // the Incumbent's
+const NEAR = 5; // the one city the Incumbent sees from its home
+/** The Blitzscaler's home, 20 hexes from the Incumbent's and out of its sight. */
+const BLITZ_HOME: HandMapSpec["offices"][number] = { companyId: BLITZ, cityId: UNSEEN_METRO, hq: true };
+
+/**
+ * The Blitzscaler launched, with a product good enough to pull and 5,000 users on the tile of the Incumbent's home,
+ * and these offices beside its own home; the big market; the Incumbent to move.
+ */
+const contested = (extra: HandMapSpec["offices"], config: MapCareerConfig = BIG, patch: Partial<Company> = {}): MapCareerState => {
+  const start = withMapCompany(board([BLITZ_HOME, ...extra], config), BLITZ, { launched: true, quality: 40 });
+  const state = withMapCompany(withUsersAt(start, BLITZ, cityOf(start.map, HOME).tile, 5_000), INCUMBENT, patch);
+  return moverIs(state, INCUMBENT, config);
+};
+/** The board where the Blitzscaler has entered the Incumbent's home city. */
+const entered = (config: MapCareerConfig = BIG, patch: Partial<Company> = {}): MapCareerState => contested([branch(BLITZ, HOME)], config, patch);
 
 describe("the baseline's map layer", () => {
   it("the baseline opens an office in the seen city in range with the most demand newly reached", () => {
@@ -211,5 +270,351 @@ describe("a rival's map layer", () => {
       },
     };
     expect(takeBaselineTurn(metroChanged, PLAYER, SEED, BIG).actions).toEqual(takeBaselineTurn(player, PLAYER, SEED, BIG).actions);
+  });
+});
+
+describe("runway after an order", () => {
+  it("runway after an order counts the rent of every branch opened this year", () => {
+    const state = moverIs(withMapCompany(board(), PLAYER, { headcount: 6, cash: 5_000_000 }), PLAYER);
+    const first = act(state, PLAYER, { kind: "openOffice", cityId: POWER });
+    const self = first.companies[PLAYER] as Company;
+    const cost = 12_345;
+    const rent = 6_789;
+    // Before a first year the costs are the payroll.
+    const payroll = self.headcount * rulesForTurn(MAP_TEST, first.turn).salary;
+    const firstRent = branchRent(first, POWER, MAP_TEST);
+    expect(firstRent).toBeGreaterThan(0);
+    expect(orderRunway(first, PLAYER, cost, rent, MAP_TEST)).toBe((self.cash - cost) / (payroll + firstRent + rent));
+    // Before the branch opened, only the order's own rent is added.
+    expect(orderRunway(state, PLAYER, cost, rent, MAP_TEST)).toBe(((state.companies[PLAYER] as Company).cash - cost) / (payroll + rent));
+
+    // The year after, that branch's rent is in last year's costs and is not counted again.
+    let closing = first;
+    while (closing.map.mover < closing.map.turnOrder.length) closing = act(closing, closing.map.turnOrder[closing.map.mover] as CompanyId, { kind: "endTurn" });
+    const next = endYear(closing, SEED, MAP_TEST).state;
+    const later = next.companies[PLAYER] as Company;
+    if (later.lastCosts === null || later.lastRevenue === null) throw new Error("expected a closed year");
+    expect(later.lastCosts - later.lastRevenue).toBeGreaterThan(0);
+    expect(orderRunway(next, PLAYER, cost, rent, MAP_TEST)).toBe((later.cash - cost) / (later.lastCosts - later.lastRevenue + rent));
+    // No limit when the burn is 0 or less.
+    expect(orderRunway(withMapCompany(next, PLAYER, { lastRevenue: later.lastCosts + rent }), PLAYER, cost, rent, MAP_TEST)).toBeNull();
+  });
+});
+
+describe("a rival's scout", () => {
+  it("a rival scouts while fewer than 2 seen cities are open to it, and not once 2 are", () => {
+    // The Incumbent sees one city from its home.
+    const one = moverIs(board(), INCUMBENT);
+    expect(openCities(one, INCUMBENT)).toBe(1);
+    expect(scoutsIn(one, INCUMBENT, MAP_TEST)).toBe(1);
+    expect(kindsOf(takeRivalTurn(one, INCUMBENT, SEED, MAP_TEST).actions)).toContain("scout");
+
+    // With the second city in its range seen, two are open to it.
+    const two = seeing(one, INCUMBENT, [cityOf(one.map, INCUMBENT_UNSEEN).tile]);
+    expect(openCities(two, INCUMBENT)).toBe(2);
+    expect(scoutsIn(two, INCUMBENT, MAP_TEST)).toBe(0);
+    expect(kindsOf(takeRivalTurn(two, INCUMBENT, SEED, MAP_TEST).actions)).not.toContain("scout");
+
+    // The count is `cpu.scoutBelowCities`: at 1, one open city is enough to stop scouting; at 3, two are not.
+    expect(scoutsIn(one, INCUMBENT, withMap({ cpu: { scoutBelowCities: 1 } }))).toBe(0);
+    expect(scoutsIn(two, INCUMBENT, withMap({ cpu: { scoutBelowCities: 3 } }))).toBe(1);
+  });
+
+  it("a scout's score is the tiles it would reveal", () => {
+    const state = moverIs(board(), INCUMBENT);
+    const order = scoutOrder(state, INCUMBENT, MAP_TEST);
+    if (order === null || order.action.kind !== "scout") throw new Error("expected a scout");
+    const { events } = applyAction(state, INCUMBENT, order.action, SEED, MAP_TEST);
+    expect(order.score).toBeGreaterThan(0);
+    expect(order.score).toBe(events[0]?.revealed);
+    expect(rivalOrders(state, INCUMBENT, SEED, MAP_TEST)).toContainEqual(order);
+
+    // The tile is Phase 1's, whoever asks: the baseline's scout from the same offices. Only the baseline's choice
+    // reads `baseline.scouts`.
+    const player = moverIs(board(), PLAYER);
+    const choice = scoutChoice(player, PLAYER, MAP_TEST);
+    expect(choice).not.toBeNull();
+    expect(scoutOrder(player, PLAYER, MAP_TEST)?.action).toEqual(choice);
+    const noScouts = withMap({ baseline: { scouts: false } });
+    expect(scoutChoice(player, PLAYER, noScouts)).toBeNull();
+    expect(scoutOrder(player, PLAYER, noScouts)?.action).toEqual(choice);
+    expect(scoutOrder(state, INCUMBENT, noScouts)).toEqual(order);
+  });
+
+  it("a rival at its most branches does not scout", () => {
+    const three = moverIs(board([branch(BOOT, 8), branch(BOOT, 10), branch(BOOT, 11)]), BOOT);
+    expect(MAP_TEST.map.cpu.personalities.bootstrapper.maxBranches).toBe(3);
+    // One city is open to it, fewer than 2, and a scout would reveal tiles.
+    expect(openCities(three, BOOT)).toBe(1);
+    expect(scoutOrder(three, BOOT, MAP_TEST)).not.toBeNull();
+    expect(scoutsIn(three, BOOT, MAP_TEST)).toBe(0);
+    expect(kindsOf(takeRivalTurn(three, BOOT, SEED, MAP_TEST).actions)).not.toContain("scout");
+    // Allowed a fourth branch, it scouts.
+    const { personalities } = MAP_TEST.map.cpu;
+    const four = withMap({ cpu: { personalities: { ...personalities, bootstrapper: { ...personalities.bootstrapper, maxBranches: 4 } } } });
+    expect(scoutsIn(three, BOOT, four)).toBe(1);
+  });
+
+  it("a scout that would reveal nothing is not an order", () => {
+    const state = moverIs(board(), INCUMBENT);
+    expect(scoutsIn(state, INCUMBENT, MAP_TEST)).toBe(1);
+    // Every tile seen.
+    const all = seeingAll(state, INCUMBENT);
+    expect(scoutOrder(all, INCUMBENT, MAP_TEST)).toBeNull();
+    expect(scoutsIn(all, INCUMBENT, MAP_TEST)).toBe(0);
+    // A scout that cannot reach an unexplored tile: one hex from an office, where the start has seen four.
+    const short = withMap({ fog: { scoutRange: 1, scoutRadius: 1 } });
+    expect(scoutOrder(state, INCUMBENT, short)).toBeNull();
+    expect(scoutsIn(state, INCUMBENT, short)).toBe(0);
+    // The turn ends all the same.
+    for (const [now, config] of [[all, MAP_TEST], [state, short]] as const) {
+      const kinds = kindsOf(takeRivalTurn(now, INCUMBENT, SEED, config).actions);
+      expect(kinds).not.toContain("scout");
+      expect(kinds.slice(-2)).toEqual(["settings", "endTurn"]);
+    }
+  });
+});
+
+describe("a rival's campaign", () => {
+  it("the Incumbent campaigns in a city that a rival has entered", () => {
+    const turn = takeRivalTurn(entered(), INCUMBENT, SEED, BIG);
+    expect(turn.actions).toContainEqual({ kind: "campaign", cityId: HOME });
+    // The same board without that office: the Blitzscaler is out of its sight, and nobody contests its tiles.
+    const alone = takeRivalTurn(contested([]), INCUMBENT, SEED, BIG);
+    expect(kindsOf(alone.actions)).not.toContain("campaign");
+  });
+
+  it("a campaign's score is the contested pool at the style's weight, less its cost", () => {
+    const QUIET: MapCareerConfig = { ...BIG, cpu: { ...BIG.cpu, noise: 0 } };
+    const personality = QUIET.map.cpu.personalities.incumbent;
+    expect(QUIET.map.cpu.campaignGain).toBe(0.5);
+    expect(personality.campaignWeight).toBe(1.5);
+
+    /** Ruling 27's sum for a city, before the noise: the pool on the office's tiles a rival in sight reaches, and its worth. */
+    const worth = (state: MapCareerState, cityId: number, radius: number, config: MapCareerConfig): { pool: number; value: number } => {
+      const market = estimateMarket(state, INCUMBENT, config);
+      const rules = rulesForTurn(config, state.turn);
+      const self = state.companies[INCUMBENT] as Company;
+      const own = state.map.tileUsers[INCUMBENT] as Uint32Array;
+      const churn = churnRate(self.quality, self.price, rules);
+      let pool = 0;
+      for (const tile of tilesWithin(cityOf(state.map, cityId).tile, radius, WIDTH, HEIGHT)) {
+        if ((market.rivalWeight[tile] as number) <= 0) continue;
+        pool += (market.base[tile] as number) + (market.rivalChurn[tile] as number) + (own[tile] as number) * churn;
+      }
+      return { pool, value: pool * 0.5 * 1.5 * rules.priceTiers[self.price].price - campaignCost(state, config) };
+    };
+
+    // The Incumbent has a branch beside its home; the Blitzscaler's branch in its home city reaches tiles of both.
+    const offices = [branch(BLITZ, HOME), branch(INCUMBENT, NEAR)];
+    const state = contested(offices, QUIET);
+    expect(rulesForTurn(QUIET, state.turn).cpu.noise).toBe(0);
+    const { hqRadius, branchRadius } = QUIET.map.reach;
+    const home = worth(state, HOME, hqRadius, QUIET);
+    const near = worth(state, NEAR, branchRadius, QUIET);
+    expect(home.pool).toBeGreaterThan(near.pool);
+    expect(near.pool).toBeGreaterThan(0);
+    // Every part of the pool counts: the rival's churn and the company's own are in it.
+    const market = estimateMarket(state, INCUMBENT, QUIET);
+    const homeTile = cityOf(state.map, HOME).tile;
+    expect(market.rivalChurn[homeTile]).toBeGreaterThan(0);
+    expect((state.map.tileUsers[INCUMBENT] as Uint32Array)[homeTile]).toBeGreaterThan(0);
+    expect(home.pool).toBeGreaterThan(tilesWithin(homeTile, hqRadius, WIDTH, HEIGHT).reduce((sum, tile) => sum + ((market.rivalWeight[tile] as number) > 0 ? (market.base[tile] as number) : 0), 0));
+
+    const quiet = campaignScores(state, INCUMBENT, personality, 123, QUIET);
+    expect(quiet.map((city) => city.cityId)).toEqual([HOME, NEAR]);
+    expect(quiet[0]?.score).toBeCloseTo(home.value, 6);
+    expect(quiet[1]?.score).toBeCloseTo(near.value, 6);
+    // The market handed in is the market it would work out.
+    expect(campaignScores(state, INCUMBENT, personality, 123, QUIET, market)).toEqual(quiet);
+
+    // With noise, one draw a city in id order from the stream given.
+    const loud = contested(offices, BIG);
+    const noise = rulesForTurn(BIG, loud.turn).cpu.noise;
+    expect(noise).toBeGreaterThan(0);
+    const first = nextFloat01(123);
+    const second = nextFloat01(first.rng);
+    const scores = campaignScores(loud, INCUMBENT, BIG.map.cpu.personalities.incumbent, 123, BIG);
+    expect(scores[0]?.score).toBeCloseTo(worth(loud, HOME, hqRadius, BIG).value * (1 + noise * (first.value - 0.5)), 6);
+    expect(scores[1]?.score).toBeCloseTo(worth(loud, NEAR, branchRadius, BIG).value * (1 + noise * (second.value - 0.5)), 6);
+    expect(first.value).not.toBe(second.value);
+  });
+
+  it("a company that is not launched does not campaign", () => {
+    const state = entered();
+    const personality = BIG.map.cpu.personalities.incumbent;
+    expect(campaignScores(state, INCUMBENT, personality, 123, BIG).map((city) => city.cityId)).toEqual([HOME]);
+    expect(campaignsIn(state, INCUMBENT, BIG)).toEqual([{ kind: "campaign", cityId: HOME }]);
+
+    const unlaunched = withMapCompany(state, INCUMBENT, { launched: false });
+    expect(campaignScores(unlaunched, INCUMBENT, personality, 123, BIG)).toEqual([]);
+    expect(campaignsIn(unlaunched, INCUMBENT, BIG)).toEqual([]);
+    expect(kindsOf(takeRivalTurn(unlaunched, INCUMBENT, SEED, BIG).actions)).not.toContain("campaign");
+  });
+
+  it("a campaign that would leave a rival under its minimum runway is not an order", () => {
+    // The Incumbent pays 8 × $40,000 a year before its first, and a campaign costs $20,000: $500,000 leaves 1.5 years
+    // exactly, and $499,999 less.
+    expect(campaignCost(entered(), BIG)).toBe(20_000);
+    expect(campaignsIn(entered(BIG, { cash: 500_000 }), INCUMBENT, BIG)).toEqual([{ kind: "campaign", cityId: HOME }]);
+    const short = entered(BIG, { cash: 499_999 });
+    expect(campaignsIn(short, INCUMBENT, BIG)).toEqual([]);
+    // The rules would allow it, and it would score.
+    expect(campaignScores(short, INCUMBENT, BIG.map.cpu.personalities.incumbent, 123, BIG)[0]?.score).toBeGreaterThan(0);
+  });
+
+  it("no second campaign in a city the same year", () => {
+    const state = entered();
+    const campaign: MapAction = { kind: "campaign", cityId: HOME };
+    expect(campaignsIn(state, INCUMBENT, BIG)).toEqual([campaign]);
+    const after = act(state, INCUMBENT, campaign, SEED, BIG);
+    expect(campaignScores(after, INCUMBENT, BIG.map.cpu.personalities.incumbent, 123, BIG)).toEqual([]);
+    expect(campaignsIn(after, INCUMBENT, BIG)).toEqual([]);
+    // In a whole turn the city is campaigned in once.
+    const turn = takeRivalTurn(state, INCUMBENT, SEED, BIG);
+    expect(turn.actions.filter((action) => action.kind === "campaign")).toEqual([campaign]);
+  });
+});
+
+describe("a rival's poach", () => {
+  // The crowded board of takeTurn.test.ts: a city every 4 hexes, so every company sees its neighbours from the start.
+  const TYPES: readonly CityType[] = ["consumerMetro", "techValley", "financeHub", "universityTown", "powerTown", "offshoreHub"];
+  const CROWDED_CITIES = Array.from({ length: 24 }, (_, index) => {
+    const row = Math.floor(index / 6);
+    const col = index % 6;
+    return { type: TYPES[(row * 6 + col * 5) % 6] as CityType, col: 4 + col * 4, row: 5 + row * 4 };
+  });
+  const crowdedBoard = (): MapCareerState =>
+    handMap({ width: 30, height: 22, cities: CROWDED_CITIES, offices: [0, 5, 18, 23].map((cityId, companyId) => ({ companyId, cityId, hq: true })) }, BIG);
+
+  const RICH: Partial<Company> = { cash: 5_000_000 };
+  const poachesIn = (state: MapCareerState): MapAction[] =>
+    takeRivalTurn(state, INCUMBENT, SEED, BIG).actions.filter((action) => action.kind === "poach");
+
+  it("the Incumbent poaches only a rival it shares a city with: the one with the most users", () => {
+    // The player has the most users and shares no city with the Incumbent. The Blitzscaler and the Bootstrapper do.
+    const users = (state: MapCareerState): MapCareerState =>
+      withMapCompany(withMapCompany(withMapCompany(state, PLAYER, { users: 50_000 }), BLITZ, { users: 8_000 }), BOOT, { users: 3_000 });
+    const both = moverIs(users(withMapCompany(board([BLITZ_HOME, branch(BLITZ, HOME), branch(BOOT, HOME)], BIG), INCUMBENT, RICH)), INCUMBENT, BIG);
+    expect(poachesIn(both)).toEqual([{ kind: "poach", targetId: BLITZ }]);
+    // With only the Bootstrapper in its city, it poaches from the Bootstrapper.
+    const boot = moverIs(users(withMapCompany(board([BLITZ_HOME, branch(BOOT, HOME)], BIG), INCUMBENT, RICH)), INCUMBENT, BIG);
+    expect(poachesIn(boot)).toEqual([{ kind: "poach", targetId: BOOT }]);
+    // Sharing a city with nobody, it poaches from nobody, though the rules of the career would let it.
+    const nobody = moverIs(users(withMapCompany(board([BLITZ_HOME], BIG), INCUMBENT, RICH)), INCUMBENT, BIG);
+    expect(poachesIn(nobody)).toEqual([]);
+  });
+
+  it("a poach the plan asks for is not ordered when it would leave the rival under its minimum runway", () => {
+    const poach: MapAction = { kind: "poach", targetId: BLITZ };
+    // No raise this year, so the cash it has is all it will have. Last year cost it $3,000,000 or $5,000,000.
+    const spent = (lastCosts: number): MapCareerState =>
+      moverIs(
+        withMapCompany(board([BLITZ_HOME, branch(BLITZ, HOME)], BIG), INCUMBENT, { ...RICH, lastCosts, lastRevenue: 0, lastRaise: { turn: 1, percent: 20, amount: 1 } }),
+        INCUMBENT,
+        BIG,
+      );
+    const fee = rulesForTurn(BIG, 1).poach.cost;
+    const { minRunway } = BIG.map.cpu.personalities.incumbent;
+    for (const [state, taken] of [[spent(3_000_000), true], [spent(5_000_000), false]] as const) {
+      // The plan asks for the poach and the rules allow it, both times.
+      expect(companyActions(state, INCUMBENT, SEED, BIG).poach).toEqual(poach);
+      expect(actionBlocker(state, INCUMBENT, poach, BIG)).toBeNull();
+      const runway = orderRunway(state, INCUMBENT, fee, 0, BIG);
+      if (runway === null) throw new Error("expected a runway");
+      expect(runway >= minRunway).toBe(taken);
+      expect(poachesIn(state)).toEqual(taken ? [poach] : []);
+    }
+  });
+
+  it(
+    "a style that does not poach in the career never poaches",
+    () => {
+      let turns = 0;
+      let couldPoach = 0;
+      for (let seed = 1; seed <= 20; seed++) {
+        let state = crowdedBoard();
+        for (let year = 0; year < 10 && state.outcome === null; year++) {
+          state = startYear(state, seed, BIG).state;
+          for (const id of state.map.turnOrder) {
+            const { controller } = state.companies[id] as Company;
+            const turn = isCpuKind(controller) ? takeRivalTurn(state, id, seed, BIG) : takeBaselineTurn(state, id, seed, BIG);
+            if (controller === "blitzscaler" || controller === "bootstrapper") {
+              turns += 1;
+              // The rules would have let it poach from somebody as its move began.
+              if (state.companies.some((rival) => actionBlocker(state, id, { kind: "poach", targetId: rival.id }, BIG) === null)) couldPoach += 1;
+              expect(kindsOf(turn.actions)).not.toContain("poach");
+            }
+            state = turn.state;
+          }
+          state = endYear(state, seed, BIG).state;
+        }
+      }
+      expect(turns).toBeGreaterThan(300);
+      expect(couldPoach).toBeGreaterThan(0);
+    },
+    60_000,
+  );
+});
+
+describe("a rival's next order", () => {
+  it("the best order above 0 is taken, and none at or below 0", () => {
+    const state = entered();
+    const orders = rivalOrders(state, INCUMBENT, SEED, BIG);
+    // An expansion, a campaign and a scout are all on offer.
+    expect(new Set(orders.map((order) => order.action.kind))).toEqual(new Set(["openOffice", "campaign", "scout"]));
+    const top = orders.reduce((best, order) => (order.score > best.score ? order : best));
+    expect(top.score).toBeGreaterThan(0);
+    expect(rivalOrder(state, INCUMBENT, SEED, BIG)).toEqual(top.action);
+    // A turn takes them best first.
+    const turn = takeRivalTurn(state, INCUMBENT, SEED, BIG);
+    expect(turn.actions.find((action) => action.kind !== "raise" && action.kind !== "poach")).toEqual(top.action);
+    // The scores are a rival's: a player's seat has none.
+    expect(() => rivalOrders(state, PLAYER, SEED, BIG)).toThrow();
+
+    // On MAP_TEST's own small market, with two cities open to it, neither branch is worth its cost and it does not scout.
+    const small = seeing(moverIs(board(), INCUMBENT), INCUMBENT, [cityOf(state.map, INCUMBENT_UNSEEN).tile]);
+    const poor = rivalOrders(small, INCUMBENT, SEED, MAP_TEST);
+    expect(poor.length).toBeGreaterThan(0);
+    for (const order of poor) expect(order.score).toBeLessThanOrEqual(0);
+    expect(rivalOrder(small, INCUMBENT, SEED, MAP_TEST)).toBeNull();
+    expect(kindsOf(takeRivalTurn(small, INCUMBENT, SEED, MAP_TEST).actions)).toEqual(["settings", "endTurn"]);
+  });
+
+  it("a rival with no cash takes no order that costs anything", () => {
+    // A raise too recent to repeat, so the cash it has is all it will have.
+    const noRaise: Partial<Company> = { lastRaise: { turn: 1, percent: 20, amount: 1 } };
+    const paid = ["openOffice", "campaign", "poach"];
+    // With its cash it opens an office and campaigns.
+    const funded = kindsOf(takeRivalTurn(entered(BIG, noRaise), INCUMBENT, SEED, BIG).actions);
+    expect(funded).toContain("openOffice");
+    expect(funded).toContain("campaign");
+    for (const cash of [0, -1]) {
+      const state = entered(BIG, { ...noRaise, cash });
+      const kinds = kindsOf(takeRivalTurn(state, INCUMBENT, SEED, BIG).actions);
+      expect(kinds).not.toContain("raise");
+      expect(kinds).not.toContain("goPublic");
+      for (const kind of paid) expect(kinds).not.toContain(kind);
+      expect(rivalOrders(state, INCUMBENT, SEED, BIG).every((order) => order.action.kind === "scout")).toBe(true);
+      // It may still scout, and its turn ends as every turn does.
+      expect(kinds).toContain("scout");
+      expect(kinds.slice(-2)).toEqual(["settings", "endTurn"]);
+    }
+  });
+
+  it("a rival's orders do not change when a city it has not seen changes", () => {
+    const state = entered();
+    expect((state.map.fog[INCUMBENT] as Uint8Array)[cityOf(state.map, INCUMBENT_UNSEEN).tile]).toBe(0);
+    const withOffice = (cityId: number): MapCareerState => ({
+      ...state,
+      map: { ...state.map, offices: [...state.map.offices, { companyId: BLITZ, cityId, hq: false, openedTurn: 1 }] },
+    });
+    const orders = rivalOrders(state, INCUMBENT, SEED, BIG);
+    expect(orders.length).toBeGreaterThan(0);
+    // The Blitzscaler opens in a city the Incumbent has not seen.
+    expect(rivalOrders(withOffice(INCUMBENT_UNSEEN), INCUMBENT, SEED, BIG)).toEqual(orders);
+    expect(rivalOrder(withOffice(INCUMBENT_UNSEEN), INCUMBENT, SEED, BIG)).toEqual(rivalOrder(state, INCUMBENT, SEED, BIG));
+    // The same office in a city it has seen does change them.
+    expect(rivalOrders(withOffice(NEAR), INCUMBENT, SEED, BIG)).not.toEqual(orders);
   });
 });

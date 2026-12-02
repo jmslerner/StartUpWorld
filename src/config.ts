@@ -1408,6 +1408,10 @@ export interface MapRules {
   readonly market: { readonly newUsersScale: number };
   readonly compute: { readonly firstYear: number; readonly shareByEra: Readonly<Record<string, number>> };
   readonly cpu: { readonly rentYears: number; readonly favour: number;
+    /** The share of a contested pool that a campaign's score counts as won (ruling 27). */
+    readonly campaignGain: number;
+    /** A rival scouts while fewer seen cities than this are open to it (ruling 26). */
+    readonly scoutBelowCities: number;
     readonly personalities: Readonly<Record<CpuKind, MapCpuPersonality>> };
   readonly baseline: { readonly minRunway: number; readonly minWorkers: number; readonly scouts: boolean;
     readonly campaigns: boolean; readonly poaches: boolean; readonly buys: boolean };
@@ -1457,6 +1461,8 @@ export const MAP_CAREER: MapCareerConfig = {
     cpu: {
       rentYears: 3,
       favour: 0.25,
+      campaignGain: 0.5,
+      scoutBelowCities: 2,
       personalities: {
         blitzscaler: { expandWeight: 1.5, minRunway: 1, maxBranches: 13, campaignWeight: 0.5, buys: false, favours: ["consumerMetro"] },
         bootstrapper: { expandWeight: 0.6, minRunway: 3, maxBranches: 3, campaignWeight: 0.5, buys: false, favours: ["universityTown", "powerTown"] },

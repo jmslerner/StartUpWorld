@@ -1,16 +1,17 @@
-// A map bot's whole turn (docs/map-career-rules.md, B14): the company layer asks the career's planner once, on the
-// state as the move begins; the plan's raise or listing goes first, if the rules allow it; then the map layer's
-// orders, one at a time until it has none; then the settings, their split fitted to the people left; then endTurn.
-// Every action goes through `applyAction`, so a bot plays by the player's rules.
+// A map bot's whole turn (docs/map-career-rules.md, B14 and ruling 25): the company layer asks the career's planner
+// once, on the state as the move begins; the plan's raise or listing goes first, if the rules allow it; then, for a
+// computer seat, the plan's poach, if the rules allow it and it leaves the style's runway (ruling 28); then the map
+// layer's orders, one at a time until it has none; then the settings, their split fitted to the people left; then
+// endTurn. Every action goes through `applyAction`, so a bot plays by the player's rules.
 
 import { MAP_CAREER } from "../../config";
 import type { MapCareerConfig } from "../../config";
-import { isCpuKind } from "../../engine/career";
+import { isCpuKind, rulesForTurn } from "../../engine/career";
 import type { Company, CompanyId } from "../../engine/types";
 import { actionBlocker, applyAction } from "../../map/actions";
 import type { MapAction, MapCareerState, MapEvent } from "../../map/types";
 import { companyActions, fittedSettings } from "./companyLayer";
-import { expandChoice, scoutChoice } from "./mapLayer";
+import { expandChoice, leavesRunway, orderRunway, rivalOrder, scoutChoice } from "./mapLayer";
 
 /** A bot's turn: the state after its endTurn, and every action it took with their events, in order. */
 export interface MapTurn {
@@ -19,14 +20,18 @@ export interface MapTurn {
   readonly events: readonly MapEvent[];
 }
 
-const playTurn = (
+const controllerOf = (state: MapCareerState, companyId: CompanyId): Company["controller"] =>
+  (state.companies[companyId] as Company).controller;
+
+/** A bot's whole turn with the orders `nextOrder` gives: funding, the plan's poach for a computer seat, orders, settings, endTurn. */
+export const botTurn = (
   state: MapCareerState,
   companyId: CompanyId,
   seed: number,
   config: MapCareerConfig,
   nextOrder: (now: MapCareerState) => MapAction | null,
 ): MapTurn => {
-  const { funding, settings } = companyActions(state, companyId, seed, config);
+  const { funding, poach, settings } = companyActions(state, companyId, seed, config);
   let now = state;
   const actions: MapAction[] = [];
   const events: MapEvent[] = [];
@@ -38,16 +43,18 @@ const playTurn = (
   };
 
   if (funding !== null && actionBlocker(now, companyId, funding, config) === null) take(funding);
+  const controller = controllerOf(now, companyId);
+  if (poach !== null && isCpuKind(controller) && actionBlocker(now, companyId, poach, config) === null) {
+    const runway = orderRunway(now, companyId, rulesForTurn(config, now.turn).poach.cost, 0, config);
+    if (leavesRunway(runway, config.map.cpu.personalities[controller].minRunway)) take(poach);
+  }
   for (let order = nextOrder(now); order !== null; order = nextOrder(now)) take(order);
   take(fittedSettings(now, companyId, settings, config));
   take({ kind: "endTurn" });
   return { state: now, actions, events };
 };
 
-const controllerOf = (state: MapCareerState, companyId: CompanyId): Company["controller"] =>
-  (state.companies[companyId] as Company).controller;
-
-/** A computer seat's whole turn. In Phase 1 its orders are offices only. Throws for a seat that is not a computer's. */
+/** A computer seat's whole turn: its orders are the best the map layer scores above 0, one at a time. Throws for a seat that is not a computer's. */
 export const takeRivalTurn = (
   state: MapCareerState,
   companyId: CompanyId,
@@ -55,11 +62,11 @@ export const takeRivalTurn = (
   config: MapCareerConfig = MAP_CAREER,
 ): MapTurn => {
   if (!isCpuKind(controllerOf(state, companyId))) throw new Error("takeRivalTurn plays a computer seat.");
-  return playTurn(state, companyId, seed, config, (now) => expandChoice(now, companyId, seed, config));
+  return botTurn(state, companyId, seed, config, (now) => rivalOrder(now, companyId, seed, config));
 };
 
 /** The baseline's whole turn in a player's seat: an office when one scores, else a scout. Throws for a computer seat. */
 export const takeBaselineTurn: typeof takeRivalTurn = (state, companyId, seed, config = MAP_CAREER) => {
   if (isCpuKind(controllerOf(state, companyId))) throw new Error("takeBaselineTurn plays a player's seat.");
-  return playTurn(state, companyId, seed, config, (now) => expandChoice(now, companyId, seed, config) ?? scoutChoice(now, companyId, config));
+  return botTurn(state, companyId, seed, config, (now) => expandChoice(now, companyId, seed, config) ?? scoutChoice(now, companyId, config));
 };
