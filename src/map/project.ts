@@ -4,7 +4,10 @@
 // `projectYear` is the career's `projectTurn` (src/engine/project.ts), line for line and in its order, with the
 // market counted on the tiles the company reaches and the map's costs added, as `endYear` mirrors the career's year.
 // A raise, a listing or a poach already taken this turn is read from the year book, not taken twice. On a map of one
-// tile it is the career's projection to the last bit (project.test.ts).
+// tile it is the career's projection to the last bit (project.test.ts), except for two kinds of plan that the map's
+// rules do not play as the career does, and that the anchor's plans never meet: a raise with layoffs that would take
+// the person raising, whom the year's end never lays off (ruling 6), and a poach by a team that fills the last office
+// and lays people off, which the rules refuse on the head count as it stands.
 //
 // What the plans of one move share is worked out once, in `estimateMarket`: the tiles, gathered into groups that
 // split alike. `projectYear` then loops over the groups only, so a planner can ask it for hundreds of plans.
@@ -99,11 +102,14 @@ export const estimateMarket = (state: MapCareerState, companyId: CompanyId, conf
   const rivalWeight = new Float64Array(tiles);
   const rivalChurn = new Float64Array(tiles);
   const inSight = { ...map, offices: view.offices };
+  // The rivals with users, in the same order: each one's expected churn, its users in view by tile, and its users.
+  const churning: { readonly churn: number; readonly seen: Uint32Array; readonly users: number }[] = [];
   for (const rival of career.rivals) {
     if (rival.out !== null) continue;
     const one = estimateRivals({ ...career, rivals: [rival] }, config);
     const theirs = presenceOf(inSight, rival.id, config);
     const users = view.tileUsers[rival.id] as Uint32Array;
+    if (rival.users > 0) churning.push({ churn: one.churn, seen: users, users: rival.users });
     for (let tile = 0; tile < tiles; tile++) {
       rivalWeight[tile] = (rivalWeight[tile] as number) + one.pull * (theirs[tile] as number);
       if (rival.users > 0) rivalChurn[tile] = (rivalChurn[tile] as number) + one.churn * ((users[tile] as number) / rival.users);
@@ -112,22 +118,29 @@ export const estimateMarket = (state: MapCareerState, companyId: CompanyId, conf
 
   const own = view.tileUsers[companyId] as Uint32Array;
   const reached: TileIndex[] = [];
-  const sums = new Map<string, { weight: number; rivalWeight: number; base: number; rivalChurn: number; users: number }>();
+  const sums = new Map<string, { weight: number; rivalWeight: number; base: number; seen: number[]; users: number }>();
   for (let tile = 0; tile < tiles; tile++) {
     if ((presence[tile] as number) <= 0) continue;
     reached.push(tile);
     const key = `${weight[tile]}/${rivalWeight[tile]}`;
     let group = sums.get(key);
     if (group === undefined) {
-      group = { weight: weight[tile] as number, rivalWeight: rivalWeight[tile] as number, base: 0, rivalChurn: 0, users: 0 };
+      group = { weight: weight[tile] as number, rivalWeight: rivalWeight[tile] as number, base: 0, seen: churning.map(() => 0), users: 0 };
       sums.set(key, group);
     }
     group.base += base[tile] as number;
-    group.rivalChurn += rivalChurn[tile] as number;
+    for (const [index, rival] of churning.entries()) group.seen[index] = (group.seen[index] as number) + (rival.seen[tile] as number);
     group.users += own[tile] as number;
   }
   const held = career.self.users;
-  const groups = [...sums.values()].map(({ users, ...group }) => ({ ...group, ownShare: held > 0 ? users / held : 0 }));
+  // A group's part of a rival's churn is taken once, from that rival's users seen on the group's tiles counted whole:
+  // a group that holds all of a rival's users gets exactly its churn, where a sum of the tiles' parts can miss it by
+  // the last bits. Where every company is present at 1 everywhere the pool is then the career's own.
+  const groups = [...sums.values()].map(({ users, seen, ...group }) => ({
+    ...group,
+    rivalChurn: churning.reduce((sum, rival, index) => sum + rival.churn * ((seen[index] as number) / rival.users), 0),
+    ownShare: held > 0 ? users / held : 0,
+  }));
   return { reached, weight, base, rivalChurn, rivalWeight, groups };
 };
 
@@ -163,7 +176,23 @@ export const projectYear = (
   let asked = plan;
   if (asked !== null && book.raise !== null) asked = { ...asked, goPublic: false };
   if (asked !== null && book.poach !== null) asked = { ...asked, poachTarget: null };
-  const checked = normalizePlanFor(shadow, view.turn, view.rivals, asked, rules, climate);
+  let checked = normalizePlanFor(shadow, view.turn, view.rivals, asked, rules, climate);
+  // A raise still to come takes one more person off work, and the year's end never lays that person off (ruling 6):
+  // once the raise is in the book the settings are checked for a team one smaller. So the layoffs asked with a raise
+  // that passes stop one short of the career's, in the words the year's report then has for it.
+  const spared = Math.max(0, shadow.headcount - 2);
+  if (asked !== null && book.raise === null && checked.plan.raisePercent > 0 && checked.plan.layoffs > spared) {
+    const again = normalizePlanFor(shadow, view.turn, view.rivals, { ...asked, layoffs: spared }, rules, climate);
+    checked = { plan: again.plan, notes: [`Laid off ${spared}, not ${Math.floor(asked.layoffs)}: at least one person has to stay.`, ...again.notes] };
+  }
+  // The rules refuse a poach to a team that fills the last office, by its head count as it stands (`actionBlocker`):
+  // the people off work are still on it, and this year's layoffs have not left. The plan check sees the shadow's head
+  // count less the layoffs, so it can let through a poach the company cannot order.
+  if (checked.plan.poachTarget !== null && self.headcount >= peopleCap(rules.career)) {
+    const { offices } = rules.career;
+    const last = offices[offices.length - 1].name.toLowerCase();
+    checked = { plan: { ...checked.plan, poachTarget: null }, notes: [...checked.notes, `Poach dropped: the ${last} is full.`] };
+  }
   // The resolved plan says what the company does this year, as the year's end stamps it.
   const resolved: Plan = {
     ...checked.plan,
@@ -236,17 +265,20 @@ export const projectYear = (
   // it worked. One the plan asks for is the career's.
   const target = book.poach !== null || resolved.poachTarget === null ? undefined : view.rivals.find((rival) => rival.id === resolved.poachTarget);
   const odds = book.poach !== null ? book.poach.chance : target === undefined ? null : poachChance(self.hype, target.hype, rules);
-  const poachedIn = book.poach !== null ? (book.poach.success ? 1 : 0) : odds === null ? 0 : 1;
+  // The person a poach in the book brought: on the head count as the year ends, which a planned poach's is not.
+  const joined = book.poach?.success === true ? 1 : 0;
+  const poachedIn = book.poach !== null ? joined : odds === null ? 0 : 1;
 
-  // The hires wanted are capped by the last office as in the career, with room counted from the payroll alone. The
-  // company's private candidates come first (B9); the rest are expected from the shared pool as the career expects them.
+  // The hires wanted are capped by the last office as in the career, with room counted from the payroll and, as the
+  // year's end counts it, the person a poach in the book brought. The company's private candidates come first (B9);
+  // the rest are expected from the shared pool as the career expects them.
   const recruitable = Math.min(hiringCapacity(work.recruiting, rules), resolved.hireLimit ?? Number.MAX_SAFE_INTEGER);
-  const hiresWanted = hiresWithinCap(recruitable, payroll, rules);
+  const hiresWanted = hiresWithinCap(recruitable, payroll + joined, rules);
   const own = Math.min(hiresWanted, privateCandidates(state, companyId, config));
   const hires = own + expectedHires(view, hiresWanted - own, resolved.layoffs, rules);
   // As the career: the most hires the year can make, room for one more for each rival still in the game.
   const poachable = Math.max(0, Math.min(view.rivals.filter((rival) => rival.out === null).length, payroll - poachFloor(rules) + 1));
-  const hiresAtMost = hiresWithinCap(recruitable, payroll - poachable, rules);
+  const hiresAtMost = hiresWithinCap(recruitable, payroll + joined - poachable, rules);
 
   const revenue = revenueOf(users, resolved.price, rules);
   const salaries = payroll * rules.salary;
@@ -311,7 +343,7 @@ export const projectYear = (
     valuation: closingValuation(valuationOf(users, hype, climate, rules), self, listing !== null, rules),
     hiresWanted,
     hires,
-    headcount: payroll + hires,
+    headcount: payroll + hires + joined,
     poachChance: odds,
     boardRisk,
     career: { listing, office },

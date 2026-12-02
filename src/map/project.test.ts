@@ -10,13 +10,16 @@ import { takeBaselineTurn, takeRivalTurn } from "../ai/map/takeTurn";
 import { newGameSetup } from "../ai/names";
 import type { MapCareerConfig } from "../config";
 import { MAP_CAREER_DESIGN, MAP_DESIGN } from "../config.design";
-import { isCpuKind, rulesForTurn, yearOf } from "../engine/career";
+import { isCpuKind, peopleCap, rulesForTurn, turnOf, yearOf } from "../engine/career";
 import { valuationOf } from "../engine/formulas";
-import { projectTurn } from "../engine/project";
+import { estimateRivals, projectTurn } from "../engine/project";
 import type { Projection } from "../engine/project";
+import { nextFloat01 } from "../engine/rng";
 import { BLITZ, BOOT, HUMAN, INCUMBENT, seedWhere } from "../engine/testKit";
-import type { Company, CompanyCareer, CompanyId, Plan } from "../engine/types";
+import { PRICE_TIERS } from "../engine/types";
+import type { Company, CompanyCareer, CompanyId, CompanyReport, Plan } from "../engine/types";
 import { viewFor } from "../engine/view";
+import { actionBlocker } from "./actions";
 import { privateCandidates } from "./hiring";
 import { tilesWithin } from "./hex";
 import { spreadByWeights } from "./market";
@@ -26,7 +29,7 @@ import type { MapProjection } from "./project";
 import { presenceOf } from "./reach";
 import { act, handMap, MAP_TEST, oneTileCareer, opened, withMap, withMapCompany } from "./testKit";
 import type { HandMapSpec } from "./testKit";
-import type { CityType, MapAction, MapCareerState } from "./types";
+import type { CityType, MapAction, MapCareerState, MapYearLog } from "./types";
 import { endYear, startYear } from "./year";
 
 /** The design's numbers with compute never charged: the one map cost a single tile cannot switch off by itself. */
@@ -118,6 +121,48 @@ describe("the projection, against the career's", () => {
         expect(projection.map).toEqual({ rent: 0, compute: 0, orders: 0 });
       }
     }
+
+    // And through a played career, once every company's users lie on several tiles: ten years with the bots. A rival's
+    // churn is spread over the tiles its users are seen on; gathered again it must be the career's count, whole.
+    let played = handMap(
+      {
+        width: 3,
+        height: 3,
+        cities: [{ type: "powerTown", col: 1, row: 1 }],
+        offices: [HUMAN, BLITZ, BOOT, INCUMBENT].map((companyId) => ({ companyId, cityId: 0, hq: true })),
+      },
+      config,
+    );
+    let pairs = 0;
+    let spread = 0;
+    for (let year = 0; year < 10; year++) {
+      let now = startYear(played, 1, config).state;
+      for (const { id, out, users } of now.companies) {
+        if (out !== null) continue;
+        const where = `${yearOf(now.turn, config.career)}, company ${id}`;
+        expect(Array.from(presenceOf(now.map, id, config)), where).toEqual(new Array(9).fill(1));
+        if (users > 0 && Array.from(now.map.tileUsers[id] as Uint32Array).filter((held) => held > 0).length > 1) spread += 1;
+        const view = viewFor(now, id);
+        const market = estimateMarket(now, id, config);
+        expect(market.groups, where).toHaveLength(1);
+        expect(market.groups[0]?.rivalChurn, where).toBe(estimateRivals(view, config).churn);
+        for (const plan of [null, baselinePlan(view, config)]) {
+          const projection = projectYear(now, id, plan, config, market);
+          expect(stripped(projection), where).toEqual(projectTurn(view, plan, config));
+          expect(projection.map, where).toEqual({ rent: 0, compute: 0, orders: 0 });
+          pairs += 1;
+        }
+      }
+      for (const id of now.map.turnOrder) {
+        const bot = isCpuKind(company(now, id).controller) ? takeRivalTurn : takeBaselineTurn;
+        now = bot(now, id, 1, config).state;
+      }
+      played = endYear(now, 1, config).state;
+    }
+    // Four seats, ten years, two plans, less two for each year a seat stood empty; and more companies than the
+    // Incumbent came to hold users on several tiles.
+    expect(pairs).toBeGreaterThan(60);
+    expect(spread).toBeGreaterThan(10);
   });
 });
 
@@ -207,6 +252,20 @@ const PLAN: Plan = {
 /** The player's projection for PLAN, with the market worked out afresh. */
 const projected = (state: MapCareerState, plan: Plan | null = PLAN, config: MapCareerConfig = MAP_TEST): MapProjection =>
   projectYear(state, HUMAN, plan, config);
+
+/** The plan's settings sent as the company's settings for the year. */
+const sent = (state: MapCareerState, id: CompanyId, plan: Plan, seed = 1, config: MapCareerConfig = MAP_TEST): MapCareerState => {
+  const { allocation, marketing, price, layoffs, hireLimit } = plan;
+  return act(state, id, { kind: "settings", allocation, marketing, price, layoffs, hireLimit }, seed, config);
+};
+
+/** One company's report for the year, resolved once every company still to move has ended its turn. */
+const reportAfter = (state: MapCareerState, id: CompanyId, seed = 1, config: MapCareerConfig = MAP_TEST): { report: CompanyReport; next: MapCareerState; log: MapYearLog } => {
+  let now = state;
+  for (const mover of state.map.turnOrder.slice(state.map.mover)) now = act(now, mover, { kind: "endTurn" }, seed, config);
+  const { state: next, log } = endYear(now, seed, config);
+  return { report: log.career.companies[id] as CompanyReport, next, log };
+};
 
 /** The paths at which the career's projection, as JSON, has a number and the map's has anything else. */
 const missingNumbers = (ours: unknown, career: unknown, path = "$"): string[] => {
@@ -440,6 +499,49 @@ describe("the company's own year", () => {
     expect(projected(raised, planWithRaise).cash).toBe(planned.cash);
   });
 
+  it("a raise still to come keeps the person raising out of the layoffs", () => {
+    // The year's end never lays off the person raising (ruling 6): of three people, a raise and layoffs of the whole
+    // team leave two on the payroll, one raising and one at work. The career would lay off two and leave nobody at work.
+    const percent = 20;
+    for (const home of ["consumerMetro", "financeHub"] as const) {
+      const state = opened(withUsers(board({ home }), HUMAN, 5_000));
+      const { headcount } = company(state, HUMAN);
+      expect(headcount).toBe(3);
+      for (const layoffs of [headcount - 1, headcount, headcount + 4]) {
+        const plan: Plan = { ...PLAN, allocation: { product: 1, growth: 0, recruiting: 0 }, layoffs, raisePercent: percent };
+        const planned = projected(state, plan);
+        // What the year then gives when the company takes that raise and sends those settings.
+        const raised = act(state, HUMAN, { kind: "raise", percent });
+        const { report } = reportAfter(sent(raised, HUMAN, plan), HUMAN);
+        expect(report.raise?.percent).toBe(percent);
+        expect(report.plan.layoffs).toBe(headcount - 2);
+        expect(report.plan.allocation).toEqual({ product: 1, growth: 0, recruiting: 0 });
+
+        expect(planned.plan, `${home}, layoffs ${layoffs}`).toEqual(report.plan);
+        expect(planned.notes).toEqual(report.notes);
+        expect(planned.costs).toEqual(report.costs);
+        expect(planned.costs.salaries).toBe(2 * RULES.salary);
+        expect(planned.costs.severance).toBe(RULES.layoff.severance);
+        expect(planned.work).toEqual(report.work);
+        expect(planned.headcount).toBe(report.headcount.end);
+        expect(planned.users).toBe(report.users.end);
+        expect(planned.cash).toBe(report.cash.end);
+        // Once the raise is in the book the projection says the same.
+        const taken = projected(raised, { ...plan, raisePercent: 0 });
+        expect(taken.plan).toEqual(planned.plan);
+        expect(taken.notes).toEqual(planned.notes);
+        expect(taken.costs).toEqual(planned.costs);
+        expect(taken.cash).toBe(planned.cash);
+      }
+      // Layoffs that leave the person raising and one more are not touched.
+      const within: Plan = { ...PLAN, allocation: { product: 1, growth: 0, recruiting: 0 }, layoffs: headcount - 2, raisePercent: percent };
+      expect(projected(state, within).plan.layoffs).toBe(headcount - 2);
+      expect(projected(state, within).notes).toEqual([]);
+      // Without a raise the limit is the career's: everyone but one.
+      expect(projected(state, { ...within, layoffs: headcount, raisePercent: 0 }).plan.layoffs).toBe(headcount - 1);
+    }
+  });
+
   it("a listing already taken is not taken twice", () => {
     const users = 5_000;
     const qualified = withMapCompany(withUsers(board(), HUMAN, users), HUMAN, {
@@ -495,7 +597,84 @@ describe("the company's own year", () => {
       // The person who came needs a desk: the team moves. Nobody came from a poach that failed.
       expect(taken.costs.moving ?? 0).toBe(success ? planned.costs.moving : 0);
       expect(taken.career?.office === null).toBe(!success);
+      // And is on the head count the year ends with.
+      const { report } = reportAfter(sent(poached, HUMAN, plan), HUMAN);
+      expect(report.headcount.poachedIn).toBe(success ? 1 : 0);
+      expect(taken.headcount).toBe(report.headcount.end);
+      expect(taken.headcount).toBe(success ? 5 : 4);
+      expect(taken.costs).toEqual(report.costs);
+      expect(taken.cash).toBe(report.cash.end);
     }
+
+    // One desk short of a full campus, the person who came takes the last one: the year wants no hire, whatever the
+    // recruiters could find. A poach that failed leaves the desk for a hire.
+    const cap = peopleCap(MAP_TEST.career);
+    const last = MAP_TEST.career.offices.length - 1;
+    const nearly = opened(
+      withMapCompany(four, HUMAN, {
+        headcount: cap - 1,
+        headcountAtLastClose: cap - 1,
+        cash: 1_000_000_000,
+        career: { ...(company(four, HUMAN).career as CompanyCareer), office: last },
+      }),
+    );
+    const recruiting: Plan = { ...PLAN, allocation: { product: 0, growth: cap - 11, recruiting: 10 }, hireLimit: null };
+    const workedThere = (seed: number): boolean => act(nearly, HUMAN, poach, seed).map.books[HUMAN]?.poach?.success === true;
+    for (const success of [true, false]) {
+      const seed = seedWhere((candidate) => workedThere(candidate) === success);
+      const poached = act(nearly, HUMAN, poach, seed);
+      const taken = projected(poached, recruiting);
+      const { report } = reportAfter(sent(poached, HUMAN, recruiting, seed), HUMAN, seed);
+      expect(report.hiring.capacity).toBeGreaterThan(0);
+      expect(taken.hiresWanted, `poach ${success}`).toBe(report.hiring.wanted);
+      expect(taken.hiresWanted).toBe(success ? 0 : 1);
+      // Hiring is still costed for the desks a rival's poach may free, one fewer of them once the person has come.
+      expect(taken.costs.hiring).toBe(projected(nearly, recruiting).costs.hiring - (success ? RULES.hiring.fee : 0));
+      if (success) expect(taken.headcount).toBe(report.headcount.end);
+      if (success) expect(taken.headcount).toBe(cap);
+    }
+  });
+
+  it("a team that fills the campus is not projected to poach, whoever is off work", () => {
+    // The rules refuse a poach to a team at the last office's size (actions.ts), by its head count: the person at a
+    // branch is still on it. The Incumbent has a branch in the player's city, so nothing else stands in the way.
+    const cap = peopleCap(MAP_TEST.career);
+    const last = MAP_TEST.career.offices.length - 1;
+    const full = `the ${(MAP_TEST.career.offices[last] as { name: string }).name.toLowerCase()} is full.`;
+    const base = board({ cities: NEAR, offices: [branch(INCUMBENT, HOME), branch(HUMAN, THIRD)] });
+    const team = (headcount: number): MapCareerState =>
+      opened(
+        withMapCompany(base, HUMAN, {
+          headcount,
+          headcountAtLastClose: headcount,
+          cash: 1_000_000_000,
+          career: { ...(company(base, HUMAN).career as CompanyCareer), office: last },
+        }),
+      );
+    const poach: MapAction = { kind: "poach", targetId: INCUMBENT };
+    const plan = (headcount: number): Plan => ({ ...PLAN, allocation: { product: 50, growth: headcount - 51, recruiting: 0 }, poachTarget: INCUMBENT });
+
+    const state = team(cap);
+    expect(actionBlocker(state, HUMAN, poach, MAP_TEST)).toBe(`T${full.slice(1)}`);
+    const projection = projected(state, plan(cap));
+    expect(projection.plan.poachTarget).toBeNull();
+    expect(projection.poachChance).toBeNull();
+    expect(projection.costs.poaching).toBe(0);
+    expect(projection.notes).toEqual([`Poach dropped: ${full}`]);
+    expect(projection.cash).toBe(projected(state, { ...plan(cap), poachTarget: null }).cash);
+    // Laying people off does not make room this year: the order is refused on the head count as it stands.
+    const leaner = projected(state, { ...plan(cap), allocation: { product: 50, growth: cap - 56, recruiting: 0 }, layoffs: 5 });
+    expect(leaner.plan.layoffs).toBe(5);
+    expect(leaner.plan.poachTarget).toBeNull();
+    expect(leaner.notes).toEqual([`Poach dropped: ${full}`]);
+
+    // One desk free, the rules allow it, and the projection plans it.
+    const room = team(cap - 1);
+    expect(actionBlocker(room, HUMAN, poach, MAP_TEST)).toBeNull();
+    const poaching = projected(room, plan(cap - 1));
+    expect(poaching.plan.poachTarget).toBe(INCUMBENT);
+    expect(poaching.costs.poaching).toBe(RULES.poach.cost);
+    expect(poaching.notes).toEqual([]);
   });
 
   it("a tech valley office makes Product work x 1.1, and a finance hub the valuation x 1.1", () => {
@@ -543,6 +722,125 @@ describe("the company's own year", () => {
   });
 });
 
+describe("the projection, against the year's end", () => {
+  /** The design's numbers in 2022, the first year compute is charged. */
+  const IN_2022 = MAP_CAREER_DESIGN;
+  const SITUATIONS = ["nothing ordered", "a branch opened", "a campaign", "a raise", "a branch closed", "2022, with compute", "a finance hub", "a tech valley"] as const;
+
+  it(
+    "for a company alone on its tiles the projection is what the year's end gives",
+    () => {
+      // One chain of draws for every setting of every year.
+      let rng = 20261201;
+      const draw = (): number => {
+        const next = nextFloat01(rng);
+        rng = next.rng;
+        return next.value;
+      };
+      const upTo = (most: number): number => Math.floor(draw() * (most + 1));
+
+      const compared: Record<string, number> = {};
+      let offReach = 0;
+      let widest = 0;
+      for (let trial = 0; trial < 320; trial++) {
+        const situation = SITUATIONS[trial % SITUATIONS.length] as (typeof SITUATIONS)[number];
+        const where = `trial ${trial}, ${situation}`;
+        const config = situation === "2022, with compute" ? IN_2022 : MAP_TEST;
+        const turn = situation === "2022, with compute" ? turnOf(2022, config.career) : 1;
+        const rules = rulesForTurn(config, turn);
+        const raising = situation === "a raise" || (situation === "a finance hub" && trial % 16 < 8);
+
+        // The player alone around its home, with a power town 3 hexes away for a branch; the rivals 20 hexes off.
+        const home = situation === "a finance hub" ? "financeHub" : situation === "a tech valley" ? "techValley" : "consumerMetro";
+        const bare = { ...board({ home, cities: [{ type: "powerTown", col: HOME_COL + 3 }], offices: situation === "a branch closed" ? [branch(HUMAN, THIRD)] : [] }, config), turn };
+        const headcount = 3 + upTo(7);
+        const inMarket = raising || situation === "2022, with compute" || draw() < 0.8;
+        const users = inMarket ? rules.raise.minUsers + Math.floor(draw() * draw() * 400_000) : 0;
+        const patch: Partial<Company> = {
+          headcount,
+          headcountAtLastClose: headcount,
+          cash: Math.round(rules.salary * (200 + 800 * draw())),
+          hype: upTo(60),
+          quality: inMarket ? 30 + upTo(60) : upTo(25),
+          usersAtLastClose: draw() < 0.5 ? users : Math.floor(users * draw() * 1.5),
+        };
+        const start = withMapCompany(inMarket ? withUsers(bare, HUMAN, users, config) : bare, HUMAN, patch);
+        let now = opened(start, 1, config);
+        expect(now.map.turnOrder[0], where).toBe(HUMAN);
+
+        if (raising) now = act(now, HUMAN, { kind: "raise", percent: rules.raise.options[upTo(rules.raise.options.length - 1)] as number }, 1, config);
+        if (situation === "a branch opened") now = act(now, HUMAN, { kind: "openOffice", cityId: THIRD }, 1, config);
+        if (situation === "a campaign") now = act(now, HUMAN, { kind: "campaign", cityId: HOME }, 1, config);
+        if (situation === "a branch closed") now = act(now, HUMAN, { kind: "closeOffice", cityId: THIRD }, 1, config);
+
+        const product = upTo(headcount);
+        const growth = upTo(headcount - product);
+        const plan: Plan = {
+          allocation: { product, growth, recruiting: draw() < 0.5 ? headcount - product - growth : 0 },
+          marketing: draw() < 0.5 ? 0 : upTo(8) * rules.pull.marketingStep,
+          price: PRICE_TIERS[upTo(PRICE_TIERS.length - 1)] as Plan["price"],
+          raisePercent: 0,
+          poachTarget: null,
+          layoffs: draw() < 0.6 ? 0 : upTo(headcount - 1),
+          hireLimit: 0,
+          goPublic: false,
+        };
+
+        // Alone: no rival reaches a tile it reaches, and it sees no rival's users.
+        const market = estimateMarket(now, HUMAN, config);
+        expect(market.groups.every((group) => group.rivalWeight === 0 && group.rivalChurn === 0), where).toBe(true);
+        const projection = projectYear(now, HUMAN, plan, config, market);
+        const { report, next, log } = reportAfter(sent(now, HUMAN, plan, 1, config), HUMAN, 1, config);
+        expect(report.out, where).toBeNull();
+        expect(company(next, HUMAN).career?.rescue, where).toBeNull();
+
+        // What the company decides and pays for is the year's, whatever the market does.
+        expect(projection.plan, where).toEqual(report.plan);
+        expect(projection.plan.allocation, where).toEqual(report.plan.allocation);
+        expect(projection.notes, where).toEqual(report.notes);
+        expect(projection.equity, where).toBe(report.equity);
+        expect(projection.map, where).toEqual({ rent: log.map.rent[HUMAN], compute: log.map.compute[HUMAN], orders: log.map.orders[HUMAN] });
+        if (situation === "a branch opened") expect(Math.min(projection.map.rent, projection.map.orders), where).toBeGreaterThan(0);
+        if (situation === "a campaign") expect(projection.map.orders, where).toBeGreaterThan(0);
+        if (situation === "2022, with compute") expect(projection.map.compute, where).toBeGreaterThan(0);
+        compared[situation] = (compared[situation] ?? 0) + 1;
+
+        // A branch closed this year leaves users on tiles the company no longer reaches. The year takes its churn off
+        // every tile in whole users, by largest remainder, and what it takes off those tiles is won by nobody; the
+        // projection counts that part as a fraction. So the users differ by rounding: by less than one user for each
+        // such tile, and in every year tried by 5 at most. What follows from the users is not compared for those years.
+        const held = now.map.tileUsers[HUMAN] as Uint32Array;
+        const reach = presenceOf(now.map, HUMAN, config);
+        if (held.some((count, tile) => count > 0 && (reach[tile] as number) === 0)) {
+          expect(situation, where).toBe("a branch closed");
+          offReach += 1;
+          widest = Math.max(widest, Math.abs(projection.users - report.users.end));
+          expect(Math.abs(projection.users - report.users.end), where).toBeLessThanOrEqual(5);
+          // Compute is charged on the closing users, so the total is compared without it.
+          const { total: ours, ...lines } = projection.costs;
+          const { total: theirs, ...reported } = report.costs;
+          expect(lines, where).toEqual(reported);
+          expect(ours - projection.map.compute, where).toBe(theirs - (log.map.compute[HUMAN] as number));
+          continue;
+        }
+        expect(projection.users, where).toBe(report.users.end);
+        expect(projection.usersWon, where).toBe(report.users.won);
+        expect(projection.revenue, where).toBe(report.revenue);
+        expect(projection.costs, where).toEqual(report.costs);
+        expect(projection.cash, where).toBe(report.cash.end);
+        expect(projection.hype, where).toBe(report.hype.end);
+        expect(projection.valuation, where).toBe(report.valuation);
+        expect(projection.headcount, where).toBe(report.headcount.end);
+      }
+      for (const situation of SITUATIONS) expect(compared[situation], situation).toBe(40);
+      // Most years with a branch closed leave users out of reach; they are the only ones that do.
+      expect(offReach).toBeGreaterThan(20);
+      expect(widest).toBeGreaterThan(0);
+    },
+    60_000,
+  );
+});
+
 describe("the planner, asked through the map's projection", () => {
   /** Every computer seat's move in the first ten years of a seed's one-tile career: the state as the move begins. */
   const rivalMoves = (seed: number): { state: MapCareerState; id: CompanyId; kind: "blitzscaler" | "bootstrapper" | "incumbent" }[] => {
@@ -583,8 +881,7 @@ describe("the planner, asked through the map's projection", () => {
     for (const { state, id, kind } of rivalMoves(1)) {
       const view = viewFor(state, id);
       const plain = chooseCpuPlan(view, kind, 1, ANCHOR);
-      expect(chooseCpuPlan(view, kind, 1, ANCHOR, {})).toEqual(plain);
-      // Hooks that answer as the planner would by itself change nothing either.
+      // Hooks that answer as the planner would by itself change nothing.
       const same = { project: (plan: Plan) => projectTurn(view, plan, ANCHOR), mayPoach: () => true };
       expect(chooseCpuPlan(view, kind, 1, ANCHOR, same)).toEqual(plain);
     }
