@@ -313,8 +313,9 @@ nothing else:
     and the baseline's plan, for each company.
   - `"users are counted only on the tiles the company reaches"`: a `handMap` of 36 x 25 with two consumer metros 20
     hexes apart, the player's HQ in one and the launched Incumbent's in the other: the player's `pool` is the sum of
-    `estimateMarket(...).base` over its reached tiles (it has no users and sees none of the Incumbent's), which is
-    less than half of `yearNewUsers`; `share` is 1 for a launched player and `usersWon` equals `pool`.
+    `estimateMarket(...).base` over its reached tiles (it has no users and sees none of the Incumbent's), which lies
+    between 40% and 60% of `yearNewUsers`; `share` is 1 for a launched player with quality above 0 and `usersWon`
+    equals `pool`.
   - `"a rival's presence on a tile takes its part of that tile"`: the Incumbent given a branch in the player's city:
     the player's `share` is below 1 and `usersWon` falls.
   - `"a campaign's tiles count at 1.5 times the pull"`: after the player's `campaign` there, `usersWon` rises on the
