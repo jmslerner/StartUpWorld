@@ -8,6 +8,7 @@
 //   npm run sim:career -- games=100 set=career.eras.2.values.quality.decay=7
 //   npm run sim:map                          the map career: 1,000 careers on a hex map of cities (mode=map)
 //   npm run sim:map -- games=20 set=map.homes.tries=250
+//   npm run sim:map -- pilots=0              the baseline bot's batch alone, for a quick trial
 //
 // An argument it does not know, or a config path that does not exist, stops the run with a message.
 //
@@ -16,8 +17,9 @@
 // In a career run the same seeds are played seven times: by the baseline bot, by the three loophole pilots, and for
 // the three measures (the baseline bot with the platform shifts switched off, the end-game pilot and the pilot that
 // reads the timeline). Each batch's time is printed.
-// A map run (mode=map) plays one batch, the baseline bot's, on the map career, and ends with every number
-// src/config.ts changed from the map career's design.
+// A map run (mode=map) plays the map career on the same seeds five times: by the baseline bot, by the never-expands pilot
+// and by the three loophole pilots (pilots=0 plays the baseline bot's batch alone). Each batch's time is printed, and the
+// report ends with every number src/config.ts changed from the map career's design.
 // All logic lives in src/sim; this file only reads the arguments and prints.
 
 import { CAREER, CONFIG, MAP_CAREER, type CareerGameConfig, type GameConfig, type MapCareerConfig } from "../src/config";
@@ -25,13 +27,14 @@ import { CAREER_DESIGN, DESIGN, MAP_CAREER_DESIGN } from "../src/config.design";
 import { USAGE, parseSimArgs, type SimArgs } from "../src/sim/args";
 import { checkCareerTargets, checkLoophole, formatCareerReport, summarizeCareers, type CareerSummary } from "../src/sim/careerReport";
 import { changedNumbers, formatChanges } from "../src/sim/changes";
-import { formatMapReport } from "../src/sim/mapReport";
+import { MAP_PILOT_NAMES, alwaysExpandsPilot, campaignPilot, neverExpandsPilot, poachPilot, type MapPilot } from "../src/sim/mapPilots";
+import { checkMapTargets, formatMapReport, type MapPilotRuns } from "../src/sim/mapReport";
 import { applyOverrides } from "../src/sim/overrides";
 import { PILOT_NAMES, endgamePilot, listLastPilot, neverListPilot, overspendPilot, shiftAwarePilot, withoutShifts } from "../src/sim/pilots";
 import { checkTargets, formatReport, summarize } from "../src/sim/report";
 import { runCareerBatch, type Pilot } from "../src/sim/runCareer";
 import { runBatch } from "../src/sim/runGame";
-import { runMapBatch } from "../src/sim/runMap";
+import { runMapBatch, type SimMapCareer } from "../src/sim/runMap";
 
 let args: SimArgs;
 try {
@@ -122,12 +125,33 @@ const runMapCareers = (): void => {
   const firstSeed = args.seed ?? config.map.sim.firstSeed;
 
   const started = Date.now();
-  const batch = runMapBatch(careers, firstSeed, config);
-  const checks = checkCareerTargets(summarizeCareers(batch), config.map.sim.targets, config.map.sim.leaderYear);
+  const times: string[] = [];
+  /** One batch on the same seeds, timed. */
+  const batch = (name: string, pilot?: MapPilot): SimMapCareer[] => {
+    const at = Date.now();
+    const played = runMapBatch(careers, firstSeed, config, pilot);
+    times.push(`  ${name.padEnd(44)}${seconds(at).padStart(10)}`);
+    return played;
+  };
 
-  console.log(formatMapReport(batch, config));
+  const baseline = batch("Baseline bot");
+  let pilots: MapPilotRuns | undefined;
+  if (args.pilots !== false) {
+    pilots = {
+      neverExpands: batch(MAP_PILOT_NAMES.neverExpands, neverExpandsPilot),
+      loopholes: [
+        { name: MAP_PILOT_NAMES.alwaysExpands, careers: batch(MAP_PILOT_NAMES.alwaysExpands, alwaysExpandsPilot) },
+        { name: MAP_PILOT_NAMES.campaigner, careers: batch(MAP_PILOT_NAMES.campaigner, campaignPilot) },
+        { name: MAP_PILOT_NAMES.poacher, careers: batch(MAP_PILOT_NAMES.poacher, poachPilot) },
+      ],
+    };
+  }
+  const checks = checkMapTargets(baseline, pilots?.neverExpands ?? null, config);
+
+  console.log(formatMapReport(baseline, config, pilots));
   console.log("");
-  console.log(`Seeds ${firstSeed} to ${firstSeed + careers - 1}, ${seconds(started)}.`);
+  console.log(`Seeds ${firstSeed} to ${firstSeed + careers - 1}, ${times.length === 1 ? "one batch" : "five batches"}, ${seconds(started)}:`);
+  for (const line of times) console.log(line);
   for (const [path, value] of Object.entries(args.overrides)) console.log(`Changed for this run only: ${path} = ${value}`);
   console.log("");
   // What src/config.ts changed from the map career's design, whatever this run overrode.

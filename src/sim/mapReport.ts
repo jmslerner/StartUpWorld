@@ -1,10 +1,12 @@
-// The map career's balance report, first cut: the career's own report for the baseline bot's batch, read against the
-// map career's targets, then what only the map has: how often the generator fell back to the fairest map, how many
-// branches each style has at each checkpoint year, the users nobody served and the people hired from a private pool.
-// Phase 1 has no pilots, so no loophole checks and no measures; the never-expands target waits for Phase 2.
+// The map career's balance report: the career's own report for the baseline bot's batch, read against the map career's
+// targets, with the three loophole pilots' verdicts, then what only the map has: how often the generator fell back to
+// the fairest map, how many branches each style has at each checkpoint year and how much of the demand they reach,
+// how the home city's type bears on the wins, the users nobody served and the people hired from a private pool. The
+// sixth target, that never expanding wins less than a share of what the baseline bot wins, is read from the
+// never-expands pilot's batch. A report with no pilots says so.
 
 import type { MapCareerConfig } from "../config";
-import { checkCareerTargets, formatCareerReport, summarizeCareers } from "./careerReport";
+import { checkCareerTargets, checkLoophole, formatCareerReport, summarizeCareers, type CareerCheck, type CareerCheckId } from "./careerReport";
 import { SEATS, median, type Seat } from "./report";
 import type { SimMapCareer } from "./runMap";
 
@@ -12,15 +14,57 @@ const STYLE_LABEL: Record<Seat, string> = { baseline: "Baseline bot", blitzscale
 
 const percent = (value: number): string => `${(value * 100).toFixed(1)}%`;
 const whole = (value: number): string => Math.round(value).toLocaleString("en-US");
+/** Shares compared to a billionth, as the career's loophole check compares them. */
+const billionths = (value: number): number => Math.round(value * 1e9);
 
-export const formatMapReport = (careers: readonly SimMapCareer[], config: MapCareerConfig): string => {
+/** One target of the map career: the career's five, and the never-expands pilot's. */
+export interface MapCheck {
+  readonly id: CareerCheckId | "never-expands";
+  readonly label: string;
+  readonly pass: boolean;
+  readonly detail: string;
+}
+
+/** The batches the pilots played on the same seeds as the baseline bot's: the one the sixth target reads, and the loopholes. */
+export interface MapPilotRuns {
+  readonly neverExpands: readonly SimMapCareer[];
+  readonly loopholes: readonly { readonly name: string; readonly careers: readonly SimMapCareer[] }[];
+}
+
+/** The career's five targets, then the sixth when the never-expands pilot's batch was run. */
+export const checkMapTargets = (baseline: readonly SimMapCareer[], neverExpands: readonly SimMapCareer[] | null, config: MapCareerConfig): MapCheck[] => {
+  const sim = config.map.sim;
+  const bot = summarizeCareers(baseline);
+  const checks: MapCheck[] = checkCareerTargets(bot, sim.targets, sim.leaderYear);
+  if (neverExpands === null) return checks;
+  const pilot = summarizeCareers(neverExpands).winShare.baseline;
+  const botShare = bot.winShare.baseline;
+  // A baseline bot that never wins leaves nothing to be under: the check fails, and nothing is divided.
+  const pass = billionths(pilot) < billionths(sim.targets.neverExpandsBelow * botShare);
+  return [
+    ...checks,
+    {
+      id: "never-expands",
+      label: `Never-expands pilot wins less than ${percent(sim.targets.neverExpandsBelow)} of the baseline bot's share`,
+      pass,
+      detail: `${percent(pilot)} of ${percent(botShare)}`,
+    },
+  ];
+};
+
+const line = (check: CareerCheck | MapCheck): string => `  ${check.pass ? "PASS" : "FAIL"}  ${check.label.padEnd(52)} ${check.detail}`;
+
+export const formatMapReport = (careers: readonly SimMapCareer[], config: MapCareerConfig, pilots?: MapPilotRuns): string => {
   const sim = config.map.sim;
   // The career's report reads its targets and checkpoints from `config.sim`: the map career's own are read there.
   const asCareer = { ...config, sim };
   const summary = summarizeCareers(careers);
-  const checks = checkCareerTargets(summary, sim.targets, sim.leaderYear);
-  const lines: string[] = [formatCareerReport(summary, checks, [], asCareer, {})];
-  lines.push("  Never-expands pilot: not measured until Phase 2", "");
+  const checks = checkMapTargets(careers, pilots?.neverExpands ?? null, config);
+  const loopholes = (pilots?.loopholes ?? []).map(({ name, careers: played }) => checkLoophole(name, summarizeCareers(played), summary, sim.loopholeMargin));
+  const five = checks.filter((check): check is CareerCheck => check.id !== "never-expands");
+  const lines: string[] = [formatCareerReport(summary, five, loopholes, asCareer, null)];
+  const sixth = checks.find((check) => check.id === "never-expands");
+  lines.push(sixth === undefined ? "  Never-expands pilot: not measured in this run" : line(sixth), "");
 
   const row = (label: string, ...cells: string[]): string => `  ${label.padEnd(42)}${cells.map((cell) => cell.padStart(14)).join("")}`;
   const total = Math.max(1, careers.length);
@@ -30,19 +74,55 @@ export const formatMapReport = (careers: readonly SimMapCareer[], config: MapCar
   lines.push(row("Median users nobody served, per career", whole(median(careers.map((career) => career.map.unserved)))));
   lines.push(row("Median private hires, per career", whole(median(careers.map((career) => career.map.privateHires)))), "");
 
+  // This table's headings are wider than the others' cells.
+  const wide = (label: string, ...cells: string[]): string => `  ${label.padEnd(42)}${cells.map((cell) => cell.padStart(16)).join("")}`;
   lines.push(
     "Branches as the year closes (medians of companies in the game)",
     `  The Incumbent starts with ${config.map.homes.incumbentBranches} branches, which these figures include.`,
-    row("", "median", "with a branch"),
+    wide("", "median", "with a branch", "demand reached"),
   );
   for (const year of sim.checkpointYears) {
     for (const seat of SEATS) {
-      const counts = careers.flatMap((career) =>
-        (career.checkpoints[year] ?? []).flatMap((each, id) => (each.controller === seat && each.inGame ? [career.map.branches[year]?.[id] ?? 0] : [])),
-      );
+      const counts: number[] = [];
+      const reached: number[] = [];
+      for (const career of careers) {
+        (career.checkpoints[year] ?? []).forEach((each, id) => {
+          if (each.controller !== seat || !each.inGame) return;
+          counts.push(career.map.branches[year]?.[id] ?? 0);
+          reached.push(career.map.reached[year]?.[id] ?? 0);
+        });
+      }
       if (counts.length === 0) continue;
-      lines.push(row(`${year} ${STYLE_LABEL[seat]}`, median(counts).toFixed(1), percent(counts.filter((count) => count > 0).length / counts.length)));
+      lines.push(wide(`${year} ${STYLE_LABEL[seat]}`, median(counts).toFixed(1), percent(counts.filter((count) => count > 0).length / counts.length), percent(median(reached))));
     }
+  }
+  lines.push("");
+
+  // Wins by the type of the home city: the three startups of 1990, then the baseline bot's seat alone. The Incumbent's
+  // home is always a consumer metro, so it is left out. A newcomer's win is not a 1990 company's.
+  const tally = new Map<string, { homes: number; wins: number; botHomes: number; botWins: number }>();
+  for (const career of careers) {
+    career.map.homes.forEach((type, seat) => {
+      if (career.companies[seat]?.controller === "incumbent") return;
+      const here = tally.get(type) ?? { homes: 0, wins: 0, botHomes: 0, botWins: 0 };
+      const won = career.winnerSeat === seat && career.winnerFounded === 1 ? 1 : 0;
+      here.homes += 1;
+      here.wins += won;
+      if (seat === 0) {
+        here.botHomes += 1;
+        here.botWins += won;
+      }
+      tally.set(type, here);
+    });
+  }
+  lines.push(
+    "Wins by the type of the home city (1990 companies; a newcomer's win is not counted here)",
+    row("", "startups", "their wins", "bot's homes", "bot's wins"),
+  );
+  for (const type of Object.keys(config.map.cityTypes)) {
+    const here = tally.get(type);
+    if (here === undefined) continue;
+    lines.push(row(type, whole(here.homes), percent(here.wins / here.homes), whole(here.botHomes), here.botHomes === 0 ? "-" : percent(here.botWins / here.botHomes)));
   }
   return lines.join("\n");
 };

@@ -27,7 +27,7 @@ export type {
 export { demandFor, drawMap, generateMap, incumbentBranchCities } from "./generate";
 export type { DrawnMap, GeneratedMap } from "./generate";
 export { CITY_NAMES } from "./cityNames";
-export { bonusFactor, branchesOf, citiesInRange, cityOf, hasBonus, officeRadius, officesOf, presenceOf, sharedCities } from "./reach";
+export { bonusFactor, branchesOf, citiesInRange, cityOf, demandReached, hasBonus, officeRadius, officesOf, presenceOf, sharedCities } from "./reach";
 export { citySeen, freshFog, refreshView, revealed, scoutBlocker, scouted } from "./fog";
 export { mapViewFor } from "./view";
 export { buildMapState, createMapCareer, emptyBook } from "./setup";

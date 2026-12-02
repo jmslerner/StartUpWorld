@@ -224,7 +224,8 @@ export const formatCareerReport = (
   checks: readonly CareerCheck[],
   loopholes: readonly LoopholeResult[],
   config: CareerGameConfig,
-  measures: CareerMeasures = {},
+  /** `null` leaves out the blocks that say what the measures are worth. */
+  measures: CareerMeasures | null = {},
 ): string => {
   const lines: string[] = [];
   const row = (label: string, ...cells: string[]): string => `  ${label.padEnd(42)}${cells.map((cell) => cell.padStart(14)).join("")}`;
@@ -257,7 +258,7 @@ export const formatCareerReport = (
 
   lines.push("Leads");
   lines.push(row(`The leader of ${leaderYear} wins`, percent(summary.leaderHeldShare)));
-  if (measures.withoutShifts !== undefined) lines.push(row("  with the platform shifts switched off", percent(measures.withoutShifts.leaderHeldShare)));
+  if (measures?.withoutShifts !== undefined) lines.push(row("  with the platform shifts switched off", percent(measures.withoutShifts.leaderHeldShare)));
   lines.push("");
 
   lines.push("Rivals");
@@ -307,8 +308,11 @@ export const formatCareerReport = (
     else lines.push(row(name, percent(measure.winShare.baseline), percent(summary.winShare.baseline), money(measure.playerMedianStake), money(summary.playerMedianStake)));
     lines.push("");
   };
-  worth("What the final year alone is worth", PILOT_NAMES.endgame, measures.endgame);
-  worth("What reading the timeline is worth", PILOT_NAMES.shiftAware, measures.shiftAware);
+  // A null `measures` leaves the two blocks out: a report that has no such measures to show (the map career's).
+  if (measures !== null) {
+    worth("What the final year alone is worth", PILOT_NAMES.endgame, measures.endgame);
+    worth("What reading the timeline is worth", PILOT_NAMES.shiftAware, measures.shiftAware);
+  }
 
   lines.push("Targets");
   for (const check of checks) lines.push(`  ${check.pass ? "PASS" : "FAIL"}  ${check.label.padEnd(52)} ${check.detail}`);

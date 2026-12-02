@@ -8,9 +8,9 @@ import { MAP_CAREER } from "../config";
 import type { MapCareerConfig } from "../config";
 import { isCpuKind, turnOf, yearOf } from "../engine/career";
 import type { Company, CompanyId } from "../engine/types";
-import { branchesOf } from "../map/reach";
+import { branchesOf, cityOf, demandReached } from "../map/reach";
 import { createMapCareer } from "../map/setup";
-import type { MapAction, MapCareerRecord, MapCareerState, MapYearLog } from "../map/types";
+import type { CityType, MapAction, MapCareerRecord, MapCareerState, MapYearLog } from "../map/types";
 import { endYear, startYear } from "../map/year";
 import type { MapPilot } from "./mapPilots";
 import { freshStory, idleRivals, leaderOf, snapshotOf, stakeOf, type CareerSnapshot, type SimCareer, type Story } from "./runCareer";
@@ -69,6 +69,10 @@ export interface SimMapCareer extends SimCareer {
     readonly privateHires: number;
     /** By checkpoint year, then seat: the branches the company has as that year closes. */
     readonly branches: Readonly<Record<number, readonly number[]>>;
+    /** By checkpoint year, then seat: the share of the map's demand the company reaches as that year closes. */
+    readonly reached: Readonly<Record<number, readonly number[]>>;
+    /** By seat: the type of the city each 1990 company's HQ stands in. */
+    readonly homes: readonly CityType[];
   };
 }
 
@@ -89,6 +93,7 @@ export const runMapCareer = (seed: number, config: MapCareerConfig = MAP_CAREER,
   const holder = stories.map((_, seat) => seat);
   const checkpoints: Record<number, CareerSnapshot[]> = {};
   const branches: Record<number, number[]> = {};
+  const reached: Record<number, number[]> = {};
   const targetedCards: { year: number; hit: boolean }[] = [];
   const targetedYears = new Set(career.dated.filter((card) => card.target !== undefined).map((card) => card.year));
   let idleRivalYears = 0;
@@ -112,6 +117,7 @@ export const runMapCareer = (seed: number, config: MapCareerConfig = MAP_CAREER,
     if (checkpointTurns.has(turn)) {
       checkpoints[year(turn)] = snapshotOf(opening, log.career);
       branches[year(turn)] = after.companies.map((company) => branchesOf(after.map, company.id).length);
+      reached[year(turn)] = after.companies.map((company) => demandReached(after.map, company.id, config));
     }
     if (turn === leaderTurn) {
       const best = leaderOf(log.career);
@@ -120,6 +126,17 @@ export const runMapCareer = (seed: number, config: MapCareerConfig = MAP_CAREER,
     // Newcomers take their seats for the next year: the turn after this log.
     for (const seat of log.career.entrants ?? []) holder[seat] = stories.push(freshStory(after.companies[seat])) - 1;
   }
+
+  // Each company's home: the city of its HQ as the first year opened.
+  const first = played.years[0]?.opening;
+  const homes: CityType[] =
+    first === undefined
+      ? []
+      : first.companies.map((company) => {
+          const hq = first.map.offices.find((office) => office.companyId === company.id && office.hq);
+          if (hq === undefined) throw new Error(`Company ${company.id} has no HQ.`);
+          return cityOf(first.map, hq.cityId).type;
+        });
 
   const final = played.state;
   const outcome = final.outcome;
@@ -143,6 +160,8 @@ export const runMapCareer = (seed: number, config: MapCareerConfig = MAP_CAREER,
       unserved: sum(played.logs.map((each) => each.map.unserved)),
       privateHires: sum(played.logs.flatMap((each) => each.map.privateHires)),
       branches,
+      reached,
+      homes,
     },
   };
 };

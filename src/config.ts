@@ -1380,7 +1380,7 @@ export interface MapCpuPersonality {
 }
 
 export interface MapTargets extends CareerTargets {
-  /** The baseline bot may expand in fewer careers than this share. */
+  /** The never-expands pilot must win less than this share of the baseline bot's win share. */
   readonly neverExpandsBelow: number;
 }
 

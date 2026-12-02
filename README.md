@@ -39,7 +39,7 @@ quarter you were planning in a race, and the year you were planning in a career.
 | `npm test` | Runs the unit tests: rules engine, computer players, simulator, save format and the logic behind the screens. |
 | `npm run sim` | Plays 1,000 seeded games without a screen and prints the balance report. |
 | `npm run sim:career` | Plays 1,000 seeded careers, 1990 to 2038, without a screen and prints the career's balance report. |
-| `npm run sim:map` | Plays 1,000 seeded map careers, 1990 to 2038, without a screen and prints the career's report with the map's facts under it. |
+| `npm run sim:map` | Plays 1,000 seeded map careers, 1990 to 2038, without a screen: the baseline bot's batch, then the same seeds again for four pilots. Prints the career's report with six targets, three loophole verdicts and the map's facts under it (`pilots=0` plays the baseline bot's batch alone). About nine minutes. |
 | `npm run build` | Typechecks and builds for production. |
 | `npm run lint` | Runs ESLint. |
 | `node scripts/career-check.mjs [--no-build] [--shots <dir>] [--only n,n]` | Builds the app and plays the career in headless Chromium with WebGL off, through the 2D screens, and checks the race's text against its snapshot. |
@@ -92,6 +92,7 @@ npm run sim:career -- games=300 seed=5001                      # a different bat
 npm run sim:career -- set=career.eras.6.values.salary=300000   # one era's number, for this run only
 npm run sim:career -- strict=1                                 # exit with code 1 if a target fails
 npm run sim:map -- games=100 set=map.homes.tries=250           # 100 map careers, with one map number changed for this run
+npm run sim:map -- games=300 pilots=0                           # the baseline bot's batch alone, for a trial
 ```
 
 The baseline bot plays the player's seat against the three computer players and the newcomers that take the seats of

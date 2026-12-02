@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MAP_CAREER } from "../config";
-import { formatMapReport } from "./mapReport";
-import { playMapCareer, runMapBatch, runMapCareer } from "./runMap";
+import { playMapCareer, runMapBatch, runMapCareer, type MapYear } from "./runMap";
 
 const config = MAP_CAREER;
 const checkpointYears = config.map.sim.checkpointYears;
@@ -43,11 +42,22 @@ describe("the map career's simulator", () => {
     }
   }, 60_000);
 
-  it("the report names the five targets, the fairness fallback and the target not yet measured", () => {
-    const report = formatMapReport(runMapBatch(6, 1, config), config);
-    expect(report).toContain("Targets");
-    expect(report).toMatch(/fairness fallback/);
-    expect(report).toContain("not measured until Phase 2");
-    expect(report).toContain("The Incumbent starts with 2 branches, which these figures include.");
-  }, 120_000);
+  it("it records the demand each company reaches and each home's type", () => {
+    const career = runMapCareer(3, config);
+    const played = playMapCareer(3, config);
+    expect(Object.keys(career.map.reached).map(Number)).toEqual([...checkpointYears]);
+    for (const shares of Object.values(career.map.reached)) {
+      expect(shares).toHaveLength(4);
+      for (const share of shares) expect(share >= 0 && share <= 1).toBe(true);
+    }
+    const opening = (played.years[0] as MapYear).opening;
+    expect(career.map.homes).toHaveLength(4);
+    const incumbent = opening.companies.findIndex((each) => each.archetype === "incumbent");
+    expect(incumbent).toBeGreaterThanOrEqual(0);
+    career.map.homes.forEach((type, seat) => {
+      expect(type === "consumerMetro").toBe(seat === incumbent);
+      const hq = opening.map.offices.find((office) => office.companyId === seat && office.hq);
+      expect(type).toBe(opening.map.cities[(hq as { cityId: number }).cityId].type);
+    });
+  }, 60_000);
 });

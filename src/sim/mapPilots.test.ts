@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { expandChoice, scoutChoice } from "../ai/map/mapLayer";
+import { expandChoice, orderRunway, scoutChoice } from "../ai/map/mapLayer";
 import { takeBaselineTurn, takeRivalTurn } from "../ai/map/takeTurn";
 import type { MapTurn } from "../ai/map/takeTurn";
 import type { MapCareerConfig } from "../config";
@@ -103,8 +103,11 @@ describe("expands whenever it can", () => {
   it("expands whenever it can: it opens an office the baseline's runway rule refuses", () => {
     const start = board(SPREAD);
     const cost = openingCost(start, PLAYER, MAP_TEST);
-    const state = withMapCompany(start, PLAYER, { cash: cost + 1 });
-    // The baseline wants three years of runway after the order; one dollar over the cost leaves almost none.
+    // Ten people, so the baseline's team rule is met: only its runway rule refuses.
+    const state = withMapCompany(start, PLAYER, { cash: cost + 1, headcount: 10 });
+    // The baseline wants three years of runway after the order; one dollar over the cost leaves almost none, even
+    // before the new office's rent is counted.
+    expect(orderRunway(state, PLAYER, cost, 0, MAP_TEST) ?? Infinity).toBeLessThan(MAP_TEST.map.baseline.minRunway);
     expect(expandChoice(state, PLAYER, 1, MAP_TEST)).toBeNull();
     const turn = alwaysExpandsPilot(state, PLAYER, 1, MAP_TEST);
     expect(turn.actions.some((action) => action.kind === "openOffice")).toBe(true);

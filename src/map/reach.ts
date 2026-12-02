@@ -45,6 +45,14 @@ export const presenceOf = (map: MapState, companyId: CompanyId, config: MapCaree
   return presence;
 };
 
+/** The share of the map's demand on tiles where the company's presence is above 0. */
+export const demandReached = (map: MapState, companyId: CompanyId, config: MapCareerConfig): number => {
+  const presence = presenceOf(map, companyId, config);
+  let reached = 0;
+  for (let tile = 0; tile < presence.length; tile++) if ((presence[tile] as number) > 0) reached += map.grid.demand[tile] as number;
+  return reached;
+};
+
 /** The ids of every city within `range` hexes of any of the company's offices, the cities it has an office in included. */
 export const citiesInRange = (map: MapState, companyId: CompanyId, range: number): number[] => {
   const { width } = map.grid;

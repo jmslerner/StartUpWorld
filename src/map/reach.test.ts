@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { branchesOf, bonusFactor, citiesInRange, hasBonus, presenceOf, sharedCities } from "./reach";
+import { branchesOf, bonusFactor, citiesInRange, demandReached, hasBonus, presenceOf, sharedCities } from "./reach";
 import type { HandMapSpec } from "./testKit";
 import { handMap, MAP_TEST } from "./testKit";
 import type { MapCareerState } from "./types";
@@ -101,5 +101,33 @@ describe("reach", () => {
     ]);
     expect(bonusFactor(two.map, 0, "valuation", MAP_TEST)).toBeCloseTo(1.1, 12);
     expect(bonusFactor(two.map, 0, "productWork", MAP_TEST)).toBe(1);
+  });
+
+  it("demandReached is the demand on the tiles a company reaches", () => {
+    // No office: nothing is reached.
+    expect(demandReached(handMap(spec()).map, 1, MAP_TEST)).toBe(0);
+
+    // Every company's HQ is in the first city, so each starts with users it reaches.
+    const everyHq = [0, 1, 2, 3].map((companyId) => ({ companyId, cityId: 0, hq: true }));
+    // One city on a small all-land board, the HQ in it: its radius covers every tile, so all the demand is reached.
+    const alone = handMap({ width: 3, height: 3, cities: [{ type: "consumerMetro", col: 1, row: 1 }], offices: everyHq });
+    expect(demandReached(alone.map, 0, MAP_TEST)).toBeCloseTo(1, 12);
+
+    // Two cities far apart: the HQ reaches the first one's demand, a branch in the second adds that city's.
+    const apart = handMap({
+      width: 20,
+      height: 3,
+      cities: [
+        { type: "consumerMetro", col: 2, row: 1 },
+        { type: "techValley", col: 17, row: 1 },
+      ],
+      offices: everyHq,
+    });
+    const before = demandReached(apart.map, 0, MAP_TEST);
+    const after = demandReached(withOffices(apart, [{ companyId: 0, cityId: 1 }]).map, 0, MAP_TEST);
+    expect(before).toBeGreaterThan(0);
+    expect(before).toBeLessThan(1);
+    expect(after).toBeGreaterThan(before);
+    expect(after).toBeLessThanOrEqual(1 + 1e-12);
   });
 });
