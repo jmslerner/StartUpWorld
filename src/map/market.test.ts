@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { splitByWeights } from "../engine/formulas";
 import { resolveMarket } from "../engine/market";
 import { nextFloat01, streamSeed } from "../engine/rng";
-import { spreadByWeights, splitTileMarket, takeFromTiles } from "./market";
+import { spreadByWeights, splitTileMarket, takeFromTiles, yearSplit } from "./market";
 
 const sum = (values: ArrayLike<number>): number => {
   let total = 0;
@@ -54,6 +54,74 @@ describe("spreadByWeights", () => {
 
   it("gives a tie to the lower index", () => {
     expect(Array.from(spreadByWeights(2, Float64Array.of(1, 1, 1)))).toEqual([1, 1, 0]);
+  });
+});
+
+describe("yearSplit", () => {
+  /** A map's worth of demand: 900 tiles, a fifth of them with none. */
+  const demandOf = (seed: number): Float64Array => {
+    const next = drawer(seed);
+    return Float64Array.from({ length: 900 }, () => (next() < 0.2 ? 0 : next()));
+  };
+
+  it("is spreadByWeights, asked once or many times", () => {
+    const demand = demandOf(11);
+    for (const total of [0, 1, 7, 899, 900, 901, 20_000, 400_000, 123_456_789]) {
+      const expected = spreadByWeights(total, demand);
+      for (let call = 0; call < 3; call += 1) {
+        const split = yearSplit(total, demand);
+        expect(split).toBeInstanceOf(Uint32Array);
+        expect(split).toEqual(expected);
+      }
+    }
+  });
+
+  it("hands each caller an array of its own", () => {
+    const demand = demandOf(12);
+    const expected = spreadByWeights(50_000, demand);
+    const first = yearSplit(50_000, demand);
+    const second = yearSplit(50_000, demand);
+    expect(second).not.toBe(first);
+    first.fill(7);
+    second[0] += 1;
+    expect(yearSplit(50_000, demand)).toEqual(expected);
+    // The first answer for a total is the caller's own too.
+    yearSplit(60_000, demand).fill(9);
+    expect(yearSplit(60_000, demand)).toEqual(spreadByWeights(60_000, demand));
+  });
+
+  it("splits a different total afresh, and an earlier one again", () => {
+    const demand = demandOf(13);
+    for (const total of [30_000, 30_001, 30_000, 0, 30_000]) expect(yearSplit(total, demand)).toEqual(spreadByWeights(total, demand));
+  });
+
+  it("splits by the array it is given: another one with the same numbers, and one with different numbers", () => {
+    const demand = demandOf(14);
+    const expected = spreadByWeights(70_000, demand);
+    expect(yearSplit(70_000, demand)).toEqual(expected);
+
+    const twin = demand.slice();
+    yearSplit(70_000, twin).fill(3);
+    expect(yearSplit(70_000, twin)).toEqual(expected);
+    expect(yearSplit(70_000, demand)).toEqual(expected);
+
+    const other = demandOf(15);
+    const theirs = spreadByWeights(70_000, other);
+    expect(theirs).not.toEqual(expected);
+    expect(yearSplit(70_000, other)).toEqual(theirs);
+    expect(yearSplit(70_000, demand)).toEqual(expected);
+  });
+
+  it("gives nothing when no demand is positive, and writes nothing into the demand", () => {
+    const none = new Float64Array(5);
+    expect(Array.from(yearSplit(100, none))).toEqual([0, 0, 0, 0, 0]);
+    expect(Array.from(yearSplit(100, none))).toEqual([0, 0, 0, 0, 0]);
+
+    const demand = demandOf(16);
+    const before = demand.slice();
+    yearSplit(1_000, demand);
+    yearSplit(1_000, demand);
+    expect(demand).toEqual(before);
   });
 });
 

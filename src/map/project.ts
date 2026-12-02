@@ -40,7 +40,7 @@ import type { Company, CompanyId, CostBreakdown, Plan, PublicCompany } from "../
 import { viewFor } from "../engine/view";
 import { tilesWithin } from "./hex";
 import { privateCandidates } from "./hiring";
-import { spreadByWeights } from "./market";
+import { yearSplit } from "./market";
 import { climateFor, computeOf, offWork, rentOf, yearNewUsers } from "./money";
 import { bonusFactor, cityOf, officeRadius, officesOf, presenceOf } from "./reach";
 import type { MapCareerState, TileIndex, YearBook } from "./types";
@@ -95,7 +95,7 @@ export const estimateMarket = (state: MapCareerState, companyId: CompanyId, conf
   }
   const weight = presence.map((here, tile) => here * (boost[tile] as number));
 
-  const base = spreadByWeights(yearNewUsers(state, config), map.grid.demand);
+  const base = yearSplit(yearNewUsers(state, config), map.grid.demand);
   for (let tile = 0; tile < tiles; tile++) base[tile] = (base[tile] as number) + (map.tileCarry[tile] as number);
 
   // Each rival in the career's order, so that where every company is present at 1 the sums are the career's own.

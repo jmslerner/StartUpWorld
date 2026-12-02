@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { MapCareerConfig } from "../../config";
 import { isCpuKind, rulesForTurn } from "../../engine/career";
 import { churnRate } from "../../engine/formulas";
@@ -8,6 +8,7 @@ import { actionBlocker, applyAction } from "../../map/actions";
 import { tileDistance, tilesWithin } from "../../map/hex";
 import { branchRent, campaignCost } from "../../map/money";
 import { estimateMarket } from "../../map/project";
+import type * as Project from "../../map/project";
 import { citiesInRange, cityOf, officesOf, presenceOf } from "../../map/reach";
 import { act, handMap, MAP_TEST, opened, withMap, withMapCompany } from "../../map/testKit";
 import type { HandMapSpec } from "../../map/testKit";
@@ -17,6 +18,12 @@ import { endYear, startYear } from "../../map/year";
 import { companyActions } from "./companyLayer";
 import { campaignScores, expandChoice, orderRunway, rivalOrder, rivalOrders, scoutChoice, scoutOrder } from "./mapLayer";
 import { takeBaselineTurn, takeRivalTurn } from "./takeTurn";
+
+// The real `estimateMarket`, with its calls counted: one test below reads the count. Nothing it returns is changed.
+vi.mock("../../map/project", async (importOriginal) => {
+  const real = await importOriginal<typeof Project>();
+  return { ...real, estimateMarket: vi.fn(real.estimateMarket) };
+});
 
 const ROW = 12;
 const WIDTH = 36;
@@ -473,6 +480,25 @@ describe("a rival's campaign", () => {
     // In a whole turn the city is campaigned in once.
     const turn = takeRivalTurn(state, INCUMBENT, SEED, BIG);
     expect(turn.actions.filter((action) => action.kind === "campaign")).toEqual([campaign]);
+  });
+
+  it("the market is estimated once for a rival that may campaign, and not at all once no city of its allows one", () => {
+    const estimates = vi.mocked(estimateMarket);
+    const state = entered();
+    const campaign: MapAction = { kind: "campaign", cityId: HOME };
+    estimates.mockClear();
+    expect(campaignsIn(state, INCUMBENT, BIG)).toEqual([campaign]);
+    expect(estimates).toHaveBeenCalledTimes(1);
+
+    // Campaigned in its one office city: it has orders left, it is launched and it has the runway, and nothing to score.
+    const after = act(state, INCUMBENT, campaign, SEED, BIG);
+    expect(after.map.ordersLeft[INCUMBENT]).toBeGreaterThan(0);
+    expect(officesOf(after.map, INCUMBENT).map((office) => office.cityId)).toEqual([HOME]);
+    const { minRunway } = BIG.map.cpu.personalities.incumbent;
+    expect(orderRunway(after, INCUMBENT, campaignCost(after, BIG), 0, BIG) ?? Infinity).toBeGreaterThanOrEqual(minRunway);
+    estimates.mockClear();
+    expect(campaignsIn(after, INCUMBENT, BIG)).toEqual([]);
+    expect(estimates).not.toHaveBeenCalled();
   });
 });
 

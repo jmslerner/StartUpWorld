@@ -37,7 +37,7 @@ import { applyAction } from "./actions";
 import { freshFog } from "./fog";
 import { tileDistance, tilesWithin } from "./hex";
 import { hireByReach, privateCandidates } from "./hiring";
-import { splitTileMarket, spreadByWeights, takeFromTiles } from "./market";
+import { splitTileMarket, takeFromTiles, yearSplit } from "./market";
 import { climateFor, computeOf, offWork, orderBudget, rentOf, yearNewUsers } from "./money";
 import { bonusFactor, cityOf, officeRadius, officesOf, presenceOf } from "./reach";
 import { emptyBook } from "./setup";
@@ -237,7 +237,7 @@ const splitMarket = (state: MapCareerState, desks: readonly Desk[], config: MapC
     // Never more than the company's users, which are what its tiles sum to (ruling 9).
     return takeFromTiles(map.tileUsers[id] as Uint32Array, desk.churned);
   });
-  const pools = lost.reduce(plus, plus(spreadByWeights(newUsers, map.grid.demand), map.tileCarry));
+  const pools = lost.reduce(plus, plus(yearSplit(newUsers, map.grid.demand), map.tileCarry));
 
   const presence = state.companies.map(({ id }) => (launched.has(id) ? presenceOf(map, id, config) : new Float64Array(tiles)));
   const boost = state.companies.map(() => new Float64Array(tiles).fill(1));

@@ -301,11 +301,10 @@ export const rivalOrders = (state: MapCareerState, companyId: CompanyId, seed: n
   const personality = config.map.cpu.personalities[self.controller];
 
   const { orders, rng } = expansionOrders(state, companyId, personality, decisionStream(state, companyId, seed), config);
-  // A campaign costs the same in every city, so the runway rules all of them in or out. The market is estimated once
-  // a call, and only for a company that may campaign.
+  // A campaign costs the same in every city, so the runway rules all of them in or out. `campaignScores` estimates the
+  // market itself, once a call, and only when a city of the company's still allows a campaign.
   if (self.launched && leavesRunway(orderRunway(state, companyId, campaignCost(state, config), 0, config), personality.minRunway)) {
-    const market = estimateMarket(state, companyId, config);
-    for (const { cityId, score } of campaignScores(state, companyId, personality, rng, config, market)) {
+    for (const { cityId, score } of campaignScores(state, companyId, personality, rng, config)) {
       orders.push({ action: { kind: "campaign", cityId }, score });
     }
   }
