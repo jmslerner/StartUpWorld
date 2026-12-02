@@ -12,6 +12,7 @@ import { branchesOf } from "../map/reach";
 import { createMapCareer } from "../map/setup";
 import type { MapAction, MapCareerRecord, MapCareerState, MapYearLog } from "../map/types";
 import { endYear, startYear } from "../map/year";
+import type { MapPilot } from "./mapPilots";
 import { freshStory, idleRivals, leaderOf, snapshotOf, stakeOf, type CareerSnapshot, type SimCareer, type Story } from "./runCareer";
 
 /** One year as the simulator reads it: the state as the year opened, the year's log, and the state after it. */
@@ -21,10 +22,14 @@ export interface MapYear {
   readonly after: MapCareerState;
 }
 
-/** A whole career played by the bots: the record that replays it, the final state, each year's log, and each year's states. */
+/**
+ * A whole career played by the bots: the record that replays it, the final state, each year's log, and each year's
+ * states. The player's seat is played by `pilot`, the baseline bot unless told otherwise.
+ */
 export const playMapCareer = (
   seed: number,
   config: MapCareerConfig = MAP_CAREER,
+  pilot: MapPilot = takeBaselineTurn,
 ): { record: MapCareerRecord; state: MapCareerState; logs: MapYearLog[]; years: MapYear[] } => {
   const setup = newGameSetup(seed, "Baseline", "baseline");
   let state = createMapCareer(setup, seed, config);
@@ -37,7 +42,7 @@ export const playMapCareer = (
     // A company that does not move this year (one that is out) has null for its actions.
     const actions: (readonly MapAction[] | null)[] = now.companies.map(() => null);
     for (const id of now.map.turnOrder) {
-      const bot = isCpuKind((now.companies[id] as Company).controller) ? takeRivalTurn : takeBaselineTurn;
+      const bot = isCpuKind((now.companies[id] as Company).controller) ? takeRivalTurn : pilot;
       const turn = bot(now, id, seed, config);
       actions[id] = turn.actions;
       now = turn.state;
@@ -72,13 +77,13 @@ const foundedOf = (company: Company): number => company.career?.founded ?? 1;
 const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
 
 /** One whole map career, read off one pass of the bots' play with the career's own helpers. Pure. */
-export const runMapCareer = (seed: number, config: MapCareerConfig = MAP_CAREER): SimMapCareer => {
+export const runMapCareer = (seed: number, config: MapCareerConfig = MAP_CAREER, pilot?: MapPilot): SimMapCareer => {
   const career = config.career;
   const year = (turn: number): number => yearOf(turn, career);
   const leaderTurn = turnOf(config.map.sim.leaderYear, career);
   const checkpointTurns = new Set(config.map.sim.checkpointYears.map((each) => turnOf(each, career)));
 
-  const played = playMapCareer(seed, config);
+  const played = playMapCareer(seed, config, pilot);
   const stories: Story[] = played.years.length === 0 ? [] : played.years[0].opening.companies.map(freshStory);
   /** Which story each seat's company is telling. */
   const holder = stories.map((_, seat) => seat);
@@ -143,5 +148,5 @@ export const runMapCareer = (seed: number, config: MapCareerConfig = MAP_CAREER)
 };
 
 /** Map careers with seeds firstSeed, firstSeed + 1, … */
-export const runMapBatch = (careers: number, firstSeed: number, config: MapCareerConfig = MAP_CAREER): SimMapCareer[] =>
-  Array.from({ length: careers }, (_, i) => runMapCareer(firstSeed + i, config));
+export const runMapBatch = (careers: number, firstSeed: number, config: MapCareerConfig = MAP_CAREER, pilot?: MapPilot): SimMapCareer[] =>
+  Array.from({ length: careers }, (_, i) => runMapCareer(firstSeed + i, config, pilot));

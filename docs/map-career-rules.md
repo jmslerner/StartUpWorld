@@ -187,6 +187,13 @@ The owner confirmed rulings 16 to 20 on 1 Dec 2026.
 28. Poach (B14). The career's planner decides, as it does in the career, among the rivals the company shares a city
     with by the offices it can see. The map layer orders that poach if the rules allow it and it leaves the style's
     least runway (ruling 24). (the owner, 1 Dec 2026)
+29. Pilots play the baseline's plan in the player's seat and change only its orders. Never expands: no orders. Expands
+    whenever it can: an office in the seen city with the most demand newly reached whenever the rules allow one,
+    whatever runway or team is left, else a scout. Campaigns with every order: a campaign in each city where it has an
+    office, lowest city id first, then the baseline's orders. Poaches every year: a poach of the rival with the most
+    users among those the rules let it poach (ties: higher quality, lower seat), then the baseline's orders. A pilot is
+    flagged when it wins more than the baseline bot by more than `sim.loopholeMargin`, on the same seeds. The
+    never-expands pilot is a target, not a flag. (the owner, 1 Dec 2026)
 
 ## Numbers added to B18
 
