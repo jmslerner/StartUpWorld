@@ -159,6 +159,13 @@ The owner confirmed rulings 16 to 20 on 1 Dec 2026.
 22. The baseline bot opens a branch only when at least `baseline.minWorkers` people would still be at work
     afterwards: its head count, less the people off work now (ruling 6), less the new branch's `offices.staff`, is at
     least `baseline.minWorkers`. Rivals are not changed. (the owner, 1 Dec 2026)
+23. `projectYear` is the career's projection with the market counted tile by tile. A tile the company does not reach
+    adds nothing to its pool. On a tile it reaches, its share is its pull x its presence x its campaign boost over
+    that plus each rival's estimated pull x that rival's presence from the offices the company can see. The year's
+    new users on a tile are the engine's own split by demand. A rival's expected churn falls on the tiles where the
+    company can see that rival's users, in proportion. Rent, compute and the turn's one-off costs are in the costs. A
+    raise, a listing or a poach already taken this turn is read from the year book, not taken twice.
+    (the owner, 1 Dec 2026)
 
 ## Numbers added to B18
 

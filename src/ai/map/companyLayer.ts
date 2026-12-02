@@ -1,6 +1,7 @@
 // The company layer of a map bot (docs/map-career-rules.md, B14): the career's own planners set a company's settings,
-// its raise and its listing. A computer seat asks `chooseCpuPlan` with its style; any other seat asks the baseline's
-// `baselinePlan`. Phase 1 does not use the plan's poach target.
+// its raise and its listing. A computer seat asks `chooseCpuPlan` with its style, which weighs each plan by the map's
+// projection, `projectYear` (ruling 23); any other seat asks the baseline's `baselinePlan`. Phase 1 does not use the
+// plan's poach target.
 
 import type { MapCareerConfig } from "../../config";
 import { isCpuKind } from "../../engine/career";
@@ -8,15 +9,21 @@ import { refitAllocation } from "../../engine/formulas";
 import type { Company, CompanyId, Plan } from "../../engine/types";
 import { viewFor } from "../../engine/view";
 import { offWork } from "../../map/money";
+import { estimateMarket, projectYear } from "../../map/project";
 import type { MapAction, MapCareerState, MapSettings } from "../../map/types";
 import { baselinePlan } from "../baselineBot";
 import { chooseCpuPlan } from "../cpu";
 
-/** The career's plan for the company, from what it may see as its move begins. */
+/**
+ * The career's plan for the company, from what it may see as its move begins. A computer seat's planner projects each
+ * candidate plan on the map, with the year's market estimated once for them all.
+ */
 const planFor = (state: MapCareerState, companyId: CompanyId, seed: number, config: MapCareerConfig): Plan => {
   const { controller } = state.companies[companyId] as Company;
   const view = viewFor(state, companyId);
-  return isCpuKind(controller) ? chooseCpuPlan(view, controller, seed, config) : baselinePlan(view, config);
+  if (!isCpuKind(controller)) return baselinePlan(view, config);
+  const market = estimateMarket(state, companyId, config);
+  return chooseCpuPlan(view, controller, seed, config, { project: (plan) => projectYear(state, companyId, plan, config, market) });
 };
 
 /**

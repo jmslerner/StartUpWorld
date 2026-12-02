@@ -35,5 +35,7 @@ export { branchRent, campaignCost, climateFor, computeOf, offWork, openingCost, 
 export { actionBlocker, actionSeed, applyAction } from "./actions";
 export { splitTileMarket, spreadByWeights, takeFromTiles } from "./market";
 export { hireByReach, privateCandidates } from "./hiring";
+export { estimateMarket, projectYear } from "./project";
+export type { MapProjection, MarketEstimate } from "./project";
 export { endYear, resolveYear, startYear, turnOrderOf } from "./year";
 export { replayMapCareer } from "./replay";
