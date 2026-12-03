@@ -37,7 +37,7 @@ Phase 0 spec, `docs/superpowers/specs/2026-11-30-4x-map-design.md`; the claude.a
   and `DESKTOP_QUERY` in `src/ui/officeView.ts`). Elsewhere, "Career" is today's career in 2D.
 - Under 100 draw calls on a 128×80 map.
 - Original look, names and words: no art, names, interface or music from Civilization or any other game.
-- A new branch and small commits; never push or deploy.
+- A new branch and small commits; never merge into `main` or deploy. (Since 3 Dec 2026 the work runs in a cloud session that pushes this branch; A1, decision 9.)
 - Ask the owner before changing a rule. Numbers may be tuned freely, each change logged with its reason.
 
 ## Review Focus
@@ -124,6 +124,11 @@ career was built the same way.
 | 4.4 | **(a) Desktop browsers with WebGL 2 and a window of 1024 px or more**; phones and machines without WebGL keep the race and the career in 2D | 30 Nov 2026 |
 | 4.5 | **(c) The whole career, 1990 to 2038** | 30 Nov 2026 |
 | 4.6 | **(a) Generated each game from hand-made city types**: tech valley, finance hub, university town, power town, consumer metro and offshore talent hub; the generator places and names them | 30 Nov 2026 |
+| 5 | **Phases 3 and 4 come next, on today's numbers.** Phase 2's last task (tuning) waits until the owner has played the prototype | 3 Dec 2026 |
+| 6 | **The menu (D1, question 6): a "Classic career" entry on desktop** keeps today's career, with its 3D office and market, reachable. The Quick race stays as it is | 3 Dec 2026 |
+| 7 | **Choosing a home (D1, question 5): the player starts at a random place on the map and picks the home city from the few cities a few hexes around it.** Rivals' homes are placed as before | 3 Dec 2026 |
+| 8 | **No layout work for phones**: the map career is for desktop browsers only, as decision 4.4 has it | 3 Dec 2026 |
+| 9 | **This work continues from a cloud session**, which pushes the `map-career` branch so nothing is lost; nothing is merged into `main` or deployed without the owner | 3 Dec 2026 |
 
 ### A2. Assumptions this plan makes
 
@@ -818,6 +823,9 @@ Each task below becomes one task in the phase plan, test first.
 
 **Goal:** rivals that play the map in ways the player can read, and a map career that passes its targets.
 
+*3 Dec 2026 (A1, decision 5): Tasks 1 to 4 are built. Task 5, the tuning, and this phase's "Done when" wait until the
+owner has played the prototype of Phases 3 and 4.*
+
 - [ ] **Task 1: `projectYear`** (`src/map/project.ts`). The career's one-year projection, counting users only on the
   tiles the company reaches. The company layer and the planning panel both use it. Test: with full presence everywhere
   it equals the career's projection.
@@ -879,7 +887,14 @@ Each task below becomes one task in the phase plan, test first.
   as the career's `src/ui/career*.ts` do.
 - [ ] **Task 4: Routing.** "Career" starts the map career where `canDrawOffice()` and `DESKTOP_QUERY` both pass, and
   today's career otherwise. The resume buttons follow the same rule.
+  On desktop a "Classic career" entry starts today's career (A1, decision 6), and its resume button stays.
 - [ ] **Task 5: `mapSave.ts`** (B16). Save to IndexedDB and resume, with tests against an in-memory stand-in.
+- [ ] **Task 5b: Choosing the home city** (A1, decision 7). Before the first year the player sees the map in fog
+  with only a few hexes round a random start in view, and the cities there to choose from, and clicks one to make it the
+  HQ. The choice is part of the game's setup, so a replay and a save hold it. The candidates come from the seed: the
+  generator's home for the player plus the other free cities within a few hexes of it (numbers in `MAP_CAREER`), never
+  a rival's home or the Incumbent's branch city. The simulator's pilots keep the generator's home, so the map
+  reports and golden tests do not move.
 - [ ] **Task 6: `scripts/map-career-check.mjs`.** In headless Chromium:
   - At 1280 × 800: start a career, open an office, run a campaign, end three turns, then reload mid-year and resume.
     Fail on any console error.
@@ -944,9 +959,9 @@ As the project asks: say how to run it, show the balance report, list every numb
 3. **Buyouts of the player.** May rivals buy your company out, and if so, when?
 4. **Map size.** How big should the map be, and how many cities, once you have played it? It starts at 36 × 25 with 14
    cities.
-5. **Choosing a home.** Should you pick your home city after seeing the map, as Offworld Trading Company lets players
+5. **Choosing a home.** *Decided 3 Dec 2026 (A1, decision 7): yes, from the few cities near a random start.* Should you pick your home city after seeing the map, as Offworld Trading Company lets players
    pick their headquarters (D2)?
-6. **The menu.** Should there be a "Classic career" entry on desktop? Should the Quick race be hidden?
+6. **The menu.** *Decided 3 Dec 2026 (A1, decision 6): a "Classic career" entry on desktop; the Quick race stays.* Should there be a "Classic career" entry on desktop? Should the Quick race be hidden?
 7. **Earlier events.** Should written event packs cover 1990 to 2021?
 
 ### D2. Precedents
