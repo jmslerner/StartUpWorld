@@ -11,8 +11,9 @@
  *   2. a career, three years: the home chosen on the canvas, an office opened and a campaign run, "End 1990", the rivals'
  *      strip and Skip, the year's report with the map's lines, the column at 1280x800 and 1024x768, two more years;
  *      every rival's turn under 200 ms, in the worker, and no lab's entry chunk ever fetched;
- *   3. a reload mid-year (a scout kept), a reload while the rivals move (the year finished on its own), "Save and
- *      leave" and its resume, "Abandon game", and a save from another version refused once, then forgotten;
+ *   3. a reload mid-year (a scout kept); End and a reload at once (the page back consistent, see below); a reload
+ *      with one rival moved and saved and the next held (holdableRivals): the rest of the rivals, then the report;
+ *      "Save and leave" and its resume, "Abandon game", and a save from another version refused once, then forgotten;
  *   4. a whole career, the generator's home, every year skipped through to the end screen;
  *   5. the classic career beside it: its 3D office, a year, its resume button; then a map career, which a reload
  *      reopens ahead of the classic save (Decision 10), and both resume buttons;
@@ -20,13 +21,17 @@
  *      renderer;
  *   7. a phone ("iPhone 13") and a desktop without WebGL: no "Classic career", and Career is today's career, no canvas.
  *
+ * A known limitation, left for the owner: a reload in the moment between End and the save that holds it (an IndexedDB
+ * write, a few ms) loses the End with the page, as any unload before a write does; the save is then the year as it was
+ * before End, which plays on. Run 3 checks only that such a reload comes back consistent.
+ *
  * Every page fails on any console error or warning but the software renderer's "GPU stall due to ReadPixels", and on
  * any page error. Screenshots go to a fresh temporary folder (printed), and with `--shots <dir>` there too. Prints one
  * line per run, then every failure, and exits 1 if there is any. `--no-build` serves the `dist` that is there. Not part
  * of `npm test`: it needs a browser and takes minutes.
  */
 import { spawn, spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
@@ -222,9 +227,9 @@ const shot = async (page, name) => {
 
 /**
  * A fresh context (fresh storage) and a page in it: eight cores, the tours seen, the analytics stubbed, its console
- * watched and its requests kept. `device` stands in for the plain viewport.
+ * watched and its requests kept. `device` stands in for the plain viewport; `holdRivals` installs holdableRivals.
  */
-const freshPage = async (browser, { device = null, tour = false } = {}) => {
+const freshPage = async (browser, { device = null, tour = false, holdRivals = false } = {}) => {
   const { defaultBrowserType: _browserType, ...asDevice } = device ?? {};
   const context = await browser.newContext(device === null ? { viewport: DESKTOP } : asDevice);
   await context.addInitScript((n) => Object.defineProperty(Navigator.prototype, "hardwareConcurrency", { get: () => n }), CORES);
@@ -237,6 +242,7 @@ const freshPage = async (browser, { device = null, tour = false } = {}) => {
       }
     }, [MAP_TOUR_KEY, TOUR_KEY]);
   }
+  if (holdRivals) await context.addInitScript(holdableRivals);
   const page = await context.newPage();
   lastPage = page;
   const bad = watchConsole(page);
@@ -281,12 +287,16 @@ const phaseIs = (page, phases, timeout = 30000) =>
   page.waitForFunction((phases) => window.__mapCareer !== undefined && phases.includes(window.__mapCareer.phase()), phases, { timeout });
 
 /**
- * In the page: watches the map save in IndexedDB until it holds the player's End of the year open now, and says how
- * far the rivals had got in it: `midYear` with a rival still to move, `moved` of the `rivals` after the player.
+ * In the page: polls the map save in IndexedDB until it says what `want` asks, within 10 s, then answers with where
+ * the year's movers stand in it. `want` is one of:
+ *   { kind: "scout" }: this year's orders hold a scout;
+ *   { kind: "home", city }: the career's home is `city`;
+ *   { kind: "rivalMoved" }: the year is open, a rival is still to move, and at least one has moved.
+ * The answer: `moved` and `waiting`, the names of this year's rivals that have moved and that are still to move.
  */
-const endInSave = ([db, storeName, id]) =>
+const saveSays = ([db, storeName, id, want]) =>
   new Promise((done, fail) => {
-    const until = Date.now() + 5000;
+    const until = Date.now() + 10000;
     const request = indexedDB.open(db, 1);
     request.onerror = () => fail(request.error);
     request.onsuccess = () => {
@@ -297,28 +307,77 @@ const endInSave = ([db, storeName, id]) =>
           get.onsuccess = () => got(get.result);
           get.onerror = () => failed(get.error);
         });
-      let years = null;
+      const movers = (save) => {
+        const { turnOrder, mover } = save.state.map;
+        const name = (companyId) => save.state.companies[companyId].name;
+        const player = turnOrder.indexOf(0);
+        return { moved: turnOrder.slice(player + 1, mover).map(name), waiting: turnOrder.slice(Math.max(mover, player + 1)).map(name) };
+      };
+      const holds = (save) => {
+        if (save === undefined || save === null) return false;
+        switch (want.kind) {
+          case "scout":
+            return save.actions[save.actions.length - 1][0].some((action) => action.kind === "scout");
+          case "home":
+            return save.home === want.city;
+          case "rivalMoved": {
+            const { turnOrder, mover, open } = save.state.map;
+            return open && mover < turnOrder.length && turnOrder[mover] !== 0 && movers(save).moved.length >= 1;
+          }
+          default:
+            return false;
+        }
+      };
       const look = async () => {
         const save = await read();
-        if (years === null) years = save.actions.length;
-        const ended = save.actions.length > years || save.actions[save.actions.length - 1][0].some((action) => action.kind === "endTurn");
-        if (ended) {
+        if (holds(save)) {
           connection.close();
-          const { turnOrder, mover, open } = save.state.map;
-          const player = turnOrder.indexOf(0);
-          done({
-            midYear: open && mover < turnOrder.length && turnOrder[mover] !== 0,
-            moved: Math.max(0, mover - player - 1),
-            rivals: turnOrder.length - player - 1,
-          });
+          done(movers(save));
         } else if (Date.now() > until) {
           connection.close();
-          fail(new Error("the End never reached the save"));
-        } else setTimeout(() => look().catch(fail), 2);
+          fail(new Error(`the save never showed ${JSON.stringify(want)}`));
+        } else setTimeout(() => look().catch(fail), 5);
       };
       look().catch(fail);
     };
   });
+/** Waits until the map save says what `want` asks (see saveSays). */
+const saved = (page, want) => page.evaluate(saveSays, [MAP_DB, MAP_DB_STORE, MAP_SAVE_ID, want]);
+
+/**
+ * For run 3 only, from the page's first script: the page's Worker, with a switch that holds the rivals. Once the check
+ * sets `window.__rivalHold.after` to N, the worker's replies after the next N are never delivered, so the year stays
+ * with the next rival to move, its board saved, until the reload. The game is not changed: until the switch is set
+ * every reply goes through, and a reload starts with it unset. The check reloads well inside the runner's patience
+ * (WORKER_PATIENCE_MS, 5 s), after which the runner would play the held rival on the page instead.
+ */
+const holdableRivals = () => {
+  const Base = window.Worker;
+  if (typeof Base !== "function") return;
+  const hold = { after: null, passed: 0, held: 0 };
+  window.__rivalHold = hold;
+  class HeldWorker extends Base {
+    get onmessage() {
+      return super.onmessage;
+    }
+    set onmessage(listener) {
+      super.onmessage =
+        typeof listener !== "function"
+          ? listener
+          : (event) => {
+              if (hold.after !== null) {
+                if (hold.passed >= hold.after) {
+                  hold.held += 1;
+                  return;
+                }
+                hold.passed += 1;
+              }
+              listener(event);
+            };
+    }
+  }
+  window.Worker = HeldWorker;
+};
 
 /** Waits until the map is drawn. */
 const mapRunning = (page, timeout = 30000) =>
@@ -424,6 +483,12 @@ const playYear = async (page, year) => {
   await endYear(page, year);
   await closeDialog(page, `Plan ${year + 1}`);
   await endButton(page, year + 1).waitFor();
+};
+
+/** The Orders panel lists a scout under "Taken this year". */
+const scoutTaken = async (page) => {
+  const taken = ordersPanel(page).locator("h3", { hasText: "Taken this year" }).locator("xpath=following-sibling::ul[1]");
+  return (await taken.count()) === 1 && (await taken.innerText()).includes("Scouted round a tile");
 };
 
 /** The page needs no scroll, and the element is wholly inside the viewport. */
@@ -556,7 +621,7 @@ const rivalTimings = [];
 
 /** 3. A reload mid-year, a reload while the rivals move, leaving, abandoning, and a refused save. */
 const reloadRun = async (browser) => {
-  const { context, page, bad, urls } = await freshPage(browser);
+  const { context, page, bad, urls } = await freshPage(browser, { holdRivals: true });
   const notes = [];
   try {
     // Run 2's first steps, then on to 1993 with no orders.
@@ -574,28 +639,57 @@ const reloadRun = async (browser) => {
     await scoutButton.click();
     await page.waitForFunction((n) => window.__mapCareer.ordersLeft() === n, before - 1, { timeout: 5000 });
     const left = await probe(page, "ordersLeft");
-    await page.waitForTimeout(300); // the save after the order is written
+    await saved(page, { kind: "scout" });
     await page.reload();
     await phaseIs(page, ["planning"]);
     await endButton(page, 1993).waitFor({ timeout: 15000 });
     check((await probe(page, "year")) === 1993, `after the reload the year is ${await probe(page, "year")}, not 1993`);
     check((await probe(page, "ordersLeft")) === left, `after the reload ${await probe(page, "ordersLeft")} orders are left, not ${left}`);
-    const taken = ordersPanel(page).locator("h3", { hasText: "Taken this year" }).locator("xpath=following-sibling::ul[1]");
-    check((await taken.count()) === 1 && (await taken.innerText()).includes("Scouted round a tile"), "after the reload the scout is not among this year's orders");
+    check(await scoutTaken(page), "after the reload the scout is not among this year's orders");
     notes.push(`a reload in 1993 kept the scout and ${left} orders left`);
 
-    // A reload while the rivals move: the year finishes on its own.
+    // End, and a reload at once, with no wait for the save (a known limitation: a reload before End's write is
+    // done loses the End). The page comes back consistent: 1993 still to play with its orders, or 1993 ending.
     await mapRunning(page);
-    // The reload comes as soon as the strip shows and the End is in the save: a reload before that write is done
-    // loses the End with the page, as any unload before a write does, and would test the browser, not the game.
-    const endSaved = page.evaluate(endInSave, [MAP_DB, MAP_DB_STORE, MAP_SAVE_ID]);
     await endButton(page, 1993).click();
-    await strip(page).waitFor({ timeout: 5000 });
-    const atReload = await endSaved;
+    await page.reload();
+    await phaseIs(page, ["planning", "rivals"]);
+    const phase = await probe(page, "phase");
+    const backIn = await probe(page, "year");
+    let early;
+    if (phase === "planning" && backIn === 1993) {
+      await endButton(page, 1993).waitFor({ timeout: 15000 });
+      check((await probe(page, "ordersLeft")) === left, `a reload at End came back to 1993 with ${await probe(page, "ordersLeft")} orders left, not ${left}`);
+      check(await scoutTaken(page), "a reload at End came back to 1993 without its scout");
+      check((await strip(page).count()) === 0 && (await dialog(page).count()) === 0, "a reload at End came back to 1993 planning with the strip or a report up");
+      early = "1993 still to play, its scout kept";
+    } else {
+      check(phase === "rivals" || (phase === "planning" && backIn === 1994), `a reload at End came back in phase ${phase}, year ${backIn}`);
+      if (phase === "rivals") {
+        await strip(page).waitFor({ timeout: 10000 });
+        check((await strip(page).innerText()).includes("1993"), "a reload at End: the rivals' strip does not say 1993");
+        await skipButton(page).click().catch(() => undefined);
+      }
+      await dialog(page).waitFor({ timeout: 20000 });
+      check((await probe(page, "year")) === 1994, `a reload at End: the report opened in ${await probe(page, "year")}, not 1994`);
+      await closeDialog(page, "Plan 1994");
+      await endButton(page, 1994).waitFor({ timeout: 5000 });
+      early = phase === "rivals" ? "1993 ending, the rivals' strip first" : "1993 ended, its report open";
+    }
+    notes.push(`a reload at once after End: ${early}`);
+
+    // A reload with at least one rival moved and saved, the next one held: the rest of the rivals, then the report.
+    const year = await probe(page, "year");
+    await mapRunning(page);
+    await page.evaluate(() => {
+      window.__rivalHold.after = 1;
+    });
+    const atReload = saved(page, { kind: "rivalMoved" });
+    atReload.catch(() => undefined);
+    await endButton(page, year).click();
+    const { moved, waiting } = await atReload;
     await page.reload();
     await page.waitForFunction(() => window.__mapCareer !== undefined, null, { timeout: 30000 });
-    // The rest of the rivals on show first when the reload came before the last of them, then the report. Which one
-    // comes first is not checked: the rivals may finish between the save read above and the reload.
     const first = await page
       .waitForFunction(
         () => (document.querySelector('section[aria-label="Your rivals move"]') !== null ? "strip" : document.querySelector('[role="dialog"]') !== null ? "report" : false),
@@ -603,30 +697,44 @@ const reloadRun = async (browser) => {
         { timeout: 20000 },
       )
       .then((handle) => handle.jsonValue());
-    if (first === "strip") {
-      check((await strip(page).innerText()).includes("1993"), "the resumed rivals' strip does not say 1993");
-      const skip = skipButton(page);
-      if (await skip.isVisible().catch(() => false)) await skip.click().catch(() => undefined);
+    must(first === "strip", `a reload with ${moved.join(", ")} moved and ${waiting.join(", ")} to move opened the report before the rest of the rivals' moves`);
+    check((await probe(page, "phase")) === "rivals", `the resumed year is in phase ${await probe(page, "phase")}, not rivals`);
+    // Each rival still to move shows; none that moved before the reload shows again.
+    const shownAll = await page
+      .waitForFunction(
+        (names) => {
+          const text = document.querySelector('section[aria-label="Your rivals move"]')?.textContent ?? "";
+          return names.every((name) => text.includes(name)) ? text : false;
+        },
+        waiting,
+        { timeout: 15000 },
+      )
+      .then((handle) => handle.jsonValue())
+      .catch(() => null);
+    check(shownAll !== null, `the resumed strip never showed every rival still to move (${waiting.join(", ")})`);
+    if (shownAll !== null) {
+      check(shownAll.includes(String(year)), `the resumed strip does not say ${year}`);
+      const again = moved.filter((name) => shownAll.includes(name));
+      check(again.length === 0, `the resumed strip shows again ${again.join(", ")}, who moved before the reload: ${JSON.stringify(shownAll)}`);
     }
     await dialog(page).waitFor({ timeout: 20000 });
     check((await probe(page, "phase")) === "planning", `with the report open the phase is ${await probe(page, "phase")}`);
-    check((await probe(page, "year")) === 1994, `with the report open the year is ${await probe(page, "year")}, not 1994`);
-    await closeDialog(page, "Plan 1994");
-    await endButton(page, 1994).waitFor({ timeout: 5000 });
-    notes.push(
-      `a reload while the rivals moved (${atReload.midYear ? `${atReload.moved} of ${atReload.rivals} moved in the save at the End` : "the year already done in the save at the End"}) finished 1993 (${first === "strip" ? "the rest of the rivals shown first" : "the report at once"})`,
-    );
+    check((await probe(page, "year")) === year + 1, `with the report open the year is ${await probe(page, "year")}, not ${year + 1}`);
+    await closeDialog(page, `Plan ${year + 1}`);
+    await endButton(page, year + 1).waitFor({ timeout: 5000 });
+    notes.push(`a reload with ${moved.join(", ")} moved: ${waiting.join(", ")} shown, then the report, then "End ${year + 1}"`);
+    const next = year + 1;
 
     // Save and leave, then resume.
     await page.getByRole("button", { name: "New game", exact: true }).click();
     await closeDialog(page, "Save and leave");
     await firstScreen(page).waitFor();
-    const resume = page.getByRole("button", { name: "Resume your career (1994)", exact: true });
+    const resume = page.getByRole("button", { name: `Resume your career (${next})`, exact: true });
     await resume.waitFor({ timeout: 5000 });
     await resume.click();
-    await endButton(page, 1994).waitFor({ timeout: 15000 });
-    check((await probe(page, "year")) === 1994, `the resumed career is in ${await probe(page, "year")}`);
-    notes.push('"Save and leave" offered "Resume your career (1994)", which resumed');
+    await endButton(page, next).waitFor({ timeout: 15000 });
+    check((await probe(page, "year")) === next, `the resumed career is in ${await probe(page, "year")}, not ${next}`);
+    notes.push(`"Save and leave" offered "Resume your career (${next})", which resumed`);
 
     // Abandon: no map resume button.
     await page.getByRole("button", { name: "New game", exact: true }).click();
@@ -751,7 +859,7 @@ const classicRun = async (browser) => {
     check(home === candidates[0], `the home is ${home}, not ${candidates[0]}`);
 
     // A reload reopens the map career, not the classic career the classic store reopens for a lone save.
-    await page.waitForTimeout(300);
+    await saved(page, { kind: "home", city: home });
     await page.reload();
     await phaseIs(page, ["planning"]);
     await endButton(page, FIRST_YEAR).waitFor({ timeout: 15000 });
@@ -791,6 +899,9 @@ const raceRun = async (browser) => {
       const text = readFileSync(resolve(ROOT, `dist${path}`), "utf8");
       for (const words of MAP_WORDS_IN_SCRIPT) check(!text.includes(words), `the race's ${path} holds "${words}"`);
     }
+    // The search can find them: some chunk of the build holds each.
+    const built = readdirSync(resolve(ROOT, "dist/assets")).filter((name) => name.endsWith(".js")).map((name) => readFileSync(resolve(ROOT, "dist/assets", name), "utf8"));
+    for (const words of MAP_WORDS_IN_SCRIPT) check(built.some((text) => text.includes(words)), `no chunk of the build holds "${words}", so the search proves nothing`);
     consoleClean(bad);
     return `"End Q1" shown; ${scripts.length} scripts, none of the map career's`;
   } finally {
