@@ -28,6 +28,8 @@ export interface MapCareerProbe {
   /** The cities the player has seen whose open order is not blocked now. */
   openable(): readonly number[];
   cityTile(cityId: number): number | null;
+  /** How the map's view stands: "running" once a world draws it. */
+  status(): MapViewState["status"];
   /** Where the live world draws a tile, in canvas CSS px; null without one. */
   project(tile: number): ScreenPoint | null;
   stats(): MapWorldStats | null;
@@ -70,6 +72,7 @@ const createMapProbe = ({ game, view, scene, rivals, config }: MapProbeLink): Ma
       .map((city) => city.id);
   },
   cityTile: (cityId) => game().state?.map.cities[cityId]?.tile ?? null,
+  status: () => view().status,
   project: (tile) => view().handle?.project({ kind: "tile", tile }) ?? null,
   stats: () => view().handle?.stats() ?? null,
   offices: () => scene()?.offices.length ?? null,
