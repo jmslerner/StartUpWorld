@@ -10,13 +10,16 @@ import type { SegmentedOption } from "./components/Segmented";
 import { quarter } from "./format";
 import { canDrawOffice, DESKTOP_QUERY } from "./officeView";
 
-/** The answer asked once, on the first call, and kept: later calls return it without probing again. Never throws. */
+/**
+ * The answer asked once, on the first call, and kept: later calls return it without probing again. Never throws. The
+ * window is asked first: a phone or a small window never makes a WebGL context to probe.
+ */
 export const onceProbe = (canDraw: () => boolean, desktop: () => boolean): (() => boolean) => {
   let answer: boolean | null = null;
   return () => {
     if (answer === null) {
       try {
-        answer = canDraw() && desktop();
+        answer = desktop() && canDraw();
       } catch {
         answer = false;
       }
@@ -27,10 +30,13 @@ export const onceProbe = (canDraw: () => boolean, desktop: () => boolean): (() =
 
 const desktopWindow = (): boolean => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(DESKTOP_QUERY).matches;
 
-/** This machine can play the map career: WebGL 2, in a desktop window. Probes WebGL on its first call only. */
+/** This machine can play the map career: WebGL 2, in a desktop window. Probes WebGL on its first call only, and only in a desktop window. */
 export const mapCareerHere: () => boolean = onceProbe(() => canDrawOffice(), desktopWindow);
 
 export type MenuMode = "race" | "career" | "classic";
+
+/** The first screen's note for a map save this build refused (another version's, or a record it cannot read), then removed. */
+export const REFUSED_NOTE = "Your saved map career cannot be resumed by this version of the game.";
 
 const RACE: SegmentedOption<MenuMode> = { key: "race", label: "Quick race", sub: "5 years" };
 

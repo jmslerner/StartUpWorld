@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CAREER } from "../config";
-import { menuModes, onceProbe, resumeButtons, startTarget } from "./menu";
+import { menuModes, onceProbe, REFUSED_NOTE, resumeButtons, startTarget } from "./menu";
 
 describe("the first screen's menu", () => {
   it("Career is the map career on a desktop that can draw it, today's career elsewhere", () => {
@@ -39,6 +39,19 @@ describe("the first screen's menu", () => {
     expect(calls).toEqual({ canDraw: 1, desktop: 1 });
   });
 
+  it("a machine that is not a desktop is never probed for WebGL", () => {
+    let probed = 0;
+    const ask = onceProbe(
+      () => {
+        probed += 1;
+        return true;
+      },
+      () => false,
+    );
+    expect([ask(), ask()]).toEqual([false, false]);
+    expect(probed).toBe(0);
+  });
+
   it("a probe that fails is a machine that cannot play the map career, and is not asked again", () => {
     let asked = 0;
     const ask = onceProbe(
@@ -52,6 +65,12 @@ describe("the first screen's menu", () => {
     expect(asked).toBe(1);
     expect(onceProbe(() => true, () => false)()).toBe(false);
     expect(onceProbe(() => false, () => true)()).toBe(false);
+  });
+
+  it("a refused save's note says this version cannot resume it, whatever the reason it was refused", () => {
+    // parseMapSave refuses a save from another version and a malformed record alike: the note names neither cause.
+    expect(REFUSED_NOTE).toBe("Your saved map career cannot be resumed by this version of the game.");
+    expect(REFUSED_NOTE).not.toMatch(/older/);
   });
 
   it("resume buttons on a map desktop name the map career and the classic one", () => {

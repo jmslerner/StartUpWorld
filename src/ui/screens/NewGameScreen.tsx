@@ -6,7 +6,7 @@ import { HowToPlay } from "../components/HowToPlay";
 import { Segmented } from "../components/Segmented";
 import { SoundMenu } from "../components/SoundMenu";
 import { mapHelp } from "../map/mapHelp";
-import { mapCareerHere, menuModes, resumeButtons, startTarget, type MenuMode, type ResumeButton } from "../menu";
+import { mapCareerHere, menuModes, REFUSED_NOTE, resumeButtons, startTarget, type MenuMode, type ResumeButton } from "../menu";
 import { SFX } from "../sound";
 import { BUTTON, HINT, LABEL, PRIMARY } from "../styles";
 import { appMapPlay, useMapPlay } from "../useMapPlay";
@@ -80,7 +80,7 @@ export const NewGameScreen = () => {
             ))}
           </div>
         )}
-        {refused && <p className={`${HINT} mt-3`}>Your saved map career was made by an older version of the game and cannot be resumed.</p>}
+        {refused && <p className={`${HINT} mt-3`}>{REFUSED_NOTE}</p>}
 
         <div className="mt-3">
           <Segmented label="Mode" options={modes} selected={mode} onSelect={setMode} />

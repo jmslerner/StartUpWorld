@@ -70,7 +70,7 @@ export interface MapGame {
   saved(): Promise<void>;
   /** The save kept, the flag cleared, phase "off". */
   leave(): Promise<void>;
-  /** The save removed, the flag cleared, phase "off". */
+  /** The save removed, the flag cleared, phase "off". While choosing, as leave: the save on disk is an earlier career's. */
   abandon(): Promise<void>;
 }
 
@@ -326,6 +326,11 @@ export const createMapStore = ({ saves, rivals, flag, config = MAP_CAREER }: Map
       },
 
       abandon: async () => {
+        // While choosing, nothing of this career is saved yet: the save on disk is an earlier career's, and stays.
+        if (get().phase === "choosing") {
+          await get().leave();
+          return;
+        }
         clear();
         const left = get().career;
         try {

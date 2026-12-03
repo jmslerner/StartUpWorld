@@ -1,4 +1,5 @@
-import { useId, useRef, useState } from "react";
+import { useId, useRef } from "react";
+import { createPortal } from "react-dom";
 import type { MapAction } from "../../map";
 import { money } from "../format";
 import { BUTTON, HINT, LABEL, PRIMARY, TONE } from "../styles";
@@ -11,12 +12,16 @@ interface AskProps {
   onNo: () => void;
 }
 
-/** A small dialog: the question, then "Do it" or "Cancel". Escape cancels. */
-const Ask = ({ question, onYes, onNo }: AskProps) => {
+/**
+ * A small dialog over the whole page: the question, then "Do it" or "Cancel". Escape cancels. Rendered into the body,
+ * so no panel's backdrop filter makes it the containing block of the dialog's fixed box: the screen puts it beside its
+ * other dialogs and makes the page behind it inert.
+ */
+export const Ask = ({ question, onYes, onNo }: AskProps) => {
   const titleId = useId();
   const cancelRef = useRef<HTMLButtonElement | null>(null);
   const cancel = useDialog(onNo, cancelRef);
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/80 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby={titleId}>
       <div className="panel-surface w-full max-w-sm rounded-xl p-4">
         <p id={titleId} className="text-sm text-gray-100">
@@ -31,7 +36,8 @@ const Ask = ({ question, onYes, onNo }: AskProps) => {
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };
 
@@ -77,16 +83,17 @@ const Group = ({ title, orders, onPick }: GroupProps) =>
 
 interface OrdersPanelProps {
   view: OrdersView;
-  /** An order the player has decided on, after any question was asked. */
+  /** A free order, taken at once. */
   onOrder: (action: MapAction) => void;
+  /** An order that asks first: the screen asks its question (Ask) and gives the order on "Do it". */
+  onAsk: (order: OrderOption) => void;
 }
 
 /** The year's orders: what the selected tile offers, funding, poaching, what has been taken, and where the plan leaves the cash. */
-export const OrdersPanel = ({ view, onOrder }: OrdersPanelProps) => {
-  const [pending, setPending] = useState<OrderOption | null>(null);
+export const OrdersPanel = ({ view, onOrder, onAsk }: OrdersPanelProps) => {
   const pick = (order: OrderOption): void => {
     if (order.confirm === null) onOrder(order.action);
-    else setPending(order);
+    else onAsk(order);
   };
   return (
     <section aria-label="Orders" data-tutorial="orders" className="panel-surface rounded-xl p-3">
@@ -110,17 +117,6 @@ export const OrdersPanel = ({ view, onOrder }: OrdersPanelProps) => {
         The plan ends the year with <span className="tabular-nums text-gray-100">{money(view.cash.projected)}</span>.
       </p>
       {view.cash.warning !== null && <p className={`${HINT} ${TONE.danger} mt-1`}>{view.cash.warning}</p>}
-      {pending?.confirm != null && (
-        <Ask
-          question={pending.confirm}
-          onNo={() => setPending(null)}
-          onYes={() => {
-            const { action } = pending;
-            setPending(null);
-            onOrder(action);
-          }}
-        />
-      )}
     </section>
   );
 };

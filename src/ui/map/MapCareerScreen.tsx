@@ -44,13 +44,14 @@ import { homeChoiceView } from "./homeChoice";
 import { MapCityLabels } from "./MapCityLabels";
 import { tileView, rivalOfficesView } from "./mapCity";
 import { mapHelp } from "./mapHelp";
-import { ordersView } from "./mapOrders";
+import { ordersView, type OrderOption } from "./mapOrders";
 import { mapPlanningView } from "./mapPlan";
 import { installMapProbe } from "./mapProbe";
 import { mapTabFor, mapTourSteps, readMapTourSeen, writeMapTourSeen } from "./mapTour";
 import { mapYearView } from "./mapYear";
 import { MapYearLines } from "./MapYearLines";
-import { OrdersPanel } from "./OrdersPanel";
+import { askOrder, openQuestion, type AskedOrder, type OrderMoment } from "./orderQuestion";
+import { Ask, OrdersPanel } from "./OrdersPanel";
 import { RivalMoves } from "./RivalMoves";
 import { beatLines, BEAT_MS, beatsVisible, endsAtOnce, nextBeat, resumedPlayFrom, type BeatPace } from "./rivalBeats";
 import { RivalOffices } from "./RivalOffices";
@@ -101,16 +102,19 @@ interface BeatPlay extends BeatPace {
 }
 
 interface QuitProps {
-  /** While choosing nothing is saved yet: the dialog says so. */
-  saved: boolean;
+  /**
+   * While choosing nothing of this career is saved, and the save on disk, if any, is an earlier career's: the dialog
+   * offers only going back to the first screen, which keeps that save, or choosing on.
+   */
+  choosing: boolean;
   busy: boolean;
   onSave: () => void;
   onAbandon: () => void;
   onKeep: () => void;
 }
 
-/** "New game": save and leave, abandon, or keep playing. */
-const QuitDialog = ({ saved, busy, onSave, onAbandon, onKeep }: QuitProps) => {
+/** "New game": save and leave, abandon, or keep playing; while choosing, back to the first screen or keep choosing. */
+const QuitDialog = ({ choosing, busy, onSave, onAbandon, onKeep }: QuitProps) => {
   const titleId = useId();
   const keepRef = useRef<HTMLButtonElement | null>(null);
   const keep = useDialog(onKeep, keepRef);
@@ -120,16 +124,18 @@ const QuitDialog = ({ saved, busy, onSave, onAbandon, onKeep }: QuitProps) => {
         <h2 id={titleId} className="text-sm font-semibold text-gray-100">
           New game
         </h2>
-        <p className={`${HINT} mt-1`}>{saved ? "Save this career to resume it later, or give it up." : "No city is chosen yet, so there is nothing to save."}</p>
+        <p className={`${HINT} mt-1`}>{choosing ? "No city is chosen yet, so there is nothing to save." : "Save this career to resume it later, or give it up."}</p>
         <div className="mt-4 flex flex-col gap-2">
           <button type="button" disabled={busy} onClick={onSave} className={`${BUTTON} px-3 py-2 text-sm`}>
-            Save and leave
+            {choosing ? "Back to the first screen" : "Save and leave"}
           </button>
-          <button type="button" disabled={busy} onClick={onAbandon} className="rounded-lg bg-red-500/20 px-3 py-2 text-sm font-semibold text-red-400 hover:bg-red-500/30 disabled:opacity-40">
-            Abandon game
-          </button>
+          {!choosing && (
+            <button type="button" disabled={busy} onClick={onAbandon} className="rounded-lg bg-red-500/20 px-3 py-2 text-sm font-semibold text-red-400 hover:bg-red-500/30 disabled:opacity-40">
+              Abandon game
+            </button>
+          )}
           <button ref={keepRef} type="button" disabled={busy} onClick={keep} className={PRIMARY}>
-            Keep playing
+            {choosing ? "Keep choosing" : "Keep playing"}
           </button>
         </div>
       </div>
@@ -178,6 +184,7 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
   const [leaving, setLeaving] = useState(false);
   const [fullReport, setFullReport] = useState(false);
   const [orderNote, setOrderNote] = useState<string | null>(null);
+  const [asked, setAsked] = useState<AskedOrder | null>(null);
   const [play, setPlay] = useState<BeatPlay | null>(null);
   const [view, setView] = useState<MapViewState>(NO_VIEW);
   const [hover, setHover] = useState<string | null>(null);
@@ -243,6 +250,9 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
   const panelState = play?.from ?? state;
   const panelDraft = play?.draft ?? draft;
   const busy = phase !== "planning" || play !== null;
+  // An order's question, open only in the year and the career it was asked in: one left open never outlives its year.
+  const question = openQuestion(asked, { turn: state?.turn ?? null, career, planning: !busy && !over });
+  if (asked !== null && question === null) setAsked(null);
 
   // ── The map ──
   const scene = useMemo(() => (shown === null || seed === null ? null : mapSceneFor({ state: shown, seed, career })), [shown, seed, career]);
@@ -381,10 +391,23 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
 
   // ── What the player does ──
   const onOrder = useCallback((action: MapAction) => setOrderNote(store.getState().act(action)), [store]);
+  /** The store's year and career now, and whether an order can be given: the screen is not showing the rivals' moves. */
+  const momentNow = useCallback((): OrderMoment => {
+    const game = store.getState();
+    return { turn: game.state?.turn ?? null, career: game.career, planning: game.phase === "planning" && !game.over && play === null };
+  }, [store, play]);
+  const onAsk = useCallback((order: OrderOption) => setAsked(askOrder(order, momentNow())), [momentNow]);
+  const cancelAsk = useCallback(() => setAsked(null), []);
+  const confirmAsk = useCallback(() => {
+    // Checked again against the store: an order is given only in the year it was asked in.
+    const still = openQuestion(asked, momentNow());
+    setAsked(null);
+    if (still !== null) onOrder(still.order.action);
+  }, [asked, momentNow, onOrder]);
   const onChange = useCallback((plan: Plan) => setDraft(plan), [setDraft]);
   const onEnd = useCallback(() => {
     const game = store.getState();
-    if (play !== null || game.phase !== "planning" || game.reportOpen || game.over || game.state === null || game.draft === null) return;
+    if (play !== null || asked !== null || game.phase !== "planning" || game.reportOpen || game.over || game.state === null || game.draft === null) return;
     const { state: from, draft: ending } = game;
     // Focus leaves the button before the rivals' strip and the report open, so a key held down does not end a second year.
     titleRef.current?.focus({ preventScroll: true });
@@ -393,7 +416,7 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
     // The player's End is taken at once (or failed, and the crash screen shows); the rivals then move in their own time.
     if (store.getState().phase !== "rivals") return;
     setPlay({ from, draft: ending, shown: 1, mode: prefersReducedMotion() ? "still" : "paced" });
-  }, [store, play]);
+  }, [store, play, asked]);
   const onSkip = useCallback(() => setPlay((now) => (now === null ? null : { ...now, mode: "skipped" })), []);
   // Reduced motion: every move was on show at once, and stays until the player has read them.
   const onContinue = useCallback(() => {
@@ -445,14 +468,15 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
   const choosing = phase === "choosing";
   const reportShown = report !== null;
   const tourStep = tour === null ? undefined : steps[tour.index];
-  const tourHeld = reportShown || helpOpen || quitOpen || busy || over;
+  const asking = question !== null;
+  const tourHeld = reportShown || helpOpen || quitOpen || asking || busy || over;
   const tourShown = tour !== null && !tourHeld && tourStep !== undefined && (mapTabFor(tourStep.target) !== "plan" || tab === "plan");
   const companyName = setup?.seats[0]?.name ?? "";
   const yearWords = panelState === null ? "" : words.when(panelState.turn);
 
   return (
     <>
-      <div inert={reportShown || helpOpen || quitOpen} className="flex h-[100dvh] w-full gap-3 overflow-hidden p-3">
+      <div inert={reportShown || helpOpen || quitOpen || asking} className="flex h-[100dvh] w-full gap-3 overflow-hidden p-3">
         <div ref={boxRef} data-tutorial="map" className="relative min-w-0 flex-1">
           {scene !== null && (
             <WorldBoundary
@@ -531,7 +555,7 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
                   <>
                     <div inert={busy} className="space-y-3">
                       {/* One below-$0 warning on this tab: the projection card's, below. */}
-                      <OrdersPanel view={{ ...orders, cash: { ...orders.cash, warning: null } }} onOrder={onOrder} />
+                      <OrdersPanel view={{ ...orders, cash: { ...orders.cash, warning: null } }} onOrder={onOrder} onAsk={onAsk} />
                       {orderNote !== null && <p className={`${HINT} ${TONE.caution}`}>{orderNote}</p>}
                       <PlanningPanel
                         company={company}
@@ -570,7 +594,7 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
               <button type="button" data-tutorial="report" disabled={lastLog === null || busy} onClick={openReport} className={`${BUTTON} shrink-0 px-3 py-2 text-xs`}>
                 Last report
               </button>
-              <button type="button" data-tutorial="end" disabled={busy || over || reportOpen} onClick={onEnd} className={`${PRIMARY} shrink-0`}>
+              <button type="button" data-tutorial="end" disabled={busy || over || reportOpen || asking} onClick={onEnd} className={`${PRIMARY} shrink-0`}>
                 End {yearWords}
               </button>
             </div>
@@ -597,7 +621,8 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
           />
         ))}
       {helpOpen && <HowToPlayDialog config={CONFIG} sections={help} onClose={closeHelp} onTour={tourWatch === null ? undefined : replayTour} />}
-      {quitOpen && <QuitDialog saved={!choosing && phase !== "off"} busy={leaving} onSave={() => void saveAndLeave()} onAbandon={() => void abandonGame()} onKeep={keepPlaying} />}
+      {question?.order.confirm != null && <Ask question={question.order.confirm} onNo={cancelAsk} onYes={confirmAsk} />}
+      {quitOpen && <QuitDialog choosing={choosing} busy={leaving} onSave={() => void saveAndLeave()} onAbandon={() => void abandonGame()} onKeep={keepPlaying} />}
     </>
   );
 };

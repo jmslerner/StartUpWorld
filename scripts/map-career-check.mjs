@@ -8,12 +8,14 @@
  * The runs, each on a fresh page at 1280x800 whose browser reports eight cores (the map on "high"), the tours marked
  * seen:
  *   1. the first screen: "Quick race", "Career" (pressed) and "Classic career" in the Mode group; no resume button;
- *   2. a career, three years: the home chosen on the canvas, an office opened and a campaign run, "End 1990", the rivals'
- *      strip and Skip, the year's report with the map's lines, the column at 1280x800 and 1024x768, two more years;
+ *   2. a career, three years: the home chosen on the canvas, an office opened and a campaign run (its question over the
+ *      whole page at 1280x800 and 1024x768, "End 1990" disabled while it is open), "End 1990", the rivals' strip and Skip, the year's report with the map's lines, the column at 1280x800 and 1024x768, two more years;
  *      every rival's turn under 200 ms, in the worker, and no lab's entry chunk ever fetched;
  *   3. a reload mid-year (a scout kept); End and a reload at once (the page back consistent, see below); a reload
  *      with one rival moved and saved and the next held (holdableRivals): the rest of the rivals, then the report;
- *      "Save and leave" and its resume, "Abandon game", and a save from another version refused once, then forgotten;
+ *      "Save and leave"; a new career given up while choosing (only "Back to the first screen" and "Keep choosing"), the
+ *      saved one still offered; its resume, "Abandon game"; a save from another version and a malformed one, each
+ *      refused once, then forgotten;
  *   4. a whole career, the generator's home, every year skipped through to the end screen;
  *   5. the classic career beside it: its 3D office, a year, its resume button; then a map career, which a reload
  *      reopens ahead of the classic save (Decision 10), and both resume buttons;
@@ -79,7 +81,8 @@ const LAB_ENTRY = /\/assets\/(lab|mapLab)-[^/]*\.js(\?|$)/;
 /** The map career's own chunks: the race never loads them. */
 const MAP_CHUNK = /\/assets\/(MapCareerScreen|MapWorldView)-/;
 const MAP_WORDS_IN_SCRIPT = ["A map career needs one Incumbent and three startups.", "WebGLRenderer"];
-const REFUSED_LINE = "Your saved map career was made by an older version";
+/** src/ui/menu.ts, REFUSED_NOTE. */
+const REFUSED_LINE = "Your saved map career cannot be resumed by this version of the game.";
 
 // ---------------------------------------------------------------------------------------------------------------
 // Arguments
@@ -414,16 +417,79 @@ const clickTile = async (page, tile) => {
   await page.mouse.click(canvas.x + point.x, canvas.y + point.y);
 };
 
-/** An order for the tile selected: its button, then "Do it" once the question takes clicks. Returns the button's words. */
-const giveOrder = async (page, label) => {
+/**
+ * An order for the tile selected: its button, then "Do it" once the question takes clicks. Returns the button's words.
+ * `whileAsked`, if given, runs while the question is open.
+ */
+const giveOrder = async (page, label, whileAsked = null) => {
   const button = ordersPanel(page).getByRole("button", { name: label }).first();
   await button.waitFor({ timeout: 5000 });
   const words = (await button.locator("span").first().innerText()).trim();
   must(await button.isEnabled(), `"${words}" is blocked: ${await button.getAttribute("title")}`);
   await button.click();
+  if (whileAsked !== null) {
+    await dialog(page).waitFor({ timeout: 5000 });
+    await whileAsked();
+  }
   await closeDialog(page, "Do it");
   return words;
 };
+
+/**
+ * Where the order's question stands: its overlay covering the viewport, its box and "Do it" wholly inside it, outside
+ * the Orders panel, and the page behind it inert.
+ */
+const askPlaced = (page) =>
+  dialog(page).evaluate((overlay) => {
+    const rect = (element) => {
+      const box = element.getBoundingClientRect();
+      return { x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.width), h: Math.round(box.height) };
+    };
+    const width = document.documentElement.clientWidth;
+    const height = document.documentElement.clientHeight;
+    const inside = (box) => box.x >= 0 && box.y >= 0 && box.x + box.w <= width && box.y + box.h <= height;
+    const doIt = [...overlay.querySelectorAll("button")].find((button) => button.textContent.trim() === "Do it");
+    const whole = rect(overlay);
+    const panel = rect(overlay.firstElementChild);
+    const button = doIt === undefined ? null : rect(doIt);
+    const covers = whole.x <= 0 && whole.y <= 0 && whole.x + whole.w >= width - 1 && whole.y + whole.h >= height - 1;
+    const inOrders = overlay.closest('section[aria-label="Orders"]') !== null;
+    const pageInert = document.querySelector('aside[aria-label="Your company"]')?.closest("[inert]") != null;
+    return {
+      ok: covers && inside(panel) && button !== null && inside(button) && !inOrders && pageInert,
+      viewport: { w: width, h: height },
+      overlay: whole,
+      panel,
+      doIt: button,
+      inOrders,
+      pageInert,
+    };
+  });
+
+/** A record put where the map career's save is kept, and the flag that a map career is in play. */
+const plantSave = (page, record) =>
+  page.evaluate(
+    ([flagKey, db, storeName, id, value]) =>
+      new Promise((done, fail) => {
+        localStorage.setItem(flagKey, "1");
+        const request = indexedDB.open(db, 1);
+        request.onupgradeneeded = () => {
+          if (!request.result.objectStoreNames.contains(storeName)) request.result.createObjectStore(storeName);
+        };
+        request.onerror = () => fail(request.error);
+        request.onsuccess = () => {
+          const connection = request.result;
+          const tx = connection.transaction(storeName, "readwrite");
+          tx.objectStore(storeName).put(value, id);
+          tx.oncomplete = () => {
+            connection.close();
+            done();
+          };
+          tx.onerror = () => fail(tx.error);
+        };
+      }),
+    [MAP_PLAYING_KEY, MAP_DB, MAP_DB_STORE, MAP_SAVE_ID, record],
+  );
 
 /**
  * Start a map career with `seed`, the screen on its home choice; returns the candidates. `shotName` takes the choice's
@@ -566,9 +632,25 @@ const threeYearsRun = async (browser) => {
     check(ordersAfterOpen === ordersBefore - 1, `after "${opened}" ${ordersAfterOpen} orders are left, not ${ordersBefore - 1}`);
     check((await probe(page, "offices")) === officesBefore + 1, `after "${opened}" the map shows ${await probe(page, "offices")} offices, not ${officesBefore + 1}`);
 
-    // A campaign in the home city.
+    // A campaign in the home city. Its question stands over the whole page at both desktop sizes, the page behind it
+    // inert and "End 1990" disabled while it is open.
     await clickTile(page, await probe(page, "cityTile", home));
-    const campaign = await giveOrder(page, /^Run a campaign in /);
+    const campaign = await giveOrder(page, /^Run a campaign in /, async () => {
+      for (const [size, label] of [
+        [DESKTOP, "1280x800"],
+        [SMALL_DESKTOP, "1024x768"],
+      ]) {
+        await page.setViewportSize(size);
+        await page.waitForTimeout(400);
+        const placed = await askPlaced(page);
+        check(placed.ok, `at ${label} the order's question is not over the page: ${JSON.stringify(placed)}`);
+        check(await endButton(page, FIRST_YEAR).isDisabled(), `at ${label} "End ${FIRST_YEAR}" is enabled while the order's question is open`);
+        if (size === DESKTOP) await shot(page, "map-career-confirm-1280x800.png");
+      }
+      await page.setViewportSize(DESKTOP);
+      await page.waitForTimeout(400);
+    });
+    check(await endButton(page, FIRST_YEAR).isEnabled(), `"End ${FIRST_YEAR}" is still disabled once the order's question is answered`);
     check((await probe(page, "ordersLeft")) === ordersAfterOpen - 1, `after "${campaign}" ${await probe(page, "ordersLeft")} orders are left, not ${ordersAfterOpen - 1}`);
 
     // 1990 ends: the rivals' strip, Skip, the report with the map's lines.
@@ -731,6 +813,24 @@ const reloadRun = async (browser) => {
     await firstScreen(page).waitFor();
     const resume = page.getByRole("button", { name: `Resume your career (${next})`, exact: true });
     await resume.waitFor({ timeout: 5000 });
+
+    // A new career given up while its home is being chosen: nothing of it is saved, so the dialog offers only going
+    // back or choosing on, and going back keeps the career saved above.
+    await startFromMenu(page, CAREER_MODE, seed + 1);
+    await phaseIs(page, ["choosing"]);
+    await page.getByRole("button", { name: "New game", exact: true }).click();
+    await dialog(page).waitFor();
+    const whileChoosing = (await dialog(page).getByRole("button").allInnerTexts()).map((words) => words.trim());
+    must(
+      JSON.stringify(whileChoosing) === JSON.stringify(["Back to the first screen", "Keep choosing"]),
+      `while choosing, "New game" offers ${JSON.stringify(whileChoosing)}, not "Back to the first screen" and "Keep choosing"`,
+    );
+    await closeDialog(page, "Back to the first screen");
+    await firstScreen(page).waitFor();
+    await resume.waitFor({ timeout: 5000 }).catch(() => undefined);
+    check(await resume.isVisible(), `after going back from choosing, the first screen no longer offers "Resume your career (${next})"`);
+    notes.push(`going back while choosing kept "Resume your career (${next})"`);
+
     await resume.click();
     await endButton(page, next).waitFor({ timeout: 15000 });
     check((await probe(page, "year")) === next, `the resumed career is in ${await probe(page, "year")}, not ${next}`);
@@ -744,42 +844,26 @@ const reloadRun = async (browser) => {
     check((await resumeMap(page).count()) === 0, '"Abandon game" left a map resume button');
     notes.push('"Abandon game" left none');
 
-    // A save from another version: refused once, told, then forgotten.
-    await page.evaluate(
-      ([flagKey, db, storeName, id]) =>
-        new Promise((done, fail) => {
-          localStorage.setItem(flagKey, "1");
-          const request = indexedDB.open(db, 1);
-          request.onupgradeneeded = () => {
-            if (!request.result.objectStoreNames.contains(storeName)) request.result.createObjectStore(storeName);
-          };
-          request.onerror = () => fail(request.error);
-          request.onsuccess = () => {
-            const connection = request.result;
-            const tx = connection.transaction(storeName, "readwrite");
-            tx.objectStore(storeName).put({ version: 99 }, id);
-            tx.oncomplete = () => {
-              connection.close();
-              done();
-            };
-            tx.onerror = () => fail(tx.error);
-          };
-        }),
-      [MAP_PLAYING_KEY, MAP_DB, MAP_DB_STORE, MAP_SAVE_ID],
-    );
-    await page.reload();
-    await firstScreen(page).waitFor({ timeout: 15000 });
-    const line = page.getByText(REFUSED_LINE);
-    await line.waitFor({ timeout: 5000 }).catch(() => undefined);
-    check(await line.isVisible(), `the first screen does not say "${REFUSED_LINE}…"`);
-    check((await resumeMap(page).count()) === 0, "a refused save is offered as a resume button");
-    await page.reload();
-    await firstScreen(page).waitFor({ timeout: 15000 });
-    await page.waitForTimeout(500);
-    check((await page.getByText(REFUSED_LINE).count()) === 0, "a second reload still says the save was refused");
-    check((await page.evaluate((key) => localStorage.getItem(key), MAP_PLAYING_KEY)) === null, "the map career's flag is still set");
-    check((await resumeMap(page).count()) === 0, "a second reload offers a map resume button");
-    notes.push("a save from version 99 was refused once, then forgotten");
+    // A save from another version, then a malformed record of this version: each refused once, told, then forgotten.
+    for (const [record, what] of [
+      [{ version: 99 }, "a save from version 99"],
+      [{ version: 1, setup: "not a setup", state: null }, "a malformed save of version 1"],
+    ]) {
+      await plantSave(page, record);
+      await page.reload();
+      await firstScreen(page).waitFor({ timeout: 15000 });
+      const line = page.getByText(REFUSED_LINE);
+      await line.waitFor({ timeout: 5000 }).catch(() => undefined);
+      check(await line.isVisible(), `${what}: the first screen does not say "${REFUSED_LINE}"`);
+      check((await resumeMap(page).count()) === 0, `${what} is offered as a resume button`);
+      await page.reload();
+      await firstScreen(page).waitFor({ timeout: 15000 });
+      await page.waitForTimeout(500);
+      check((await page.getByText(REFUSED_LINE).count()) === 0, `${what}: a second reload still says the save was refused`);
+      check((await page.evaluate((key) => localStorage.getItem(key), MAP_PLAYING_KEY)) === null, `${what}: the map career's flag is still set`);
+      check((await resumeMap(page).count()) === 0, `${what}: a second reload offers a map resume button`);
+      notes.push(`${what} was refused once, then forgotten`);
+    }
     noLabEntry(urls);
     consoleClean(bad);
     return notes.join("; ");
