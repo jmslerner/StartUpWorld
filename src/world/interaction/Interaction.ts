@@ -200,6 +200,14 @@ export class Interaction implements InteractableRegistry {
     this.hoverDirty = true;
   }
 
+  /**
+   * What lies under a resting pointer may have changed without anything registered or unregistered (a new map shown
+   * to the ground picker): ask again on the next frame instead of waiting for the periodic re-pick.
+   */
+  refreshHover(): void {
+    this.hoverDirty = true;
+  }
+
   // ── Handle API ────────────────────────────────────────────────────────────
 
   /** Mark a target as selected (null clears). The ring follows it for as long as it exists. */
@@ -466,12 +474,20 @@ export class Interaction implements InteractableRegistry {
     this.setHover(entry, entry ? null : this.pickGround(this.pointer));
   }
 
-  /** A ground hit is keyed by its target, as an entry is, and told only when the key changes. */
+  /**
+   * A ground hit is keyed by its target, as an entry is, and told when the key changes; a ground hit is told again
+   * when its key stays but its label does not (a new map under a resting pointer: the tile explored now, or other
+   * ground). Registered entries are told only when the key changes.
+   */
   private setHover(entry: InteractableEntry | null, ground: GroundHit | null = null): void {
+    const previous = this.groundHover;
     // Kept even when its key is hovered already: the ring stands where the latest hit says.
     this.groundHover = entry ? null : ground;
     const key = entry ? entry.key : ground ? targetKey(ground.target) : null;
-    if (key === this.hoverKey) return;
+    if (key === this.hoverKey) {
+      if (ground !== null && ground.label !== previous?.label) this.callbacks.onHover(this.groundHitFor(ground));
+      return;
+    }
     this.hoverKey = key;
     this.refreshCursor();
     this.callbacks.onHover(entry ? this.hitFor(entry) : ground ? this.groundHitFor(ground) : null);

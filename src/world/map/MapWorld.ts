@@ -146,6 +146,9 @@ class MapWorld {
       this.rig.setFraming(frame.target, frame.height, { instant: true, fitWidth: frame.width, fill: MAP_FRAME_FILL });
       this.interaction.setSelected(null);
     }
+    // What lies under a resting pointer may have changed with the map (a tile explored now, other ground, another
+    // seed's map of the same size): asked again on the next frame, so its word and ring are the new map's.
+    this.interaction.refreshHover();
     this.loop.wake();
   }
 
