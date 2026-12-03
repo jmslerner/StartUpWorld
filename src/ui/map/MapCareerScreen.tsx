@@ -13,7 +13,8 @@ import { MAP_WORDS } from "../../world/map/mapWords";
 import type { MapSceneSource, MapViewState } from "../../world/map/mountMapWorld";
 import type { InteractableHit } from "../../world/types/handle";
 import type { InteractableTarget } from "../../world/types/interaction";
-import type { MapCity, MapScene } from "../../world/types/map";
+import type { MapCity, MapScene, MapWorldHandle } from "../../world/types/map";
+import { prefersReducedMotion } from "../../world/ui/environment";
 import { WorldBoundary } from "../../world/ui/WorldShell";
 import { careerHiringView } from "../careerHiring";
 import { officeMoveView } from "../careerPlan";
@@ -51,7 +52,7 @@ import { mapYearView } from "./mapYear";
 import { MapYearLines } from "./MapYearLines";
 import { OrdersPanel } from "./OrdersPanel";
 import { RivalMoves } from "./RivalMoves";
-import { beatLines, BEAT_MS, nextBeat } from "./rivalBeats";
+import { beatLines, BEAT_MS, beatsVisible, endsAtOnce, nextBeat, resumedPlayFrom, type BeatPace } from "./rivalBeats";
 import { RivalOffices } from "./RivalOffices";
 
 /** The 3D map, and three.js with it, loaded only once the map career's screen is up. */
@@ -62,10 +63,6 @@ const NO_VIEW: MapViewState = { status: "starting", handle: null };
 const NO_CITIES: readonly MapCity[] = [];
 
 type Tab = "plan" | "city" | "rivals";
-
-/** The player asked for less motion, now. */
-const reducedMotionNow = (): boolean =>
-  typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** The screen's one source of maps: the latest scene it was shown, told to the map world as it changes. */
 interface ShownScene extends MapSceneSource {
@@ -97,13 +94,10 @@ const shownScene = (): ShownScene => {
   };
 };
 
-/** The rivals' moves on show after End: the year as the player ended it, its plan, and how many moves are shown. */
-interface BeatPlay {
+/** The rivals' moves on show: the year as the player ended it, its plan, and how the moves are paced. */
+interface BeatPlay extends BeatPace {
   readonly from: MapCareerState;
   readonly draft: Plan;
-  readonly shown: number;
-  /** Skip, or reduced motion: every move at once, the report as soon as the year has ended. */
-  readonly skipped: boolean;
 }
 
 interface QuitProps {
@@ -134,7 +128,7 @@ const QuitDialog = ({ saved, busy, onSave, onAbandon, onKeep }: QuitProps) => {
           <button type="button" disabled={busy} onClick={onAbandon} className="rounded-lg bg-red-500/20 px-3 py-2 text-sm font-semibold text-red-400 hover:bg-red-500/30 disabled:opacity-40">
             Abandon game
           </button>
-          <button ref={keepRef} type="button" onClick={keep} className={PRIMARY}>
+          <button ref={keepRef} type="button" disabled={busy} onClick={keep} className={PRIMARY}>
             Keep playing
           </button>
         </div>
@@ -189,7 +183,10 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
   const [hover, setHover] = useState<string | null>(null);
   const [tile, setTile] = useState<number | null>(null);
   const viewRef = useRef<MapViewState>(NO_VIEW);
-  const selectRef = useRef<((target: InteractableTarget | null) => void) | null>(null);
+  // The stage's select, with the world it was handed over by: a reloaded view's new stage hands over its own.
+  const selectRef = useRef<{ readonly select: (target: InteractableTarget | null) => void; readonly handle: MapWorldHandle } | null>(null);
+  // The tile the page has selected, for re-applying it to a new world.
+  const tileRef = useRef<number | null>(null);
   const titleRef = useRef<HTMLHeadingElement | null>(null);
   const boxRef = useRef<HTMLDivElement | null>(null);
   const chipRef = useRef<HTMLDivElement | null>(null);
@@ -228,10 +225,13 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
   // ── The rivals' moves, one every BEAT_MS after End; the board shown is the one the last move shown left. ──
   const ready = beats.length;
   const yearDone = phase !== "rivals";
-  const visible = play === null ? 0 : play.skipped ? ready : Math.min(play.shown, ready);
-  if (play !== null && play.skipped && yearDone) setPlay(null);
+  const visible = play === null ? 0 : beatsVisible(play, ready);
+  if (play !== null && endsAtOnce(play, yearDone)) setPlay(null);
+  // A save resumed in the middle of the rivals' moves: the rest of them play as after End, the panels frozen.
+  const resumedFrom = resumedPlayFrom(phase, play !== null, state);
+  if (resumedFrom !== null && draft !== null) setPlay({ from: resumedFrom, draft, shown: 1, mode: prefersReducedMotion() ? "still" : "paced" });
   useEffect(() => {
-    if (play === null || play.skipped) return;
+    if (play === null || play.mode !== "paced") return;
     const timer = window.setTimeout(() => {
       const next = nextBeat(visible, ready, yearDone);
       setPlay(next === "over" ? null : { ...play, shown: Math.max(1, next) });
@@ -250,24 +250,45 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
     if (scene !== null) source.show(scene);
   }, [source, scene]);
   const onState = useCallback((next: MapViewState) => {
+    const before = viewRef.current.handle;
     viewRef.current = next;
     setView(next);
+    if (next.handle === before) return;
+    // Another world (the first, or one after "Reload 3D view"): the old stage's select is dead, and the page's tile is
+    // shown on the new one until the new stage hands over its own select.
+    selectRef.current = null;
+    const { handle } = next;
+    if (handle === null) return;
+    // A new world is told of before its first map is set, in the same call: the tile goes on once that call is done.
+    queueMicrotask(() => {
+      const picked = tileRef.current;
+      if (viewRef.current.handle === handle && selectRef.current === null && picked !== null) handle.setSelected({ kind: "tile", tile: picked });
+    });
   }, []);
   // The latest word the map gave, never one kept by target.
   const onHover = useCallback((hit: InteractableHit | null) => setHover(hit?.label ?? null), []);
   const onSelect = useCallback((target: InteractableTarget | null, select: (target: InteractableTarget | null) => void) => {
-    selectRef.current = select;
-    setTile(target !== null && target.kind === "tile" ? target.tile : null);
+    const handle = viewRef.current.handle;
+    // A view going away tells null with no world left: the page keeps its tile, for the next world.
+    if (handle === null) return;
+    selectRef.current = { select, handle };
+    const tile = target !== null && target.kind === "tile" ? target.tile : null;
+    tileRef.current = tile;
+    setTile(tile);
   }, []);
   /** Select a tile from the page: through the map's own select once it has handed one over, else here and on the world. */
   const pickTile = useCallback((picked: number) => {
     const target: InteractableTarget = { kind: "tile", tile: picked };
-    const select = selectRef.current;
-    if (select !== null) {
-      select(target);
+    const held = selectRef.current;
+    const handle = viewRef.current.handle;
+    if (held !== null && held.handle === handle) {
+      held.select(target);
       return;
     }
-    viewRef.current.handle?.setSelected(target);
+    // No select from this world yet: the tile is picked here, shown on the world now if there is one, else on the
+    // next one as it comes (onState).
+    handle?.setSelected(target);
+    tileRef.current = picked;
     setTile(picked);
   }, []);
 
@@ -371,9 +392,13 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
     void game.playYear();
     // The player's End is taken at once (or failed, and the crash screen shows); the rivals then move in their own time.
     if (store.getState().phase !== "rivals") return;
-    setPlay({ from, draft: ending, shown: 1, skipped: reducedMotionNow() });
+    setPlay({ from, draft: ending, shown: 1, mode: prefersReducedMotion() ? "still" : "paced" });
   }, [store, play]);
-  const onSkip = useCallback(() => setPlay((now) => (now === null ? null : { ...now, skipped: true })), []);
+  const onSkip = useCallback(() => setPlay((now) => (now === null ? null : { ...now, mode: "skipped" })), []);
+  // Reduced motion: every move was on show at once, and stays until the player has read them.
+  const onContinue = useCallback(() => {
+    if (store.getState().phase !== "rivals") setPlay(null);
+  }, [store]);
   const onCloseReport = useCallback(() => {
     if (fullReport) titleRef.current?.focus({ preventScroll: true });
     setFullReport(false);
@@ -381,7 +406,9 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
   }, [closeReport, fullReport]);
   const showFullReport = useCallback(() => setFullReport(true), []);
   const closeHelp = useCallback(() => setHelpOpen(false), []);
-  const keepPlaying = useCallback(() => setQuitOpen(false), []);
+  const keepPlaying = useCallback(() => {
+    if (!leaving) setQuitOpen(false);
+  }, [leaving]);
   const saveAndLeave = useCallback(async () => {
     if (leaving) return;
     setLeaving(true);
@@ -454,7 +481,12 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
               {hover}
             </div>
           )}
-          {play !== null && <RivalMoves beats={beatsShown} year={words.when(play.from.turn)} onSkip={onSkip} stripRef={stripRef} />}
+          {play !== null &&
+            (play.mode === "still" ? (
+              <RivalMoves beats={beatsShown} year={words.when(play.from.turn)} action="Continue" ready={yearDone} onAction={onContinue} stripRef={stripRef} />
+            ) : (
+              <RivalMoves beats={beatsShown} year={words.when(play.from.turn)} action="Skip" ready onAction={onSkip} stripRef={stripRef} />
+            ))}
         </div>
 
         <aside aria-label="Your company" className="flex w-[380px] shrink-0 flex-col gap-2 xl:w-[420px]">

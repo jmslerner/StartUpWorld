@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { MAP_CAREER } from "../../config";
 import type { CompanyId } from "../../engine/types";
+import { actionBlocker } from "../../map";
 import type { MapCareerState, MapEvent } from "../../map";
+import { opening } from "../../map/testKit";
 import type { RivalBeat } from "../../state/mapStore";
-import { beatLines, nextBeat } from "./rivalBeats";
+import { beatLines, beatsVisible, endsAtOnce, nextBeat, playerToMove, resumedPlayFrom } from "./rivalBeats";
 import { board, cityName } from "./testBoard";
 
 // On the board the player has seen city 0 (its home) and city 3, never cities 1 and 2. Seat 1 is Zipp, seat 2
@@ -77,5 +80,47 @@ describe("the rivals' moves, one beat at a time", () => {
   it("with every move on show, it waits for the year to end, then is over", () => {
     expect(nextBeat(2, 2, false)).toBe(2);
     expect(nextBeat(3, 3, true)).toBe("over");
+  });
+});
+
+describe("how the rivals' moves are paced", () => {
+  it("paced, they come one at a time; skipped or held still, all that are ready show at once", () => {
+    expect(beatsVisible({ shown: 1, mode: "paced" }, 3)).toBe(1);
+    expect(beatsVisible({ shown: 5, mode: "paced" }, 2)).toBe(2);
+    expect(beatsVisible({ shown: 1, mode: "skipped" }, 3)).toBe(3);
+    expect(beatsVisible({ shown: 1, mode: "still" }, 3)).toBe(3);
+  });
+
+  it("a skip ends as soon as the year has; held still (reduced motion), it waits for Continue", () => {
+    expect(endsAtOnce({ shown: 1, mode: "skipped" }, true)).toBe(true);
+    expect(endsAtOnce({ shown: 1, mode: "skipped" }, false)).toBe(false);
+    expect(endsAtOnce({ shown: 1, mode: "still" }, true)).toBe(false);
+    expect(endsAtOnce({ shown: 3, mode: "paced" }, true)).toBe(false);
+  });
+});
+
+describe("a year resumed in the rivals' hands", () => {
+  // opening(): the player has ended its turn and the first rival is to move, as a save made mid-year holds it.
+  it("starts the rivals' moves from the resumed board, the panels shown as the player ended its turn", () => {
+    const resumed = opening();
+    const from = resumedPlayFrom("rivals", false, resumed);
+    expect(from).not.toBeNull();
+    expect(from?.map.turnOrder[from.map.mover]).toBe(0);
+    expect(from?.companies).toBe(resumed.companies);
+  });
+
+  it("starts nothing while a play is on show, while planning, or with no board", () => {
+    expect(resumedPlayFrom("rivals", true, opening())).toBeNull();
+    expect(resumedPlayFrom("planning", false, opening())).toBeNull();
+    expect(resumedPlayFrom("rivals", false, null)).toBeNull();
+  });
+
+  it("the panels' board says no order is the rivals' move, and the store's board is untouched", () => {
+    const resumed = opening();
+    const mover = resumed.map.mover;
+    const scout = { kind: "scout", tile: resumed.map.cities[0]?.tile ?? 0 } as const;
+    expect(actionBlocker(resumed, 0, scout, MAP_CAREER)).toBe("It is not this company's move.");
+    expect(actionBlocker(playerToMove(resumed), 0, scout, MAP_CAREER)).not.toBe("It is not this company's move.");
+    expect(resumed.map.mover).toBe(mover);
   });
 });

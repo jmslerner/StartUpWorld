@@ -1,6 +1,6 @@
 /**
- * How to play the map career: seven sections on the map, then the career's own, less the 3D office and the market,
- * which the map career does not show. Every number comes from the config's `map` block, so the text stays true after
+ * How to play the map career: seven sections on the map, then the career's own, less the 3D office, the market and
+ * sound, which the map career does not have, and with its year told as the map career plays it. Every number comes from the config's `map` block, so the text stays true after
  * tuning. The first screen shows it, so it takes nothing from src/map but types (cityWords.ts does the same).
  */
 import type { MapCareerConfig } from "../../config";
@@ -10,8 +10,14 @@ import type { HelpSection } from "../careerHelp";
 import { percent } from "../format";
 import { bonusWords, cityTypeName } from "./cityWords";
 
-/** The career's sections the map career leaves out. */
-const NOT_ON_THE_MAP = new Set(["The 3D office", "The market"]);
+/** The career's sections the map career leaves out: its screen has no 3D office, no market and no sound. */
+const NOT_ON_THE_MAP = new Set(["The 3D office", "The market", "Sound"]);
+
+/** The career's year, as the map career plays it: orders first, then the plan, then the rivals one after the other. */
+const MAP_YEAR: HelpSection = {
+  title: "One year at a time",
+  text: "Each year you give your orders, which happen at once, and set your plan: split your people between three jobs, set a marketing budget and a price. Then press End: your rivals take their orders one after the other, the year plays out, and you read the annual report. A year may open with a news card; you see it before you plan.",
+};
 
 const CITY_TYPES: readonly CityType[] = ["consumerMetro", "techValley", "financeHub", "universityTown", "powerTown", "offshoreHub"];
 
@@ -70,5 +76,8 @@ export const mapHelp = (config: MapCareerConfig): readonly HelpSection[] => {
       text: `Each branch pays rent every year: ${years(offices.rentSalaryYears)} of a salary${rentByCity === "" ? "" : `, ${rentByCity}`}. Your headquarters pays none. From ${compute.firstYear}, your users cost compute every year${computeShares}${cheapCompute.length === 0 ? "" : `; an office in ${anyOf(cheapCompute)} makes it cheaper`}. The year's report shows both, and your users won and lost city by city.`,
     },
   ];
-  return [...map, ...careerHelp(config).filter((section) => !NOT_ON_THE_MAP.has(section.title))];
+  const career = careerHelp(config)
+    .filter((section) => !NOT_ON_THE_MAP.has(section.title))
+    .map((section) => (section.title === MAP_YEAR.title ? MAP_YEAR : section));
+  return [...map, ...career];
 };

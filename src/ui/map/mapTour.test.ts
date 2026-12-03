@@ -13,10 +13,13 @@ describe("the map career's start tour", () => {
     expect(steps.find((step) => step.id === "office")).toMatchObject({ target: "orders", title: "Orders" });
   });
 
-  it("End is reworded for the rivals' moves; the career's other steps are its own", () => {
+  it("End is reworded for the rivals' moves, and the report names no phone's tab; the career's other steps are its own", () => {
     expect(steps.find((step) => step.id === "end")?.text).toBe("When your orders and plan look right, press End. Your rivals move, then the year plays out.");
+    const report = steps.find((step) => step.id === "report")?.text ?? "";
+    expect(report).toContain("Last report");
+    expect(report).not.toMatch(/phone|Report tab/);
     const career = tourSteps(MAP_CAREER, { office: false });
-    for (const id of ["goal", "team", "money", "cash", "report", "done"]) {
+    for (const id of ["goal", "team", "money", "cash", "done"]) {
       expect(steps.find((step) => step.id === id)).toEqual(career.find((step) => step.id === id));
     }
   });

@@ -5,8 +5,8 @@
  * read in the board the move left.
  */
 import { citySeen } from "../../map";
-import type { MapEvent } from "../../map";
-import type { RivalBeat } from "../../state/mapStore";
+import type { MapCareerState, MapEvent } from "../../map";
+import type { MapPhase, RivalBeat } from "../../state/mapStore";
 import { PLAYER_ID } from "../../state/player";
 import { money } from "../format";
 
@@ -57,3 +57,34 @@ export const beatLines = (beat: RivalBeat): readonly string[] => {
  */
 export const nextBeat = (shown: number, ready: number, yearDone: boolean): number | "over" =>
   shown < ready ? shown + 1 : yearDone ? "over" : shown;
+
+/**
+ * How the rivals' moves are on show: "paced", one more every BEAT_MS; "skipped", every one at once and over as soon as
+ * the year has ended; "still" (reduced motion), every one at once, held until the player presses Continue.
+ */
+export interface BeatPace {
+  readonly shown: number;
+  readonly mode: "paced" | "skipped" | "still";
+}
+
+/** How many of the `ready` moves are on show. */
+export const beatsVisible = (pace: BeatPace, ready: number): number => (pace.mode === "paced" ? Math.min(pace.shown, ready) : ready);
+
+/** A skip is over once the year has ended; nothing else ends without its beat or the player's Continue. */
+export const endsAtOnce = (pace: BeatPace, yearDone: boolean): boolean => pace.mode === "skipped" && yearDone;
+
+/**
+ * The board as the panels show it while the rivals move on a resumed year: the store's, with the player to move again,
+ * so the frozen orders read as the player left them, not "It is not this company's move." For showing only.
+ */
+export const playerToMove = (state: MapCareerState): MapCareerState => {
+  const mover = state.map.turnOrder.indexOf(PLAYER_ID);
+  return mover < 0 ? state : { ...state, map: { ...state.map, mover } };
+};
+
+/**
+ * A year the screen finds in the rivals' hands with nothing on show (a save resumed in the middle of their moves): the
+ * board its panels freeze on while the rest of the rivals' moves play; null when no play is to start.
+ */
+export const resumedPlayFrom = (phase: MapPhase, playing: boolean, state: MapCareerState | null): MapCareerState | null =>
+  phase === "rivals" && !playing && state !== null ? playerToMove(state) : null;

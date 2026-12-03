@@ -34,6 +34,7 @@ export const mapTourSteps = (config: MapCareerConfig): readonly TourStep[] => {
   return tourSteps(config, { office: false }).flatMap((step): TourStep[] => {
     if (step.id === "goal") return [step, city, office];
     if (step.id === "end") return [{ ...step, text: "When your orders and plan look right, press End. Your rivals move, then the year plays out." }];
+    if (step.id === "report") return [{ ...step, text: "The report shows the users you won, city by city, your cash and what your rivals did. Open it again any time with Last report." }];
     return [step];
   });
 };
