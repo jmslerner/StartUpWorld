@@ -1,0 +1,198 @@
+/**
+ * The orders panel's view (docs/map-career-rules.md, B2 and B7): what the selected tile offers, the funding orders, the
+ * poaches, what this year has taken so far and where the plan leaves the cash. Each order is the rules' own action with
+ * its reason when blocked (`actionBlocker`, word for word) and the question to ask first. Only what the player has seen
+ * is named.
+ */
+import { MAP_CAREER } from "../../config";
+import type { MapCareerConfig } from "../../config";
+import { listingOf, rulesForTurn } from "../../engine/career";
+import { poachChance, raiseAmount, valuationOf } from "../../engine/formulas";
+import type { Company, CompanyId, Plan } from "../../engine/types";
+import { actionBlocker, branchesOf, campaignCost, climateFor, mapViewFor, openingCost, orderBudget, projectYear } from "../../map";
+import type { MapAction, MapCareerState, MapEvent, TileIndex, YearBook } from "../../map";
+import { branchRent } from "../../map";
+import { PLAYER_ID } from "../../state/player";
+import { money, percent } from "../format";
+import { seenCityOn } from "./mapCity";
+
+export interface OrderOption {
+  /** "open:3", "close:3", "campaign:3", "scout:417", "poach:2", "raise:20", "list". */
+  readonly key: string;
+  readonly action: MapAction;
+  readonly label: string;
+  readonly detail: string;
+  /** actionBlocker's words, or null. */
+  readonly blocked: string | null;
+  /** The question asked first; null for a free order. */
+  readonly confirm: string | null;
+}
+
+export interface OrdersView {
+  readonly left: number;
+  readonly budget: number;
+  /** For the selected tile: scout, and open, close and campaign for a city on it. */
+  readonly here: readonly OrderOption[];
+  /** Raise 10, 20, 30%; go public. */
+  readonly funding: readonly OrderOption[];
+  /** One per rival still in the game. */
+  readonly poach: readonly OrderOption[];
+  /** This year's orders so far, in words. */
+  readonly taken: readonly string[];
+  readonly cash: { readonly projected: number; readonly warning: string | null };
+}
+
+const UNDONE = "It cannot be undone.";
+
+/** The events of a year's book, in words. Settings and the end of a turn are not orders. */
+const takenWords = (state: MapCareerState, events: readonly MapEvent[]): string[] => {
+  const city = (event: MapEvent): string => state.map.cities[event.cityId as number]?.name ?? "a city";
+  const rival = (event: MapEvent): string => state.companies[event.targetId as number]?.name ?? "a rival";
+  return events.flatMap((event): string[] => {
+    switch (event.kind) {
+      case "scouted":
+        return ["Scouted round a tile"];
+      case "officeOpened":
+        return [`Opened an office in ${city(event)}`];
+      case "officeClosed":
+        return [`Closed the ${city(event)} office`];
+      case "campaign":
+        return [`Ran a campaign in ${city(event)}`];
+      case "poachWon":
+        return [`Poached someone from ${rival(event)}`];
+      case "poachLost":
+        return [`Tried to poach from ${rival(event)}, and failed`];
+      case "raised":
+        return [`Raised money: sold ${event.percent as number}% of the company`];
+      case "listed":
+        return ["Took the company public"];
+      default:
+        return [];
+    }
+  });
+};
+
+export const ordersView = (
+  state: MapCareerState,
+  draft: Plan,
+  tile: TileIndex | null,
+  config: MapCareerConfig = MAP_CAREER,
+): OrdersView => {
+  const rules = rulesForTurn(config, state.turn);
+  const view = mapViewFor(state, PLAYER_ID);
+  const self = state.companies[PLAYER_ID] as Company;
+  const book = state.map.books[PLAYER_ID] as YearBook;
+  const option = (key: string, action: MapAction, label: string, detail: string, confirm: string | null): OrderOption => ({
+    key,
+    action,
+    label,
+    detail,
+    blocked: actionBlocker(state, PLAYER_ID, action, config),
+    confirm,
+  });
+
+  const here: OrderOption[] = [];
+  if (tile !== null) {
+    here.push(
+      option(
+        `scout:${tile}`,
+        { kind: "scout", tile },
+        "Scout round this tile",
+        `Takes an order, no cash. Shows the ground within ${config.map.fog.scoutRadius} hexes of it, up to ${config.map.fog.scoutRange} hexes from an office.`,
+        null,
+      ),
+    );
+    const city = seenCityOn(state, view, tile);
+    if (city !== null) {
+      const office = view.offices.find((own) => own.companyId === PLAYER_ID && own.cityId === city.id);
+      if (office === undefined) {
+        const cost = openingCost(state, PLAYER_ID, config);
+        const branches = branchesOf(state.map, PLAYER_ID).length;
+        here.push(
+          option(
+            `open:${city.id}`,
+            { kind: "openOffice", cityId: city.id },
+            `Open an office in ${city.name}`,
+            `${money(cost)}, then ${money(branchRent(state, city.id, config))} a year in rent; one person staffs it. ` +
+              `An office costs more with each branch${branches > 0 ? `: you have ${branches}` : ""}.`,
+            `Open an office in ${city.name} for ${money(cost)}? ${UNDONE}`,
+          ),
+        );
+      } else {
+        if (!office.hq) {
+          here.push(
+            option(
+              `close:${city.id}`,
+              { kind: "closeOffice", cityId: city.id },
+              `Close the ${city.name} office`,
+              "Refunds nothing; its person goes back to work next year.",
+              `Close the ${city.name} office? It refunds nothing; its person goes back to work next year. ${UNDONE}`,
+            ),
+          );
+        }
+        const cost = campaignCost(state, config);
+        here.push(
+          option(
+            `campaign:${city.id}`,
+            { kind: "campaign", cityId: city.id },
+            `Run a campaign in ${city.name}`,
+            `${money(cost)} for the year. Wins you more of the market round ${city.name}.`,
+            `Run a campaign in ${city.name} for ${money(cost)}? ${UNDONE}`,
+          ),
+        );
+      }
+    }
+  }
+
+  const valuation = valuationOf(self.users, self.hype, climateFor(state, PLAYER_ID, config), rules);
+  const funding: OrderOption[] = rules.raise.options.map((percentSold) => {
+    const amount = raiseAmount(valuation, percentSold);
+    return option(
+      `raise:${percentSold}`,
+      { kind: "raise", percent: percentSold },
+      `Raise money: sell ${percentSold}%`,
+      `Brings ${money(amount)}. One of your people spends the year on it, and investors get a seat on your board.`,
+      `Sell ${percentSold}% of the company for ${money(amount)}? ${UNDONE}`,
+    );
+  });
+  const listing = listingOf(self, climateFor(state, PLAYER_ID, config), rules);
+  funding.push(
+    option(
+      "list",
+      { kind: "goPublic" },
+      "Go public",
+      `Lists the company and brings ${money(listing.amount)}.`,
+      `Go public and bring in ${money(listing.amount)}? ${UNDONE}`,
+    ),
+  );
+
+  const poach: OrderOption[] = state.companies
+    .filter((rival) => rival.id !== PLAYER_ID && rival.out === null)
+    .map((rival) => {
+      const cost = rules.poach.cost;
+      return option(
+        `poach:${rival.id}`,
+        { kind: "poach", targetId: rival.id as CompanyId },
+        `Poach from ${rival.name}`,
+        `${money(cost)}, win or lose. ${percent(poachChance(self.hype, rival.hype, rules))} to win one of their people, who joins next year.`,
+        `Try to poach from ${rival.name} for ${money(cost)}? ${UNDONE}`,
+      );
+    });
+
+  const projected = projectYear(state, PLAYER_ID, draft, config).cash;
+  return {
+    left: state.map.ordersLeft[PLAYER_ID] as number,
+    budget: orderBudget(state.map, PLAYER_ID, config),
+    here,
+    funding,
+    poach,
+    taken: takenWords(state, book.events),
+    cash: {
+      projected,
+      warning:
+        projected < 0
+          ? `This plan ends the year at ${money(projected).replace("-", "−")}. Below $0 the company needs its one rescue.`
+          : null,
+    },
+  };
+};

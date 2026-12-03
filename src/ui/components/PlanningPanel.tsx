@@ -56,11 +56,13 @@ interface PlanningPanelProps {
   career?: boolean;
   /** A career's hiring words. The race never passes it. */
   hiring?: CareerHiringView | null;
+  /** The map career: raising money, going public and poaching are orders there, so the plan leaves them out. */
+  mapOrders?: boolean;
   onChange: (plan: Plan) => void;
 }
 
 /** The player's plan for the coming quarter or year. What it is projected to do is shown by ProjectionCard. */
-export const PlanningPanel = ({ company, turn, draft, view, config, words, listing, career, hiring, onChange }: PlanningPanelProps) => {
+export const PlanningPanel = ({ company, turn, draft, view, config, words, listing, career, hiring, mapOrders, onChange }: PlanningPanelProps) => {
   const { projection } = view;
   // Where people moved by the career's "+" came from, for this year only.
   const [moves, setMoves] = useState<{ turn: number; notes: MoveNotes }>({ turn, notes: NO_MOVES });
@@ -203,48 +205,52 @@ export const PlanningPanel = ({ company, turn, draft, view, config, words, listi
         )}
       </div>
 
-      {/* ── Raise ── */}
-      <div className="mt-4 border-t border-white/5 pt-3">
-        <div className="mb-1.5 text-sm text-gray-100">Raise money</div>
-        <Segmented
-          label="Raise money"
-          selected={draft.raisePercent}
-          onSelect={(option) => onChange(setRaise(company, draft, option))}
-          options={[
-            { key: 0, label: "No raise" },
-            ...view.raise.options.map((option) => ({ key: option.percent, label: `Sell ${option.percent}%`, sub: money(option.amount), disabled: view.raise.blocked !== null, title: view.raise.blockedText ?? undefined })),
-          ]}
-        />
-        <p className={`${HINT} mt-1.5`}>
-          {view.raise.blockedText ??
-            (chosenRaise !== undefined
-              ? `Leaves you ${percent(chosenRaise.equityAfter)} and gives investors a seat (board ${company.founderSeats}–${chosenRaise.investorSeatsAfter}). One of your people spends the ${words.period} on it. No raise for the ${plural(config.raise.cooldownTurns, words.period, words.periods)} after.`
-              : `Priced on a ${money(view.raise.valuation)} valuation. Every raise adds an investor to your board.`)}
-        </p>
-      </div>
+      {mapOrders !== true && (
+        <>
+          {/* ── Raise ── */}
+          <div className="mt-4 border-t border-white/5 pt-3">
+            <div className="mb-1.5 text-sm text-gray-100">Raise money</div>
+            <Segmented
+              label="Raise money"
+              selected={draft.raisePercent}
+              onSelect={(option) => onChange(setRaise(company, draft, option))}
+              options={[
+                { key: 0, label: "No raise" },
+                ...view.raise.options.map((option) => ({ key: option.percent, label: `Sell ${option.percent}%`, sub: money(option.amount), disabled: view.raise.blocked !== null, title: view.raise.blockedText ?? undefined })),
+              ]}
+            />
+            <p className={`${HINT} mt-1.5`}>
+              {view.raise.blockedText ??
+                (chosenRaise !== undefined
+                  ? `Leaves you ${percent(chosenRaise.equityAfter)} and gives investors a seat (board ${company.founderSeats}–${chosenRaise.investorSeatsAfter}). One of your people spends the ${words.period} on it. No raise for the ${plural(config.raise.cooldownTurns, words.period, words.periods)} after.`
+                  : `Priced on a ${money(view.raise.valuation)} valuation. Every raise adds an investor to your board.`)}
+            </p>
+          </div>
 
-      {/* ── Go public: a career only ── */}
-      {listing !== null && (
-        <div className="mt-4 border-t border-white/5 pt-3">
-          <div className="mb-1.5 text-sm text-gray-100">Go public</div>
-          <GoPublicRow listing={listing} company={company} draft={draft} onChange={onChange} />
-        </div>
+          {/* ── Go public: a career only ── */}
+          {listing !== null && (
+            <div className="mt-4 border-t border-white/5 pt-3">
+              <div className="mb-1.5 text-sm text-gray-100">Go public</div>
+              <GoPublicRow listing={listing} company={company} draft={draft} onChange={onChange} />
+            </div>
+          )}
+
+          {/* ── Poach ── */}
+          <div className="mt-4 border-t border-white/5 pt-3">
+            <div className="mb-1.5 text-sm text-gray-100">Poach from a rival</div>
+            <Segmented
+              label="Poach from a rival"
+              selected={draft.poachTarget ?? -1}
+              onSelect={(id) => onChange({ ...draft, poachTarget: id === -1 ? null : id })}
+              options={[
+                { key: -1, label: "Nobody" },
+                ...view.poach.options.map((option) => ({ key: option.id, label: option.name, sub: option.allowed ? `${percent(option.chance)} odds` : "too small", disabled: !option.allowed, title: option.reason ?? undefined })),
+              ]}
+            />
+            <p className={`${HINT} mt-1.5`}>{money(view.poach.cost)} an attempt, win or lose. If it works, one of their people joins you next {words.period}.</p>
+          </div>
+        </>
       )}
-
-      {/* ── Poach ── */}
-      <div className="mt-4 border-t border-white/5 pt-3">
-        <div className="mb-1.5 text-sm text-gray-100">Poach from a rival</div>
-        <Segmented
-          label="Poach from a rival"
-          selected={draft.poachTarget ?? -1}
-          onSelect={(id) => onChange({ ...draft, poachTarget: id === -1 ? null : id })}
-          options={[
-            { key: -1, label: "Nobody" },
-            ...view.poach.options.map((option) => ({ key: option.id, label: option.name, sub: option.allowed ? `${percent(option.chance)} odds` : "too small", disabled: !option.allowed, title: option.reason ?? undefined })),
-          ]}
-        />
-        <p className={`${HINT} mt-1.5`}>{money(view.poach.cost)} an attempt, win or lose. If it works, one of their people joins you next {words.period}.</p>
-      </div>
 
       {/* ── Lay off ── */}
       <div className="mt-4 border-t border-white/5 pt-3">
