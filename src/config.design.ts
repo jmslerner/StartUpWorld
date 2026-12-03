@@ -1349,6 +1349,7 @@ export const MAP_DESIGN: MapRules = {
     tries: 50,
   },
   fog: { startRadius: 4, scoutRange: 8, scoutRadius: 3 },
+  homeChoice: { radius: 8, most: 4, viewRadius: 3 },
   reach: { hqRadius: 3, branchRadius: 2, presenceFalloff: 0.7 },
   offices: { expansionRange: 10, openSalaryYears: 1, openGrowth: 0.5, rentSalaryYears: 0.5, staff: 1 },
   orders: { base: 3, perBranch: 1, max: 8 },

@@ -196,10 +196,18 @@ The owner confirmed rulings 16 to 20 on 1 Dec 2026.
     users among those the rules let it poach (ties: higher quality, lower seat), then the baseline's orders. A pilot is
     flagged when it wins more than the baseline bot by more than `sim.loopholeMargin`, on the same seeds. The
     never-expands pilot is a target, not a flag. (the owner, 1 Dec 2026)
+30. The home choice. The player (seat 0, the first startup) is offered its generator home and then the free cities
+    nearest it: a city is free when it is no company's home and none of the Incumbent's branch cities, and is offered
+    when it lies within `homeChoice.radius` hexes of the generator's home, nearest first (the lower id on a tie), the
+    whole offer cut to `homeChoice.most` cities. While choosing, the player sees `homeChoice.viewRadius` hexes round
+    each city offered and nothing else, so no rival's home is in view. Once it has chosen, what it saw stays seen: its
+    fog is the opening fog with that ground raised to at least seen. A career with no home chosen takes the
+    generator's home, as the simulator's pilots do, and is the career it was before the choice existed.
+    (the owner, 3 Dec 2026)
 
 ## Numbers added to B18
 
-Seven numbers are not in the design's table (B18) and were added so that the rules above have a number to read.
+Ten numbers are not in the design's table (B18) and were added so that the rules above have a number to read.
 
 | Number | Value | Why |
 |---|---|---|
@@ -209,6 +217,9 @@ Seven numbers are not in the design's table (B18) and were added so that the rul
 | `sim.leaderYear` | 2010 | The year whose leader is checked against `leaderHoldsBelow`: the career's own year, kept so the map's simulator reads the same checkpoint. |
 | `baseline.minWorkers` | 3 | The fewest people the baseline bot keeps at work when it opens a branch (ruling 22). With three at work its 40/40/20 split still has a recruiter, so it keeps hiring; with two it had none and never hired again (finding 4). |
 | `cpu.campaignGain` | 0.5 | The share of a contested pool that a campaign's score counts as won (ruling 27). B14 writes "x 0.5" in the text of its campaign score; it is a number, so it lives in the config. |
+| `homeChoice.radius` | 8 | How far from the generator's home a city may lie and still be offered as the player's home (ruling 30). The design says the player may choose a home, not how far from the one it is given. |
+| `homeChoice.most` | 4 | The most cities offered, the generator's home among them (ruling 30). |
+| `homeChoice.viewRadius` | 3 | The hexes the player sees round each city offered while choosing (ruling 30). Cities stand at least `cities.minSpacing` 5 apart, so no city but those offered is in view. |
 | `cpu.scoutBelowCities` | 2 | A rival scouts while fewer seen cities than this are open to it (ruling 26). B14 writes "fewer than 2 seen cities" in the text of its scout score; it is a number, so it lives in the config. |
 
 ## What Phase 1 found, left for Phase 2

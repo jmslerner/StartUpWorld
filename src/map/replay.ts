@@ -13,7 +13,7 @@ export const replayMapCareer = (
   record: MapCareerRecord,
   config: MapCareerConfig = MAP_CAREER,
 ): { state: MapCareerState; logs: readonly MapYearLog[] } => {
-  let state = createMapCareer(record.setup, record.seed, config);
+  let state = createMapCareer(record.setup, record.seed, config, record.home);
   const logs: MapYearLog[] = [];
   for (const actions of record.years) {
     if (state.outcome !== null) break;

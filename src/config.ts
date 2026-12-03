@@ -1400,6 +1400,8 @@ export interface MapRules {
     readonly fairnessRange: number; readonly contestedRadius: number; readonly contestedWeight: number;
     readonly maxSpread: number; readonly tries: number };
   readonly fog: { readonly startRadius: number; readonly scoutRange: number; readonly scoutRadius: number };
+  /** The player's choice of home: the cities offered lie within `radius` of the generator's, at most `most`; the view reaches `viewRadius` round each. */
+  readonly homeChoice: { readonly radius: number; readonly most: number; readonly viewRadius: number };
   readonly reach: { readonly hqRadius: number; readonly branchRadius: number; readonly presenceFalloff: number };
   readonly offices: { readonly expansionRange: number; readonly openSalaryYears: number; readonly openGrowth: number;
     readonly rentSalaryYears: number; readonly staff: number };
@@ -1452,6 +1454,7 @@ export const MAP_CAREER: MapCareerConfig = {
       tries: 400, // about one map in a hundred falls back to the fairest draw, where one in two did at 50
     },
     fog: { startRadius: 4, scoutRange: 8, scoutRadius: 3 },
+    homeChoice: { radius: 8, most: 4, viewRadius: 3 },
     reach: { hqRadius: 3, branchRadius: 2, presenceFalloff: 0.7 },
     offices: { expansionRange: 10, openSalaryYears: 1, openGrowth: 0.5, rentSalaryYears: 0.5, staff: 1 },
     orders: { base: 3, perBranch: 1, max: 8 },

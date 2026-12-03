@@ -8,8 +8,9 @@ import type { MapCareerConfig } from "../config";
 import { splitByWeights } from "../engine/formulas";
 import { createGame } from "../engine/setup";
 import type { Company, GameSetup, GameState } from "../engine/types";
-import { freshFog } from "./fog";
+import { freshFog, revealed } from "./fog";
 import { generateMap, incumbentBranchCities } from "./generate";
+import { choiceView, homeChoiceOf } from "./home";
 import { presenceOf } from "./reach";
 import type { City, Generated, MapCareerState, MapGrid, MapState, Office, YearBook } from "./types";
 
@@ -80,9 +81,15 @@ export const buildMapState = (
 /**
  * A new map career: the career's opening state for the setup, on the seed's map. The Incumbent takes the first home
  * and its branch cities, and the startups the other three homes in seat order. Refuses any setup but one Incumbent
- * and three startups.
+ * and three startups. With a `home`, the player's HQ (seat 0) is there instead of in the generator's city, and the
+ * player has seen the ground it was shown while choosing; a city that is not offered is refused.
  */
-export const createMapCareer = (setup: GameSetup, seed: number, config: MapCareerConfig = MAP_CAREER): MapCareerState => {
+export const createMapCareer = (
+  setup: GameSetup,
+  seed: number,
+  config: MapCareerConfig = MAP_CAREER,
+  home?: number,
+): MapCareerState => {
   const incumbents = setup.seats.filter((seat) => seat.archetype === "incumbent").length;
   const startups = setup.seats.filter((seat) => seat.archetype === "startup").length;
   if (setup.seats.length !== 4 || incumbents !== 1 || startups !== 3) {
@@ -93,6 +100,9 @@ export const createMapCareer = (setup: GameSetup, seed: number, config: MapCaree
   const [incumbentHome, ...startupHomes] = homes;
   if (incumbentHome === undefined) throw new Error("The map has no home for the Incumbent.");
 
+  const choice = home === undefined ? null : homeChoiceOf(setup, seed, config);
+  if (home !== undefined && !choice?.candidates.includes(home)) throw new Error("That city cannot be your home.");
+
   const offices: Office[] = [];
   let startup = 0;
   for (const company of game.companies) {
@@ -102,12 +112,16 @@ export const createMapCareer = (setup: GameSetup, seed: number, config: MapCaree
         offices.push({ companyId: company.id, cityId, hq: false, openedTurn: 1 });
       }
     } else {
-      const home = startupHomes[startup];
-      if (home === undefined) throw new Error(`The map has no home for ${company.name}.`);
-      offices.push({ companyId: company.id, cityId: home, hq: true, openedTurn: 1 });
+      const generatedHome = startupHomes[startup];
+      if (generatedHome === undefined) throw new Error(`The map has no home for ${company.name}.`);
+      const cityId = company.id === 0 && home !== undefined ? home : generatedHome;
+      offices.push({ companyId: company.id, cityId, hq: true, openedTurn: 1 });
       startup += 1;
     }
   }
   const generated: Generated = { spread, tries, fallback: spread > config.map.homes.maxSpread };
-  return buildMapState(game, { grid, cities, offices, generated }, config);
+  const built = buildMapState(game, { grid, cities, offices, generated }, config);
+  if (choice === null) return built;
+  const seen = revealed(built.map.fog[0] as Uint8Array, choiceView(built, choice, config), 1);
+  return { ...built, map: { ...built.map, fog: built.map.fog.map((own, id) => (id === 0 ? seen : own)) } };
 };

@@ -129,6 +129,8 @@ export interface MapYearLog {
 export interface MapCareerRecord {
   readonly setup: GameSetup;
   readonly seed: number;
+  // The city the player chose for its HQ; absent: the generator's.
+  readonly home?: number;
   // Per year, by company id. null = the company keeps last year's settings and ends its turn.
   readonly years: readonly (readonly (readonly MapAction[] | null)[])[];
 }

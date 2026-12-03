@@ -30,6 +30,8 @@ export { CITY_NAMES } from "./cityNames";
 export { bonusFactor, branchesOf, citiesInRange, cityOf, demandReached, hasBonus, officeRadius, officesOf, presenceOf, sharedCities } from "./reach";
 export { citySeen, freshFog, refreshView, revealed, scoutBlocker, scouted } from "./fog";
 export { mapViewFor } from "./view";
+export { choiceView, homeChoiceOf, homePreview } from "./home";
+export type { HomeChoice } from "./home";
 export { buildMapState, createMapCareer, emptyBook } from "./setup";
 export { branchRent, campaignCost, climateFor, computeOf, offWork, openingCost, orderBudget, rentOf, yearNewUsers } from "./money";
 export { actionBlocker, actionSeed, applyAction } from "./actions";
