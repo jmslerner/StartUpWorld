@@ -48,8 +48,11 @@ Phases 1 and 2 settled them.
   `src/ui/careerTour.ts` (two more targets); `src/ui/components/PlanningPanel.tsx`, `QuarterReport.tsx`,
   `YearSummary.tsx`, `HowToPlay.tsx` (one optional prop each); `src/ui/screens/EndScreen.tsx` (its body split into an
   exported view); `src/world/mountWorld.ts`, `src/world/map/mountMapWorld.ts` (one shared guard);
-  `src/ui/screens/NewGameScreen.tsx`, `src/App.tsx`, `src/main.tsx` (routing). `scripts/office-check.mjs` changes two
-  selectors only: on a desktop, today's career is now "Classic career" (A1, decision 6), and that check runs on one.
+  `src/ui/screens/NewGameScreen.tsx`, `src/App.tsx`, `src/main.tsx` (routing); `vite.config.ts` (one chunk rule, so
+  the game never loads the map lab's entry). `scripts/office-check.mjs` changes two
+  selectors only: on a desktop, today's career is now "Classic career" (A1, decision 6). `startCareer` clicks "Classic
+  career" when the Mode group has it, else "Career" (runs 10 and 11 start it with WebGL off, where there is no
+  "Classic career"); the resume button is "Resume your classic career (1990)".
   `GameScreen.tsx`, `gameStore.ts`, `careerSave.ts` and `World.ts` are not touched.
 - **`src/map/` and `src/ai/map/` stay pure** (`src/map/boundary.test.ts`): no React, DOM, worker globals, three,
   zustand, clock or `Math.random`. The worker's entry, the only file that touches `self`, is `src/state/rivalWorker.ts`.
@@ -58,8 +61,8 @@ Phases 1 and 2 settled them.
 - **Numbers.** Every number of the rules is in `MAP_CAREER.map` (this phase adds `map.homeChoice`), with the same
   values in `MAP_DESIGN`. Screen timings (a rival's beat, the worker's patience) are UI constants beside their code,
   as `PLAY_TICK_MS` is.
-- **Desktop browsers only** (A1, decisions 4.4 and 8): the map career is laid out for 1280 × 800 and up; no phone
-  layout work. Phones keep today's 2D career, as they do now.
+- **Desktop browsers only** (A1, decisions 4.4 and 8): the map career is laid out for 1024 × 768 and up (`DESKTOP_QUERY`
+  admits 1024 px); no phone layout work. Phones keep today's 2D career, as they do now.
 - **Words.** Original look, names and words. Plain language in anything a player reads, in years: never "turn" or
   "quarter" on a map career screen (the button is "End 1990", as in the career). No AI model names in code, comments
   or docs. Block reasons come from `actionBlocker`, word for word.
@@ -99,11 +102,13 @@ after Task 6 as it stands, and after Task 7 as Task 7 leaves it.
    unexplored ground"`, `"a rival's office shows only in a city the player has seen"`) and Task 6 (`"a rival's office
    in a city the player has not seen gives no line"`, `"users won near a city the player has not seen are counted
    under Elsewhere"`).
-3. **The home choice at its edges.** A seed with one city to choose; a click on a rival's home, the Incumbent's branch
-   city, a city too far, a tile with no city, an unexplored tile; the simulator's pilots, which must keep the
-   generator's home. Pinned in Task 1 (`"a seed with no free city near still offers the generator's home"`, `"a home
-   that is not offered is refused"`, and the map simulator's baseline, diffed in Done when) and Task 5 (`"a city that
-   is not offered says why"`).
+3. **The home choice at its edges.** A seed with one city to choose; a rival's home or the Incumbent's branch city
+   asked of the rules; a click on a tile with no city or an unexplored tile; the simulator's pilots, which must keep
+   the generator's home. While choosing, no city but those offered is ever in view (cities stand at least
+   `cities.minSpacing` 5 apart, the view reaches 3 round each city offered), so the screen has no rival's home or city
+   too far to click. Pinned in Task 1 (`"a seed with no free city near still offers the generator's home"`, `"a home
+   that is not offered is refused"`, `"the preview shows no city but those offered"`, and the map simulator's
+   baseline, diffed in Done when) and Task 5 (`"a tile that is not a city offered says why"`).
 4. **A save that cannot be used or written.** An older version, a record of another shape, a browser that refuses
    IndexedDB (private windows), a write that fails, writes that race. Pinned in Task 3 (`"a save from another version
    is refused"`, `"writes go one at a time and the last one wins"`, `"a failed write is told and the next one still
@@ -124,18 +129,28 @@ after Task 6 as it stands, and after Task 7 as Task 7 leaves it.
    or a city 5 hexes from a rival's home, may be chosen. **Why:** measured on `MAP_CAREER` over seeds 1 to 300 with a
    radius of 8, B3's stricter rule leaves 26% of games with a single city to choose; the owner's rule leaves 9%. B3's
    rule still binds the generator's draw, so the city a pilot keeps is as fair as before. One line in `home.ts` makes
-   it B3's rule if the owner prefers.
-2. **What the player saw while choosing stays seen.** B5 opens the game with every tile within 4 hexes of a company's
-   offices seen. A player who chose a home keeps the choice's view (3 hexes round each city offered) as seen too: it
-   would be strange to forget cities just looked at. The rivals' fog does not change, and a game without a choice (the
-   simulator) opens exactly as B5 says. This is a rule, so it goes to the owner. Task 1 builds it; if he says no, one
-   line goes and its test expects the plain opening fog.
+   it B3's rule if the owner prefers; two expectations of `home.test.ts` change with it (the `free` filter of the
+   first test, which then also drops consumer metros and cities under 6 hexes from a rival's home, and the count of 9
+   in `"a rival's home and the Incumbent's branch cities are never offered"`).
+2. **What the player saw while choosing stays seen, and that is a balance change.** B5 opens the game with every tile
+   within 4 hexes of a company's offices seen. A player who chose a home keeps the choice's view (3 hexes round each
+   city offered) as seen too: it would be strange to forget cities just looked at. But it gives the player what no
+   rival has: 1990 opens with up to three other cities already seen (the cities not chosen), so the player can open a
+   branch in 1990 without scouting first. Rivals, who see only 4 hexes round their HQ, cannot: cities stand at least 5
+   apart, so on every seed no rival, and no player without this rule, has a city to open in 1990. The rivals' fog does
+   not change, and a game without a choice (the simulator) opens exactly as B5 says. Task 1 builds it; if the owner
+   says no, one line goes and its test expects the plain opening fog, and Task 8's run 2 changes with it: a scout in
+   1990, the office opened in 1991.
 3. **The save holds more than B16's five fields:** beside `{ version, setup, seed, actions, state }` it keeps the chosen
    `home`, the plan being edited, the last report and whether it is open, and the career's milestones, as
    `careerSave.ts` does for today's career, so a reload lands where the player was.
 4. **`worker.ts` is split.** C1 puts the worker in `src/ai/map/worker.ts`. That file keeps the worker's pure half (the
    request, the reply, the answer); the three lines that listen on the worker's `self` live in
    `src/state/rivalWorker.ts`, so `src/ai/map/` stays pure as its fence demands.
+5. **The rivals' moves are told, not animated, until Phase 5.** B17 has the rivals' turns animate together: offices
+   opening, campaigns pulsing, a poached person leaving. This phase tells each rival's move in lines, one rival every
+   900 ms, and swaps the board to the state after its move (Decision 7), with "Skip" and reduced motion as B17 asks.
+   The animations go to Phase 5, with the office screen.
 
 This goes to the owner with the phase's short plan, before Task 1.
 
@@ -175,7 +190,8 @@ This goes to the owner with the phase's short plan, before Task 1.
 10. **A reload reopens the map career** if one was in play (a flag in `localStorage`), even beside a lone classic save,
     which `gameStore` would otherwise reopen.
 11. **A map save this build refuses** is removed, and the first screen says so in one line, as B16 asks.
-12. **A crash in the map career** forgets its save and its flag, as a crash forgets the career's save today.
+12. **A crash in the map career** forgets its save and its flag, as a crash forgets the career's save today: the flag
+    at once, the save marked and removed on the next load (the crash screen reloads the page at once).
 13. **The career's identity in the map's `runId`:** the store mints a number per career started or resumed;
     `mapSceneFor` takes it as an optional `career`, so a new career on the same seed and size is framed anew and its
     selection cleared (Phase 3's ledger).
@@ -194,7 +210,7 @@ src/ai/map/worker.ts                  RivalRequest, RivalReply, answerRival     
 src/state/rivalWorker.ts              the worker's entry: self.onmessage → answerRival                        (new, Task 2)
 src/state/mapRivals.ts                WorkerLike, RivalRunner, createRivalRunner, mainThreadRunner            (new, Task 2)
 src/state/mapSave.ts                  MapSave, MapSaveStore, memorySaveStore, indexedDbSaveStore, parseMapSave,
-                                      mapPointOf, createMapSaver, MAP_PLAYING_KEY                             (new, Task 3)
+                                      mapPointOf, createMapSaver, MAP_PLAYING_KEY, MAP_FORGET_KEY             (new, Task 3)
 src/state/mapDraft.ts                 workingCompany, draftFor, refitDraft, settingsOf                        (new, Task 4)
 src/state/mapStore.ts                 MapGame, RivalBeat, createMapStore                                      (new, Task 4)
 src/ui/viewModel.ts                   planningView(game, draft, config, projection?)                          (Task 5)
@@ -203,6 +219,7 @@ src/ui/map/mapOrders.ts               OrderOption, OrdersView, ordersView       
 src/ui/map/mapCity.ts                 CityView, TileView, tileView, rivalOfficesView                          (new, Task 5)
 src/ui/map/homeChoice.ts              HomeOption, HomeChoiceView, homeChoiceView                              (new, Task 5)
 src/ui/map/cityWords.ts               cityTypeName, bonusWords, marketWords: the map career's shared words    (new, Task 5)
+src/ui/map/testBoard.ts               board, tileAt, cityName: the views' tests' shared board                 (new, Task 5)
 src/ui/components/PlanningPanel.tsx   + mapOrders prop                                                        (Task 5)
 src/ui/map/OrdersPanel.tsx, CityPanel.tsx, HomeChoicePanel.tsx, RivalOffices.tsx                              (new, Task 5)
 src/scene/mapScene.ts                 MapSceneInput.career                                                    (Task 6)
@@ -216,16 +233,17 @@ src/state/useMap.ts                   the app's map store: IndexedDB, the worker
 src/ui/map/MapCareerScreen.tsx, MapCityLabels.tsx, MapYearLines.tsx, RivalMoves.tsx, mapProbe.ts             (new, Task 6)
 src/world/core/oneWorld.ts            takeOverWorld, holdWorld, releaseWorld                                  (new, Task 7)
 src/world/mountWorld.ts, src/world/map/mountMapWorld.ts   use oneWorld                                        (Task 7)
-src/ui/menu.ts                        mapCareerHere, MenuMode, menuModes, startTarget, resumeButtons         (new, Task 7)
+src/ui/menu.ts                        onceProbe, mapCareerHere, MenuMode, menuModes, startTarget, resumeButtons (new, Task 7)
 src/state/mapPlay.ts                  MapIntent (Task 6); MapPlay, createMapPlay, refreshMapPoint             (Task 7)
-src/ui/useMapPlay.ts                  the app's mapPlay and its hook                                          (new, Task 7)
+src/ui/useMapPlay.ts                  appMapPlay and its hook                                                 (new, Task 7)
 src/App.tsx, src/main.tsx, src/ui/screens/NewGameScreen.tsx   routing                                         (Task 7)
 scripts/office-check.mjs              two selectors: "Classic career"                                         (Task 7)
+vite.config.ts                        the map world's modules out of the map lab's entry chunk                (Task 7)
 scripts/map-career-check.mjs          the browser check; README.md its row                                    (new, Task 8)
 ```
 
 Each new `.ts` module has a test file beside it, except `rivalWorker.ts`, `useMap.ts` and `useMapPlay.ts` (browser
-wiring; Task 8 proves them) and `mapProbe.ts` (Task 8 drives it). New tests of touched modules go in new files:
+wiring; Task 8 proves them), `mapProbe.ts` (Task 8 drives it) and `testBoard.ts` (a test fixture). New tests of touched modules go in new files:
 `src/map/setup.home.test.ts`, `src/scene/mapScene.career.test.ts`, `src/ui/viewModel.projection.test.ts`,
 `src/world/core/oneWorld.test.ts`, `src/world/oneWorld.mounts.test.ts`, `src/world/interaction/Interaction.rings.test.ts`.
 
@@ -272,6 +290,8 @@ export interface RivalRunner {
   /** One rival's whole turn on `state`: in the worker while it answers, else here. Rejects only if it fails here too. */
   play(state: MapCareerState, companyId: CompanyId, seed: number): Promise<MapTurn>;
   where(): "worker" | "main";
+  /** Spawn the worker now if none was spawned yet; plays later need not wait for it to boot. */
+  warm(): void;
   /** How long each play took, in ms, oldest first. */
   timings(): readonly number[];
   dispose(): void;
@@ -287,6 +307,8 @@ export const MAP_DB_STORE = "mapCareer";
 export const MAP_SAVE_ID = "current";
 /** Where the browser remembers that a map career is in play, for a reload (localStorage). */
 export const MAP_PLAYING_KEY = "startupworld:map:playing";
+/** Set by the crash screen: the map save is to be removed on the next load (localStorage). */
+export const MAP_FORGET_KEY = "startupworld:map:forget";
 export interface MapSave {
   readonly version: number;
   readonly setup: GameSetup;
@@ -430,7 +452,10 @@ export const holdWorld: (teardown: () => void) => void;
 export const releaseWorld: (teardown: () => void) => void;
 
 // ── src/ui/menu.ts, src/state/mapPlay.ts, src/ui/useMapPlay.ts ─────────────────────── Task 7
-export const mapCareerHere: () => boolean;   // menu.ts: canDrawOffice() && matchMedia(DESKTOP_QUERY).matches, never throws
+/** The answer asked once, on the first call, and kept: later calls return it without probing again. */
+export const onceProbe: (canDraw: () => boolean, desktop: () => boolean) => () => boolean;
+// menu.ts: canDrawOffice() && matchMedia(DESKTOP_QUERY).matches, never throws; probes WebGL on its first call only
+export const mapCareerHere: () => boolean;   // onceProbe(() => canDrawOffice(), () => matchMedia(DESKTOP_QUERY).matches)
 export type MenuMode = "race" | "career" | "classic";
 export const menuModes: (mapCareer: boolean) => readonly SegmentedOption<MenuMode>[];
 export const startTarget: (mode: MenuMode, mapCareer: boolean) => "race" | "career" | "map";
@@ -441,16 +466,19 @@ export type MapIntent = { readonly kind: "new"; readonly name: string; readonly 
 export interface MapPlay {
   readonly intent: MapIntent | null;       // non-null: the map career's screen is up
   readonly point: MapPoint | null;         // the map save the first screen can offer
-  readonly refused: boolean;               // a map save was refused and removed
+  readonly refused: boolean;               // a map save was refused and removed; stays true until open
   open(intent: MapIntent): void;
   close(point: MapPoint | null): void;
   setSaved(point: MapPoint | null, refused: boolean): void;
 }
 export const createMapPlay: (flag: Pick<StorageLike, "getItem"> | null, canMap: boolean) => StoreApi<MapPlay>;
 /** Read the map save for the first screen: its point, or, for a save this build refuses, removed and told. */
-export const refreshMapPoint: (play: StoreApi<MapPlay>, saves: MapSaveStore | null) => Promise<void>;
-// src/ui/useMapPlay.ts: export const mapPlay = createMapPlay(browserStorage(), mapCareerHere()); export const useMapPlay
-//   (a selector hook, as useGame), the app's one, as useGame.ts holds the app's gameStore.
+export const refreshMapPoint: (play: StoreApi<MapPlay>, saves: MapSaveStore | null,
+  flag: Pick<StorageLike, "getItem" | "removeItem"> | null) => Promise<void>;   // flag: for MAP_FORGET_KEY
+// src/ui/useMapPlay.ts: export const appMapPlay: () => StoreApi<MapPlay>, made on its first call (no work at module
+//   scope, no WebGL context on import) from createMapPlay(browserStorage(), mapCareerHere()) and kept; export const
+//   useMapPlay (a selector hook on appMapPlay(), as useGame). Every reader of "can this machine play the map career"
+//   (appMapPlay, App, NewGameScreen) asks mapCareerHere(), so the machine is probed once a page.
 ```
 
 ---
@@ -525,6 +553,8 @@ offices as without, company 0's HQ moved to `home`, built through `buildMapState
     `mapViewFor(state, 0).cities` holds every candidate; the other companies' offices, fog and tile users equal
     `createMapCareer(FOUR_SEATS, 1, MAP_TEST)`'s.
   - `"choiceView is every tile within viewRadius of a candidate, ascending, each once"`.
+  - `"the preview shows no city but those offered"`: over `SEEDS` on `MAP_TEST` and seeds 1 to 300 on `MAP_CAREER`,
+    the ids of `mapViewFor(homePreview(…).state, 0).cities` sorted equal `candidates` sorted.
   - `"the choice is the seed's: the same seed gives the same choice"` (two calls `toEqual`), and over `SEEDS` at least
     one other seed gives other candidates.
   - `"the choice's numbers"`: `MAP_CAREER.map.homeChoice` and `MAP_DESIGN.homeChoice` both `toEqual({ radius: 8, most:
@@ -553,7 +583,8 @@ offices as without, company 0's HQ moved to `home`, built through `buildMapState
     1 to 200 with two candidates, `home = candidates[1]`: company 0 has one office, an HQ in `home`; no office stands in
     `generated`; every tile within `reach.hqRadius` of `home`'s tile has `fog[0]` 2; the rivals' offices and fog equal
     the call without a home.
-  - `"a record holds the home and replays to it"`: that seed and home, two years from `playYear` with no actions;
+  - `"a record holds the home and replays to it"`: that seed and home, two years from `playYear(state, {}, seed,
+    MAP_TEST)` (seed and config given: `playYear`'s seed defaults to 1);
     `replayMapCareer({ setup: FOUR_SEATS, seed, home, years: [[null, null, null, null], [null, null, null, null]] },
     MAP_TEST).state` equals the state after the second `playYear`.
 - [ ] **Step 4: Run them.** `npx vitest run src/map/home.test.ts src/map/setup.home.test.ts`. Expected: FAIL (no module
@@ -595,7 +626,9 @@ offices as without, company 0's HQ moved to `home`, built through `buildMapState
 **How it runs.** `answerRival` wraps `takeRivalTurn(request.state, request.companyId, request.seed, config)` in a
 try/catch: a thrown error becomes `{ id, error: message }`. `rivalWorker.ts` is the whole worker:
 `self.onmessage = (event) => self.postMessage(answerRival(event.data))`, typed through a local `WorkerScope` interface
-(no `lib: WebWorker` change). `createRivalRunner(spawn)` spawns once, lazily, at the first `play`; each request gets the
+(no `lib: WebWorker` change). `createRivalRunner(spawn)` spawns once, at `warm()` or the first `play`, whichever
+comes first (the store warms it when a home is chosen and on resume, so the first entry of `timings` holds no
+worker boot); each request gets the
 next `id`; a reply is matched by `id`. Any of these drops the worker for good (`terminate()`), and the turn asked and
 every later one is played by `takeRivalTurn` here: `spawn` returns null or throws; `onerror`; an error reply; no reply
 within `WORKER_PATIENCE_MS` (`setTimeout`, cleared on reply). `timings` uses `performance.now()`. `mainThreadRunner` is
@@ -645,7 +678,8 @@ structuredClone(reply) })`.
   `where()` `"main"`); `"a worker that errs is dropped for that turn and every later one"` (`onerror` fired after the
   first request: that turn and the next come from here, the worker terminated, `spawn` called once); `"an error reply
   is played here"`; `"replies are matched by their id"` (a fake that answers two requests in reverse order);
-  `"dispose terminates the worker"`; `"timings has one entry per play"`. `src/ai/map/worker.test.ts`: `"answerRival
+  `"dispose terminates the worker"`; `"timings has one entry per play"`; `"warm spawns once, before any play"`
+  (`warm()` twice, then a play: `spawn` called once, at the first `warm`). `src/ai/map/worker.test.ts`: `"answerRival
   plays the rival's whole turn"` (`turn` equals `takeRivalTurn`'s); `"a turn that cannot be played is an error reply,
   never thrown"` (the player's seat: `{ id, error: "takeRivalTurn plays a computer seat." }`); `"a request survives a
   structured clone"` (`structuredClone(request)` equals it, typed arrays included, and its answer equals the
@@ -700,7 +734,9 @@ actions.
   });
 
   it("writes go one at a time and the last one wins", async () => {
-    const store = slowStore();             // memorySaveStore whose writes resolve only when release() is called
+    // memorySaveStore whose writes wait for a credit: release() grants one, used by the write in flight or kept for the
+    // next, so two release() calls in a row let two writes through even before the saver starts the second.
+    const store = slowStore();
     const saver = createMapSaver(store);
     const [a, b, c] = [1, 2, 3].map((seed) => ({ ...saveOf(opening()), seed }));
     saver.save(a as MapSave);
@@ -754,7 +790,7 @@ actions.
   `choice`; phase `"choosing"`; `career` + 1; nothing saved, no flag (a reload while choosing lands on the first screen).
 - `chooseHome(cityId)`: `createMapCareer(setup, seed, config, cityId)`, then `startYear`; `home`; `actions` one empty
   list per company for the year; `draft = draftFor(state)`; phase `"planning"`; saved; the flag set
-  (`flag.setItem(MAP_PLAYING_KEY, "1")`).
+  (`flag.setItem(MAP_PLAYING_KEY, "1")`); `rivals.warm()`.
 - `act(action)` in `"planning"` only: `actionBlocker(state, PLAYER_ID, action, config)`; a reason is returned and
   nothing changes; else `applyAction`, the action appended to this year's player list, `draft = refitDraft(draft,
   state)`, saved, null returned. `settings` and `endTurn` are refused here with "Use End to end the year." (End
@@ -765,7 +801,8 @@ actions.
   after)`; `over` when the outcome is set or the player is out; unless over, `startYear` and a new empty year in `actions`; `draft =
   draftFor(state)`; `lastLog`, `reportOpen` true, phase `"planning"`; saved. Every `await` is followed by a check that
   the store's `career` is still the one it started with: if not, the reply is dropped (Review Focus 1).
-- `resume()`: `parseMapSave(await saves.read())`; null → false. Else the save's fields, `career` + 1, the flag set, and
+- `resume()`: `parseMapSave(await saves.read())`; null (no save, one refused, `saves` null, a read that rejects) →
+  the flag removed, phase `"off"`, false: a reload must not reopen an empty map. Else `rivals.warm()`, the save's fields, `career` + 1, the flag set, and
   phase `"planning"`, unless the year is open with a rival to move, or every mover done: then it plays the rest of the
   year as `playYear` does from its second step, and returns true once that is done.
 - `leave()`: `await saved()`, the flag removed, phase `"off"` with everything else cleared and `career` + 1, so late
@@ -776,7 +813,8 @@ actions.
 The fixtures: `fresh(rivals = mainThreadRunner())` makes a store on a new `memorySaveStore()` with a stub flag;
 `chosen(store)` starts "Check Co" on seed 1 and chooses `choice.candidates[0]`. `held(after)` is a runner that plays
 `after` rivals, then returns a promise it never settles, and has `waiting: Promise<void>` that resolves when that
-request is made; `deferred()` is a runner whose plays resolve when the test calls `release()`.
+request is made; `deferred()` is a runner whose plays resolve when the test calls `release()`. Each counts its
+`warm` calls.
 
 - [ ] **Step 1: Write `src/state/mapDraft.test.ts`:** `"the working company is the head count less those off work"`
   (a branch opened: `headcount − 1`; a raise taken: one fewer again); `"the draft's split sums to the people who work"`;
@@ -823,7 +861,7 @@ request is made; `deferred()` is a runner whose plays resolve when the test call
   - `"start offers the choice: the preview, the cities, nothing saved"`: phase `"choosing"`, `choice.candidates[0]`
     is `choice.generated`, no office of seat 0 in `state`, the memory store empty.
   - `"choosing a home opens 1990 with the HQ there, and saves"`: phase `"planning"`, `state.turn` 1, `map.open`,
-    company 0's one office an HQ in that city, the save's `home` that city.
+    company 0's one office an HQ in that city, the save's `home` that city, and `warm` called once on the runner (a `mainThreadRunner` wrapped to count it).
   - `"an order is taken at once, recorded and saved; one the rules refuse says why and changes nothing"`: a scout of a
     tile in range returns null, `actions[0][0]` is `[that scout]`, `ordersLeft[0]` one less, saved; a scout of a tile
     more than `fog.scoutRange` hexes from every office returns `actionBlocker`'s reason, and the state is the same
@@ -839,6 +877,8 @@ request is made; `deferred()` is a runner whose plays resolve when the test call
   - `"a browser that refuses to save: the game goes on, and says so"`: the memory store's `fail(true)` before an
     order: the order is taken, `unsaved` becomes true; with `saves: null`, `unsaved` is true and a year still plays.
   - `"leave keeps the save, abandon removes it, and both clear the flag"`.
+  - `"a resume with no save it can play says false and clears the flag"`: an empty store, a save of version 2, and
+    `saves: null`: each `false`, phase `"off"`, `flag.removeItem(MAP_PLAYING_KEY)` called.
   - `"a career over is resumed as over, with no year opened"`: a save whose player has `out` set: `over` true,
     `playYear` does nothing.
   - `"each start and each resume is a new career"`: `career` grows by one each time.
@@ -858,7 +898,8 @@ request is made; `deferred()` is a runner whose plays resolve when the test call
 
 **Files:**
 - Create: `src/ui/map/cityWords.ts`, `mapPlan.ts`, `mapOrders.ts`, `mapCity.ts`, `homeChoice.ts`, each with a test
-  file; `src/ui/viewModel.projection.test.ts`; `src/ui/map/OrdersPanel.tsx`, `CityPanel.tsx`, `HomeChoicePanel.tsx`,
+  file; `src/ui/map/testBoard.ts` (the tests' shared board: `board()`, `tileAt(column)`, `cityName(id)`, used again
+  by Task 6's tests); `src/ui/viewModel.projection.test.ts`; `src/ui/map/OrdersPanel.tsx`, `CityPanel.tsx`, `HomeChoicePanel.tsx`,
   `RivalOffices.tsx`
 - Modify: `src/ui/viewModel.ts`, `src/ui/components/PlanningPanel.tsx`
 
@@ -871,7 +912,8 @@ request is made; `deferred()` is a runner whose plays resolve when the test call
   `TileView`, `tileView`, `rivalOfficesView`, `HomeOption`, `HomeChoiceView`, `homeChoiceView`; `cityWords.ts`'s
   `cityTypeName(type)` ("Consumer metro", "Tech valley", "Finance hub", "University town", "Power town", "Offshore
   talent hub"), `bonusWords(type, config)` (from `cityTypes[type]`: "Product work × 1.1 for a company with an office
-  here", "No bonus: the largest market", …) and `marketWords(type, config)` (demand 3 or more "the largest market", 1.5
+  here", "No bonus: the largest market", …; a university town's research bonus does nothing until Phase 5, so its
+  words say so: "Research × 1.25 for a company with an office here, once research comes in a later version") and `marketWords(type, config)` (demand 3 or more "the largest market", 1.5
   or more "a large market", 1 or more "a mid-sized market", else "a small market"); `PlanningPanel`'s `mapOrders`.
 
 **The rules of the views.** Everything the player is told comes through `mapViewFor(state, 0)`: a city is shown only
@@ -890,7 +932,7 @@ book's events: "Scouted round a tile", "Opened an office in Larkfield", …
 nothing changes. `PlanningPanel`'s `mapOrders?: boolean`: true leaves out the raise row, the go-public row and the poach
 row (they are orders in the map career); everything else as it is.
 
-- [ ] **Step 1: Write the tests.** The board for `mapCity.test.ts` and `mapOrders.test.ts` is a `handMap` 36 × 25 on
+- [ ] **Step 1: Write `testBoard.ts`, then the tests.** The board (`board()`) is a `handMap` 36 × 25 on
   `MAP_TEST`, one row as in `src/scene/mapScene.test.ts`: city 0 a consumer metro at column 6 (the player's HQ), city
   1 a tech valley at 20 (never seen), city 2 a consumer metro at 30 (the Incumbent's HQ, seat 3), city 3 a finance hub
   at 9 (the Incumbent's branch); `refreshView` for seat 3; then `opened`.
@@ -930,12 +972,11 @@ row (they are orders in the map career); everything else as it is.
     below-$0 warning).
   - `homeChoice.test.ts`: on `homePreview(FOUR_SEATS, seed, MAP_TEST)` for the first seed with three candidates:
     `"the options are the cities offered, in order, with their words"`; `"a city offered, selected, is picked"`;
-    **(Review Focus 3)** `"a city that is not offered says why"`: a rival's home the preview shows
-    (the first seed of 1 to 200 where one is seen) → `note` "<that rival's name> has its headquarters here.", the
-    Incumbent's branch city (seen on such a seed) → "<the Incumbent's name> has an office here.", any other
-    seen city → "Too far from where you start: choose one of the cities listed.", a tile with no city → "Choose a
-    city.", an unexplored tile → "Not explored yet: choose one of the cities listed."; `picked` null in each.
-  - `cityWords.test.ts`: every city type has a name, bonus words and market words; none says "turn" or "quarter".
+    **(Review Focus 3)** `"a tile that is not a city offered says why"`: a seen tile with no city → `note` "Choose a
+    city.", an unexplored tile → "Not explored yet: choose one of the cities listed."; `picked` null in each. (No
+    other city can be in view while choosing; Task 1's `"the preview shows no city but those offered"` pins that.)
+  - `cityWords.test.ts`: every city type has a name, bonus words and market words; none says "turn" or "quarter";
+    `"a bonus that does nothing yet says it comes later"` (the university town's words hold "later").
 - [ ] **Step 2: Run them.** `npx vitest run src/ui/map src/ui/viewModel.projection.test.ts`. Expected: FAIL (no
   modules; `planningView` ignores a fourth argument).
 - [ ] **Step 3: Implement** the view models; `planningView`'s argument; `PlanningPanel`'s `mapOrders`; and the panels,
@@ -954,7 +995,7 @@ row (they are orders in the map career); everything else as it is.
     src/ui/map/cityWords.test.ts src/ui/map/mapPlan.ts src/ui/map/mapPlan.test.ts src/ui/map/mapOrders.ts \
     src/ui/map/mapOrders.test.ts src/ui/map/mapCity.ts src/ui/map/mapCity.test.ts src/ui/map/homeChoice.ts \
     src/ui/map/homeChoice.test.ts src/ui/map/OrdersPanel.tsx src/ui/map/CityPanel.tsx src/ui/map/HomeChoicePanel.tsx \
-    src/ui/map/RivalOffices.tsx
+    src/ui/map/RivalOffices.tsx src/ui/map/testBoard.ts
   git commit -m "ui: the map career's panels: orders with the rules' reasons, the plan on the map's projection, the city, the home choice"
   ```
 
@@ -973,7 +1014,8 @@ row (they are orders in the map career); everything else as it is.
   `EventBanner`, `ProjectionCard`, `PlanningPanel`, `RivalsPanel`, `QuarterReport`, `YearSummary`, `CareerTour`,
   `HowToPlayDialog` and their view models (`resourceView`, `rivalsView`, `reportView`, `careerReportView`,
   `rivalCareerRows`, `timelineView`, `careerStatusView`, `eventView`, `datedYear`, `wordsFor`, `observeTour`,
-  `nextStep`, `startTour`); `careerHelp`.
+  `nextStep`, `startTour`); `careerHelp`; `moneyInBillions` (`format.ts`), `gameStore` (`useGame.ts`, read once on
+  unmount).
 - Produces: `MapSceneInput.career`; `MapYearView`, `mapYearView`, `beatLines`, `MAP_TOUR_KEY`, `mapTourSteps`,
   `mapHelp`; `QuarterReport`'s and `YearSummary`'s `extra?: ReactNode` (drawn after the career's lines);
   `HowToPlay`'s and `HowToPlayDialog`'s `sections?: readonly HelpSection[]` (drawn instead of `careerHelp(config)`);
@@ -998,7 +1040,7 @@ sections (The map; Your home city; Offices and reach; Orders; Scouting; Campaign
 number from `config.map`, then `careerHelp(config)` without "The 3D office" and "The market". It imports no rules
 from `src/map`: the first screen shows it (Task 7).
 
-**The screen** (desktop, 1280 × 800 and up): the map on the left, taking what the column leaves; on the right, a column
+**The screen** (desktop, 1024 × 768 and up, as `DESKTOP_QUERY` admits): the map on the left, taking what the column leaves; on the right, a column
 that scrolls on its own: the career's timeline, status, resource bar (compact) and event banner; tabs "Plan" (the
 orders panel, then the planning panel with `mapOrders`, then the projection card), "City" (the city panel for the
 selected tile) and "Rivals" (the career's rivals panel and `RivalOffices`); at the bottom, "Last report" and "End 1990".
@@ -1011,14 +1053,21 @@ the `label` of the latest `onHover` call, never one kept by target (Phase 3's le
 rival every 900 ms, with "Skip"; under `prefers-reduced-motion` all at once; the report (`YearSummary`, then
 `QuarterReport`, each with `MapYearLines` as `extra`) opens after. Over: `EndView` with the store's state and
 milestones; "New game" abandons and closes. Leaving: `await leave()`, then `onClose(mapPointOf(state))`; abandoning:
-`await abandon()`, then `onClose(null)`. The header: "How to play" (`mapHelp`), "New game" (a dialog with "Save and leave" and
+`await abandon()`, then `onClose(null)`. A `resume` intent whose `resume()` gives false (the store has cleared the
+flag): `onClose(null)` at once, so the first screen shows, with the refused note when the save was refused (Task 7). The header: "How to play" (`mapHelp`), "New game" (a dialog with "Save and leave" and
 "Abandon game", as the career's). `unsaved`: one line under the header, "This game is not being saved: the browser
-refused." A store `failure` is thrown. The tour starts on the first year when `MAP_TOUR_KEY` is unset, as the career's
+refused." A store `failure` is thrown. Money: `App.tsx` drives `moneyInBillions` from `gameStore`'s config alone, and
+`gameStore` holds no game while the map career is up, so the screen calls `moneyInBillions(true)` in a layout effect
+on mount and, on unmount, restores `moneyInBillions(gameStore.getState().config.career !== undefined)`. The tour starts on the first year when `MAP_TOUR_KEY` is unset, as the career's
 does. `window.__mapCareer` (`mapProbe.ts`, installed on mount, removed on unmount): `phase()`, `year()`,
 `candidates()`, `hq()`, `ordersLeft()`, `openable()` (city ids whose open order is not blocked), `cityTile(id)`,
 `project(tile)`, `stats()`, `offices()` (the scene's office count), `rivalTimes()`, `where()`. `useMap.ts`: the app's
 one store, `createMapStore({ saves: indexedDbSaveStore(), rivals: createRivalRunner(spawn), flag: browserStorage() })`,
-`spawn` making `new Worker(new URL("./rivalWorker.ts", import.meta.url), { type: "module" })` inside a try.
+`spawn` making `asWorkerLike(new Worker(new URL("./rivalWorker.ts", import.meta.url), { type: "module" }))` inside a
+try. A real `Worker` is not assignable to `WorkerLike` under `strictFunctionTypes` (its `onmessage` takes a
+`MessageEvent`, its `onerror` an `ErrorEvent`), so `useMap.ts` holds the adapter `asWorkerLike(worker): WorkerLike`:
+`postMessage` and `terminate` forwarded; setting `onmessage` or `onerror` sets the worker's to a function that passes
+the event on (`{ data: event.data as RivalReply }`), and null clears it. No cast.
 
 - [ ] **Step 1: Write the tests.**
 
@@ -1031,7 +1080,7 @@ one store, `createMapStore({ saves: indexedDbSaveStore(), rivals: createRivalRun
     expect(mapSceneFor({ state, seed: 7, career: 4 }).runId).not.toBe(mapSceneFor({ state, seed: 7, career: 3 }).runId);
   });
 
-  // src/ui/map/rivalBeats.test.ts (the board of Task 5's tests: the player has seen city 3, never city 1)
+  // src/ui/map/rivalBeats.test.ts (board and cityName from testBoard.ts: the player has seen city 3, never city 1)
   it("a rival's office in a city the player has not seen gives no line", () => {
     const opened = (cityId: number): MapEvent => ({ kind: "officeOpened", companyId: 1, cityId, cost: 40_000 });
     expect(beatLines(beatOf(board(), 1, [opened(1)]))).toEqual(["Zipp made no move you could see."]);
@@ -1078,7 +1127,7 @@ one store, `createMapStore({ saves: indexedDbSaveStore(), rivals: createRivalRun
   `src/world/interaction/Interaction.rings.test.ts`, `src/ui/menu.ts`, `src/ui/menu.test.ts`,
   `src/state/mapPlay.test.ts`, `src/ui/useMapPlay.ts`
 - Modify: `src/world/mountWorld.ts`, `src/world/map/mountMapWorld.ts`, `src/state/mapPlay.ts`, `src/App.tsx`,
-  `src/main.tsx`, `src/ui/screens/NewGameScreen.tsx`, `scripts/office-check.mjs`
+  `src/main.tsx`, `src/ui/screens/NewGameScreen.tsx`, `scripts/office-check.mjs`, `vite.config.ts`
 
 **Interfaces:**
 - Consumes: Tasks 3, 4 and 6; `canDrawOffice`, `DESKTOP_QUERY` (`officeView.ts`); `gameStore`, `useGame`,
@@ -1098,26 +1147,34 @@ one store, `createMapStore({ saves: indexedDbSaveStore(), rivals: createRivalRun
   "Resume your classic career (2004)" (or "See how your classic career ended (…)"), the race's as today; elsewhere the
   classic save under today's words and no map button.
 - **`mapPlay.ts`.** `createMapPlay(flag, canMap)`: `intent` `{ kind: "resume" }` when `canMap` and the flag holds
-  `MAP_PLAYING_KEY`, else null. `refreshMapPoint(play, saves)`: reads the save; `parseMapSave` null on a value that is
+  `MAP_PLAYING_KEY`, else null. `refreshMapPoint(play, saves, flag)`: first, when `flag` holds `MAP_FORGET_KEY`,
+  `saves.remove()`, the mark removed (after the remove, so a failed one is tried again next load), `setSaved(null,
+  false)`, done. Else it reads the save; `parseMapSave` null on a value that is
   there → `saves.remove()` and `setSaved(null, true)`; else `setSaved(mapPointOf(save.state), false)`; nothing there →
-  `setSaved(null, false)`; a read that fails → the same. `useMapPlay.ts` holds the app's one. `App.tsx`, before its
-  first render, calls `gameStore.getState().leave()` when `mapPlay`'s `intent` is set and `gameStore` has a game in
-  play (Decision 10), and starts `refreshMapPoint(mapPlay, indexedDbSaveStore())` in an effect on mount.
+  `setSaved(null, false)`; a read that fails → the same. `refused`, once true, stays true until `open` (two refreshes
+  may run, the mount's and a refused resume's, and the second finds nothing). `useMapPlay.ts` holds the app's one. `App.tsx`, in its
+  first render (a `useState` initialiser, so nothing runs on import), calls `gameStore.getState().leave()` when `appMapPlay()`'s `intent` is set and `gameStore` has a game in
+  play (Decision 10), and starts `refreshMapPoint(appMapPlay(), indexedDbSaveStore(), browserStorage())` in an effect on mount.
   `App` renders `MapCareerScreen` (`lazy(() => import("./ui/map/MapCareerScreen"))`, in `Suspense` with an empty
-  fallback) while `intent` is set, else today's `Screen`. `onClose(point)` → `close(point)`.
-- **The first screen.** `NewGameScreen` reads `mapCareerHere()` once (a `useState` initialiser), takes its modes from
-  `menuModes`, its resume buttons from `resumeButtons` with `mapPlay`'s `point` (a map button only on a map desktop),
-  starts through `startTarget` (`"map"` → `mapPlay.open({ kind: "new", name, seed })`), shows "How to play" with
+  fallback) while `intent` is set, else today's `Screen`. `onClose(point)` → `close(point)`; `onClose(null)` also runs
+  `refreshMapPoint` again, so a save a resume refused is removed and told on the first screen.
+- **The first screen.** `NewGameScreen` reads `mapCareerHere()` (the page's one probe, kept), takes its modes from
+  `menuModes`, its resume buttons from `resumeButtons` with `appMapPlay()`'s `point` (a map button only on a map desktop),
+  starts through `startTarget` (`"map"` → `appMapPlay().getState().open({ kind: "new", name, seed })`), shows "How to play" with
   `mapHelp` for the map career, and, when `refused`, one line: "Your saved map career was made by an older version of the game and cannot be resumed." The
   map career's headline: "Build a company across a map, from 1990 to 2038."; its button: "Choose your city".
-- **The crash.** `main.tsx`'s `forgetSave` also removes `MAP_PLAYING_KEY` and the map save
-  (`indexedDbSaveStore()?.remove()`, its rejection caught).
+- **The crash.** `ErrorBoundary` reloads the page right after `onReset`, so an IndexedDB `remove()` started there
+  would race the reload. `main.tsx`'s `forgetSave` therefore only touches `localStorage`, synchronously, each in its
+  own try: it removes `MAP_PLAYING_KEY` and sets `MAP_FORGET_KEY`. On the next load `refreshMapPoint` sees the mark,
+  removes the save, then the mark, and offers no map save.
 - **What the first screen's bundle may import.** `App.tsx`, `main.tsx`, `NewGameScreen.tsx`, `menu.ts`, `mapPlay.ts`,
   `useMapPlay.ts`, `mapSave.ts` and `mapHelp.ts` import from `src/map`, `src/ai/map`, `src/world`, `mapStore.ts`,
   `useMap.ts` and `src/ui/map/MapCareerScreen.tsx` only with `import type` (the screen by `lazy` alone), so the race
   and phones never load the map's rules or three. Step 4 checks the build.
-- **`office-check.mjs`:** `startCareer` clicks `{ name: /Classic career/ }`; the resume button is `Resume your classic
-  career (${FIRST_YEAR})`. Nothing else changes.
+- **`office-check.mjs`:** `startCareer` clicks the Mode group's `{ name: /Classic career/ }` when that button is there
+  (`count() > 0`, read after the name field shows), else `{ name: /Career/ }` as today: runs 10 and 11 start a career
+  in the browser launched with `--disable-3d-apis`, whose first screen has no "Classic career". The resume button of
+  run 6 is `Resume your classic career (${FIRST_YEAR})`. Nothing else changes.
 
 - [ ] **Step 1: Write the tests.**
 
@@ -1145,12 +1202,15 @@ one store, `createMapStore({ saves: indexedDbSaveStore(), rivals: createRivalRun
   ```
 
   And, each with its assertions:
-  - `menu.test.ts`: `"resume buttons on a map desktop name the map career and the classic one"`; `"elsewhere they are
+  - `menu.test.ts`: `"the machine is probed once, on the first ask"` (`onceProbe` with counting fakes: no call
+    before the first ask, one of each after three); `"resume buttons on a map desktop name the map career and the classic one"`; `"elsewhere they are
     today's"` (labels equal `"Resume your career (1995)"` and `"Resume your race (Q3)"` for those points).
   - `mapPlay.test.ts`: `"open and close"` (`close(point)` clears `intent` and keeps `point`); **(Review Focus 4)** `"a
     refused save is removed, and is a note, not a button"` (a memory store holding a save of version 2:
-    `refreshMapPoint` leaves `point` null and `refused` true, and the store empty); `"a save it can play gives its
-    point"`; `"a store that cannot be read is no save"` (`read` rejects: `point` null, `refused` false); `"no IndexedDB
+    `refreshMapPoint` leaves `point` null and `refused` true, and the store empty; a second `refreshMapPoint` leaves
+    `refused` true; `open` clears it); `"a save it can play gives its
+    point"`; `"a save marked after a crash is removed on the next load"` (`MAP_FORGET_KEY` set beside a save it could
+    play: the store empty, the mark gone, `point` null, `refused` false); `"a store that cannot be read is no save"` (`read` rejects: `point` null, `refused` false); `"no IndexedDB
     is no save"` (`saves` null).
   - `oneWorld.test.ts`: `"taking over runs the live teardown once, with the warning"`; `"a released world is not taken
     down again"`; `"releasing another world's teardown changes nothing"`.
@@ -1180,7 +1240,12 @@ one store, `createMapStore({ saves: indexedDbSaveStore(), rivals: createRivalRun
   Expected: each `grep` lists only the two labs' entry chunks and chunks the app loads lazily (the map career's screen
   and what it imports, the office), never `index-*.js` nor the `format` chunk the race preloads (Phase 3's ledger: that
   chunk may hold the inert `MAP_CAREER` numbers, never the map's rules); say in the report what each listed file is.
-  Task 8's run 6 checks the same in the browser. Then `node
+  Task 8's run 6 checks the same in the browser. And no chunk the map career loads imports a lab's entry chunk
+  (`lab-*.js`, `mapLab-*.js`): at e3fa153 the `MapWorldView` chunk imports some twenty bindings back from `mapLab-*.js`
+  (Phase 3's ledger; measured on a build), which would run the map lab's entry in the game. Fix it in `vite.config.ts`
+  (`build.rollupOptions.output.manualChunks`, the modules the map lab and `MapWorldView` share sent to a chunk of their
+  own), then check with `grep -o 'from"./[A-Za-z0-9_-]*\.js"' dist/assets/MapWorldView-*.js` (or the chunk that holds
+  it) listing no `lab-` or `mapLab-` file, and `node scripts/map-check.mjs --no-build` exiting 0. Then `node
   scripts/career-check.mjs --no-build` and `node scripts/office-check.mjs --no-build`, each exit 0.
 - [ ] **Step 5: Commit.**
 
@@ -1188,7 +1253,7 @@ one store, `createMapStore({ saves: indexedDbSaveStore(), rivals: createRivalRun
   git add src/world/core/oneWorld.ts src/world/core/oneWorld.test.ts src/world/oneWorld.mounts.test.ts \
     src/world/interaction/Interaction.rings.test.ts src/world/mountWorld.ts src/world/map/mountMapWorld.ts src/ui/menu.ts \
     src/ui/menu.test.ts src/state/mapPlay.ts src/state/mapPlay.test.ts src/ui/useMapPlay.ts src/App.tsx src/main.tsx \
-    src/ui/screens/NewGameScreen.tsx scripts/office-check.mjs
+    src/ui/screens/NewGameScreen.tsx scripts/office-check.mjs vite.config.ts
   git commit -m "app: on a desktop that can draw it, Career is the map career and Classic career today's; one world at a time"
   ```
 
@@ -1215,13 +1280,22 @@ cores (the map world on "high"), the tour marked seen (`MAP_TOUR_KEY`) unless a 
    `candidates()` at least 1, each candidate's label on the canvas. Click the last candidate's tile at its
    `project(cityTile(id))` point; "Make … your home"; then "End 1990" is visible and `hq()` is that city. Open an office:
    the first of `openable()`, clicked on the canvas, the order's button, "Do it" (should seed 1 have no city openable
-   in 1990, the run uses the first seed of 2 to 20 that has one, and prints it): `ordersLeft()` one less, `offices()` one more. A campaign in the home city the same way.
+   in 1990, the run uses the first seed of 2 to 20 that has one, and prints it): `ordersLeft()` one
+   less, `offices()` one more. A campaign in the home city the same way.
    "End 1990": the rivals' strip shows, "Skip"; the report opens, shows "Elsewhere" or a city row and the rent line;
-   close it. Two more years with no orders, to "End 1993". Every rival turn under 200 ms (`rivalTimes()`, C4), and
-   `where()` is "worker". Screenshots `map-career-choice-1280x800.png`, `map-career-1991-1280x800.png`.
+   close it. Screenshot `map-career-1991-1280x800.png`; the viewport set to 1024 × 768: "End 1991" in view without
+   page scroll, screenshot `map-career-1991-1024x768.png`; back to 1280 × 800. Two more years with no orders, to "End
+   1993". Every rival turn under 200 ms (`rivalTimes()`, C4), and `where()` is "worker" (warmed at the choice, so no
+   entry holds the worker's boot). From the first screen on, no request for a lab's entry chunk (`lab-*.js`,
+   `mapLab-*.js`). The choice's screenshot, taken before the click: `map-career-choice-1280x800.png`.
 3. **A reload mid-year:** in 1993, one scout; reload the page: the map career is back on its own, in 1993, with
-   `ordersLeft()` as before the reload and the scout in "This year's orders". Then "Save and leave": the first screen
-   offers "Resume your career (1993)"; it resumes. Then "New game", "Abandon game": no map resume button.
+   `ordersLeft()` as before the reload and the scout in "This year's orders". Then a reload while the rivals move:
+   "End 1993", and as soon as the rivals' strip shows, reload: the map career is back with 1993 finished, its report
+   open, and, once closed, "End 1994" (Review Focus 1). Then "Save and leave": the first screen
+   offers "Resume your career (1994)"; it resumes. Then "New game", "Abandon game": no map resume button. Then a
+   refused save: with `MAP_PLAYING_KEY` set, `{ version: 99 }` put under the save's key (`page.evaluate` through
+   IndexedDB), and a reload: the first screen, the line "Your saved map career was made by an older version…", no map
+   resume button; a second reload: the first screen, the line gone, the flag unset.
 4. **A whole career:** a fresh page, seed 1, the generator's home (the first candidate), then "End {year}", "Skip" and
    the report closed each year until the end screen shows "You win" or "Career over" with a year from 1990 to 2038, in
    at most 49 years; no console error. Screenshot `map-career-end-1280x800.png`.
@@ -1230,7 +1304,7 @@ cores (the map world on "high"), the tour marked seen (`MAP_TOUR_KEY`) unless a 
    button. Then "Career" starts a map career: no `[data-office]`, the map running. Choose a home and reload: the map career is back, not the classic
    career that `gameStore` reopens for a lone save (Decision 10); "Save and leave" offers both resume buttons.
 6. **The race:** a fresh page, Quick race, seed 20417: "End Q1" shows; no request for a chunk named `MapCareerScreen-`
-   or `MapWorldView-`; none of the race's scripts holds "A map career needs one Incumbent and three startups." or
+   or `MapWorldView-`, nor for any lab's entry chunk; none of the race's scripts holds "A map career needs one Incumbent and three startups." or
    "WebGLRenderer".
 7. **A phone and a machine without WebGL:** at 390 × 844 with touch (Playwright's "iPhone 13"): the Mode group has
    "Quick race" and "Career" only; Career starts today's career ("End 1990", no canvas). At 1280 × 800 with
@@ -1244,8 +1318,8 @@ then every failure, and exits 1 if there is any.
   0, every run passing, the rivals' turns under 200 ms in the worker. A failure is fixed in the module that causes it,
   with its own node test where one can show it; stage each module fixed and its test by path in this task's commit.
 - [ ] **Step 3: Look at the screenshots:** the home choice shows a few patches of map in fog with the cities offered
-  labelled; the playing screen shows the map, your banner and tint, the column readable at 1280 × 800 without page
-  scroll; the end screen as the career's. Note anything that does not read, and say so in the report.
+  labelled; the playing screen shows the map, your banner and tint, the column readable at 1280 × 800 and at 1024 × 768
+  without page scroll; the end screen as the career's. Note anything that does not read, and say so in the report.
 - [ ] **Step 4: Update `README.md`** (the row: `node scripts/map-career-check.mjs [--no-build] [--shots <dir>] [--only
   n,n]` "Builds the app and plays the map career in headless Chromium: the home choice, orders, three years, a reload
   mid-year, a whole career, the classic career beside it, and the race and phones untouched."), run the checks, and
