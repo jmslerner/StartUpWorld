@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useStore } from "zustand";
-import type { InteractableHit } from "../types";
+import type { InteractableHit, InteractableTarget } from "../types";
 import "../world.css";
 import { MAP_WORDS } from "./mapWords";
-import { createMapStage, mountMapWorld, watchMapStage, type MapSceneSource, type MapViewState } from "./mountMapWorld";
+import { createMapStage, mountMapWorld, watchMapSelection, watchMapStage, type MapSceneSource, type MapViewState } from "./mountMapWorld";
 
 export interface MapWorldViewProps {
   /**
@@ -18,6 +18,13 @@ export interface MapWorldViewProps {
   onState?: (state: MapViewState) => void;
   /** Told of every change of what the pointer is over (a fine pointer only); null once it is over nothing. Optional. */
   onHover?: (hit: InteractableHit | null) => void;
+  /**
+   * Told each change of what is selected, whoever made it (a tap in the world, the page, a new map clearing it), with
+   * the stage's select, which sets the world's highlight and the stage together: what the office's `onTap` hands its
+   * page. Call it to set or clear the selection from the page, then or later; the page is told that change too. The
+   * same city tapped again is no change. Told null when the view goes holding a selection. Optional.
+   */
+  onSelect?: (target: InteractableTarget | null, select: (target: InteractableTarget | null) => void) => void;
 }
 
 interface MapStageProps extends MapWorldViewProps {
@@ -25,7 +32,7 @@ interface MapStageProps extends MapWorldViewProps {
   onReload: () => void;
 }
 
-const MapStageView = ({ source, onState, onHover, onReload }: MapStageProps) => {
+const MapStageView = ({ source, onState, onHover, onSelect, onReload }: MapStageProps) => {
   const viewportRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [stage] = useState(createMapStage);
@@ -34,11 +41,14 @@ const MapStageView = ({ source, onState, onHover, onReload }: MapStageProps) => 
   // The listeners of the moment, so that a new function on every render of the parent is not a new subscription.
   const onStateRef = useRef(onState);
   const onHoverRef = useRef(onHover);
+  const onSelectRef = useRef(onSelect);
   useEffect(() => {
     onStateRef.current = onState;
     onHoverRef.current = onHover;
+    onSelectRef.current = onSelect;
   });
   useEffect(() => watchMapStage(stage, (state) => onStateRef.current?.(state)), [stage]);
+  useEffect(() => watchMapSelection(stage, (target) => onSelectRef.current?.(target, stage.select)), [stage]);
   useEffect(() => {
     let told: InteractableHit | null = null;
     const unsubscribe = stage.store.subscribe((state) => {
@@ -95,9 +105,18 @@ const MapStageView = ({ source, onState, onHover, onReload }: MapStageProps) => 
  * canvas element itself: a canvas whose WebGL context was lost for good cannot be given a new one. Everything that
  * could be tested is in ./mountMapWorld.ts; nothing here decides anything.
  */
-const MapWorldView = ({ source, onState, onHover }: MapWorldViewProps) => {
+const MapWorldView = ({ source, onState, onHover, onSelect }: MapWorldViewProps) => {
   const [generation, setGeneration] = useState(0);
-  return <MapStageView key={generation} source={source} onState={onState} onHover={onHover} onReload={() => setGeneration((value) => value + 1)} />;
+  return (
+    <MapStageView
+      key={generation}
+      source={source}
+      onState={onState}
+      onHover={onHover}
+      onSelect={onSelect}
+      onReload={() => setGeneration((value) => value + 1)}
+    />
+  );
 };
 
 export default MapWorldView;

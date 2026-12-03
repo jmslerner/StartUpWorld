@@ -177,7 +177,10 @@ Each task below is written on them.
     its hover run stays on "low", for the reason Task 5 gives.
 11. **Choosing the home city (A1, decision 7) is Phase 4's, Task 5b.** The map world draws whatever fog and cities the
     scene holds, and a city is already a target to hover and select, so the view before the first year (a few hexes in
-    view round a random start, the cities there to choose from) needs nothing more from this phase.
+    view round a random start, the cities there to choose from) needs nothing more from this phase than a page that
+    can hear and set the selection. Final review, 3 Dec 2026: the view gave the page neither, so `MapWorldView` gained
+    `onSelect(target, select)` (each change of the selection, with the stage's select, as the office's `onTap` hands
+    it), built on `watchMapSelection` in `mountMapWorld.ts`.
 
 ## File structure
 
@@ -416,7 +419,11 @@ export interface MapWorldViewProps {
   source: MapSceneSource;
   onState?: (state: MapViewState) => void;
   onHover?: (hit: InteractableHit | null) => void;   // every change of what the pointer is over
+  onSelect?: (target: InteractableTarget | null, select: (target: InteractableTarget | null) => void) => void;
 }
+// Final review, 3 Dec 2026: onSelect and watchMapSelection added, so a page hears each change of the selection and
+// sets or clears it with the select it is handed (Phase 4's home-city choice).
+export const watchMapSelection: (stage: MapStage, listener: (target: InteractableTarget | null) => void) => () => void;
 // MapWorldView.tsx: export default MapWorldView
 
 // ── src/ui/map/cityLabels.ts ────────────────────────────────────────────────────── Task 4

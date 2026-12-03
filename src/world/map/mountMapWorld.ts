@@ -9,6 +9,7 @@
  */
 import { createStore, type StoreApi } from "zustand/vanilla";
 import type { InteractableHit, InteractableTarget, MapScene, MapWorldHandle } from "../types";
+import { targetKey } from "../targets";
 import { detectQuality, hasFinePointer, prefersReducedMotion } from "../ui/environment";
 import type { StageSize, StageStatus } from "../ui/stage";
 import { createMapWorld, WorldUnsupportedError } from "./MapWorld";
@@ -251,5 +252,35 @@ export const watchMapStage = (stage: MapStage, listener: (state: MapViewState) =
     watching = false;
     unsubscribe();
     tell(nothing);
+  };
+};
+
+const keyOf = (target: InteractableTarget | null): string | null => (target === null ? null : targetKey(target));
+
+/**
+ * Tell `listener` what a map stage has selected, each time that changes, whoever changed it: a tap in the world, the
+ * page through `stage.select`, a new map clearing it, the view going. The same target again (a city tapped twice) is
+ * no change. A listener starts from nothing selected and is told at once only if the stage already holds a
+ * selection; a listener that selects from inside its call is told that too, after. The function returned stops the
+ * telling; a listener last told a target is first told null, so nobody is left holding a selection of a view that
+ * is gone.
+ */
+export const watchMapSelection = (stage: MapStage, listener: (target: InteractableTarget | null) => void): (() => void) => {
+  let told: InteractableTarget | null = null;
+  let watching = true;
+  const tell = (target: InteractableTarget | null): void => {
+    if (keyOf(target) === keyOf(told)) return;
+    told = target;
+    listener(target);
+  };
+  tell(stage.store.getState().selected);
+  const unsubscribe = stage.store.subscribe((state) => {
+    if (watching) tell(state.selected);
+  });
+  return () => {
+    if (!watching) return;
+    watching = false;
+    unsubscribe();
+    tell(null);
   };
 };
