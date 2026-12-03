@@ -82,9 +82,21 @@ export const indexedDbSaveStore = (factory: IDBFactory | null = typeof indexedDB
         request.onupgradeneeded = () => {
           if (!request.result.objectStoreNames.contains(MAP_DB_STORE)) request.result.createObjectStore(MAP_DB_STORE);
         };
-        request.onsuccess = () => resolve(request.result);
+        request.onsuccess = () => {
+          const db = request.result;
+          // A connection the browser closes, or another tab's upgrade wants closed, is forgotten: the next call opens afresh.
+          const forget = (): void => {
+            if (opened === attempt) opened = null;
+          };
+          db.onclose = forget;
+          db.onversionchange = () => {
+            forget();
+            db.close();
+          };
+          resolve(db);
+        };
         request.onerror = () => reject(request.error ?? new Error("IndexedDB would not open."));
-        request.onblocked = () => reject(new Error("IndexedDB is blocked."));
+        // `blocked` is advisory: success or error follows, and rejecting here would leak the connection that then opens.
       });
       // A refusal is not kept: the next call tries again.
       opened = attempt;
@@ -96,12 +108,20 @@ export const indexedDbSaveStore = (factory: IDBFactory | null = typeof indexedDB
   };
   const run = async <T>(mode: IDBTransactionMode, request: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> => {
     const db = await open();
-    const transaction = db.transaction(MAP_DB_STORE, mode);
+    let transaction: IDBTransaction;
+    try {
+      transaction = db.transaction(MAP_DB_STORE, mode);
+    } catch (error) {
+      opened = null; // a connection that cannot start a transaction is dead
+      throw error;
+    }
     const done = new Promise<void>((resolve, reject) => {
       transaction.oncomplete = () => resolve();
       transaction.onerror = () => reject(transaction.error ?? new Error("IndexedDB failed."));
       transaction.onabort = () => reject(transaction.error ?? new Error("IndexedDB aborted."));
     });
+    // When the request fails first, `done` rejects later with nobody waiting: the request's own error is the one told.
+    done.catch(() => undefined);
     const result = await settle(request(transaction.objectStore(MAP_DB_STORE)));
     await done;
     return result;

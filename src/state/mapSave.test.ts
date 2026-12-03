@@ -195,4 +195,119 @@ describe("the map career's save", () => {
     const out = { ...state, turn: 10, companies: state.companies.map((c, i) => (i === PLAYER_ID ? { ...c, out: { turn: 9 } } : c)) } as unknown as MapCareerState;
     expect(mapPointOf(out)).toEqual({ turn: 9, over: true });
   });
+
+  describe("the IndexedDB adapter on a hand-made factory", () => {
+    interface FakeRequest {
+      result: unknown;
+      error: Error | null;
+      onsuccess: (() => void) | null;
+      onerror: (() => void) | null;
+      onupgradeneeded: (() => void) | null;
+      onblocked: (() => void) | null;
+    }
+    const request = (): FakeRequest => ({ result: undefined, error: null, onsuccess: null, onerror: null, onupgradeneeded: null, onblocked: null });
+
+    /** `failRequests`: each get/put/delete fails and its transaction then aborts, as a full disk does. */
+    const fakeFactory = (options: { failRequests?: boolean; blockFirst?: boolean } = {}) => {
+      const dbs: { closed: boolean; onclose: (() => void) | null; onversionchange: (() => void) | null; broken: boolean }[] = [];
+      let opens = 0;
+      const factory = {
+        open() {
+          opens += 1;
+          const req = request();
+          const db = {
+            closed: false,
+            broken: false,
+            onclose: null as (() => void) | null,
+            onversionchange: null as (() => void) | null,
+            objectStoreNames: { contains: () => true },
+            close() {
+              db.closed = true;
+            },
+            transaction() {
+              if (db.broken) throw new Error("InvalidStateError");
+              const tx = { oncomplete: null as (() => void) | null, onerror: null as (() => void) | null, onabort: null as (() => void) | null, error: null as Error | null };
+              const run = (): FakeRequest => {
+                const r = request();
+                setTimeout(() => {
+                  if (options.failRequests) {
+                    r.error = new Error("quota");
+                    r.onerror?.();
+                    tx.error = r.error;
+                    tx.onabort?.();
+                  } else {
+                    r.result = undefined;
+                    r.onsuccess?.();
+                    tx.oncomplete?.();
+                  }
+                }, 0);
+                return r;
+              };
+              return { ...tx, set oncomplete(f: () => void) { tx.oncomplete = f; }, set onerror(f: () => void) { tx.onerror = f; }, set onabort(f: () => void) { tx.onabort = f; }, get error() { return tx.error; }, objectStore: () => ({ get: run, put: run, delete: run }) };
+            },
+          };
+          dbs.push(db);
+          req.result = db;
+          setTimeout(() => {
+            if (options.blockFirst && opens === 1) req.onblocked?.();
+            setTimeout(() => req.onsuccess?.(), 0);
+          }, 0);
+          return req;
+        },
+      };
+      return { factory: factory as unknown as IDBFactory, dbs, opens: () => opens };
+    };
+
+    it("a failed request is told once, with no unhandled rejection after it", async () => {
+      const seen: unknown[] = [];
+      const listener = (reason: unknown): void => void seen.push(reason);
+      process.on("unhandledRejection", listener);
+      try {
+        const store = indexedDbSaveStore(fakeFactory({ failRequests: true }).factory);
+        await expect(store?.write(saveOf(opening()))).rejects.toThrow("quota");
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(seen).toEqual([]);
+      } finally {
+        process.off("unhandledRejection", listener);
+      }
+    });
+
+    it("a blocked open is waited out, not rejected, and its connection is the one used", async () => {
+      const fake = fakeFactory({ blockFirst: true });
+      const store = indexedDbSaveStore(fake.factory);
+      await expect(store?.read()).resolves.toBeNull();
+      expect(fake.dbs[0]?.closed).toBe(false);
+      expect(fake.opens()).toBe(1);
+    });
+
+    it("a connection the browser closes is opened again on the next call", async () => {
+      const fake = fakeFactory();
+      const store = indexedDbSaveStore(fake.factory);
+      await store?.read();
+      fake.dbs[0]!.broken = true;
+      fake.dbs[0]!.onclose?.();
+      await expect(store?.read()).resolves.toBeNull();
+      expect(fake.opens()).toBe(2);
+    });
+
+    it("another tab's upgrade closes this connection, and the next call opens afresh", async () => {
+      const fake = fakeFactory();
+      const store = indexedDbSaveStore(fake.factory);
+      await store?.read();
+      fake.dbs[0]!.onversionchange?.();
+      expect(fake.dbs[0]?.closed).toBe(true);
+      await expect(store?.read()).resolves.toBeNull();
+      expect(fake.opens()).toBe(2);
+    });
+
+    it("a connection that cannot start a transaction is dropped, and the next call opens afresh", async () => {
+      const fake = fakeFactory();
+      const store = indexedDbSaveStore(fake.factory);
+      await store?.read();
+      fake.dbs[0]!.broken = true;
+      await expect(store?.read()).rejects.toThrow("InvalidStateError");
+      await expect(store?.read()).resolves.toBeNull();
+      expect(fake.opens()).toBe(2);
+    });
+  });
 });
