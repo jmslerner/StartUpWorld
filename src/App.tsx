@@ -3,6 +3,8 @@ import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { refreshMapPoint } from "./state/mapPlay";
 import { indexedDbSaveStore, type MapPoint } from "./state/mapSave";
 import { browserStorage, gameStore, useGame } from "./state/useGame";
+import { tagChunkLoad } from "./ui/chunkLoad";
+import { MapCareerCatch } from "./ui/components/MapCareerCatch";
 import { moneyInBillions } from "./ui/format";
 import { EndScreen } from "./ui/screens/EndScreen";
 import { GameScreen } from "./ui/screens/GameScreen";
@@ -10,8 +12,8 @@ import { NewGameScreen } from "./ui/screens/NewGameScreen";
 import { appMapPlay, useMapPlay } from "./ui/useMapPlay";
 
 // The map career's screen, with the map's rules and three.js, loads only when a map career is opened: the race and
-// phones never fetch it.
-const MapCareerScreen = lazy(() => import("./ui/map/MapCareerScreen"));
+// phones never fetch it. A load that fails is a ChunkLoadError, which MapCareerCatch alone catches.
+const mapCareerScreen = () => lazy(tagChunkLoad(() => import("./ui/map/MapCareerScreen")));
 
 // A career's money reads in billions from $1B; the race's never does. Set before any screen reads the new state.
 moneyInBillions(gameStore.getState().config.career !== undefined);
@@ -40,6 +42,8 @@ const App = () => {
     return null;
   });
   const [saves] = useState(() => indexedDbSaveStore());
+  // A lazy component keeps a failed load for good: after one, the next opening asks for the chunk again.
+  const [MapCareerScreen, setMapCareerScreen] = useState(() => mapCareerScreen());
   const intent = useMapPlay((state) => state.intent);
 
   // The map save the first screen offers is read from the save itself, on mount and each time the map career closes:
@@ -54,13 +58,20 @@ const App = () => {
     },
     [saves],
   );
+  // The chunk did not load: the first screen, with every save as it was (the crash screen would have cleared them).
+  const onUnloaded = useCallback(() => {
+    setMapCareerScreen(() => mapCareerScreen());
+    onClose(null);
+  }, [onClose]);
 
   return (
     <>
       {intent !== null ? (
-        <Suspense fallback={null}>
-          <MapCareerScreen intent={intent} onClose={onClose} />
-        </Suspense>
+        <MapCareerCatch onUnloaded={onUnloaded}>
+          <Suspense fallback={null}>
+            <MapCareerScreen intent={intent} onClose={onClose} />
+          </Suspense>
+        </MapCareerCatch>
       ) : (
         <Screen />
       )}

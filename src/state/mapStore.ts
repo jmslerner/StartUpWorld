@@ -17,7 +17,7 @@ import { milestonesOf, type CareerRecord } from "./careerRecord";
 import type { StorageLike } from "./gameStore";
 import { draftFor, refitDraft, settingsOf } from "./mapDraft";
 import type { RivalRunner } from "./mapRivals";
-import { MAP_PLAYING_KEY, MAP_SAVE_VERSION, createMapSaver, parseMapSave } from "./mapSave";
+import { MAP_FORGET_KEY, MAP_PLAYING_KEY, MAP_SAVE_VERSION, createMapSaver, parseMapSave } from "./mapSave";
 import type { MapSave, MapSaveStore } from "./mapSave";
 import { PLAYER_ID } from "./player";
 
@@ -127,6 +127,14 @@ export const createMapStore = ({ saves, rivals, flag, config = MAP_CAREER }: Map
         // Storage is blocked: there is nothing more to do.
       }
     };
+    /** A new career's save replaces the one the crash screen marked: the mark, left by a remove that failed, must not delete it on the next load. */
+    const clearForgetMark = (): void => {
+      try {
+        flag?.removeItem(MAP_FORGET_KEY);
+      } catch {
+        // Storage is blocked: there is nothing more to do.
+      }
+    };
     const fail = (error: unknown): void => set({ failure: error instanceof Error ? error : new Error(String(error)) });
 
     /** Queue the career as it stands. */
@@ -227,6 +235,7 @@ export const createMapStore = ({ saves, rivals, flag, config = MAP_CAREER }: Map
         }
         persist();
         setFlag();
+        clearForgetMark();
         rivals.warm();
       },
 
