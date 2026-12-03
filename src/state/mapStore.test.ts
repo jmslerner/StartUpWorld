@@ -360,6 +360,45 @@ describe("the map career's store", () => {
     expect(game(store).career).toBe(started + 2);
   });
 
+  it("a read that resolves after leave changes nothing", async () => {
+    const real = memorySaveStore();
+    chosen(createMapStore({ saves: real, rivals: mainThreadRunner(), flag: null }));
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const slow: MapSaveStore = { ...real, read: () => gate.then(() => real.read()) };
+    const flag = stubFlag();
+    const store = createMapStore({ saves: slow, rivals: mainThreadRunner(), flag });
+    const resuming = store.getState().resume();
+    await store.getState().leave();
+    const career = game(store).career;
+    release();
+    expect(await resuming).toBe(false);
+    expect(game(store).phase).toBe("off");
+    expect(game(store).state).toBeNull();
+    expect(game(store).career).toBe(career);
+    expect(flag.setItem).not.toHaveBeenCalled();
+  });
+
+  it("a flag set by a new career survives an earlier leave that finishes late", async () => {
+    const real = memorySaveStore();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const slow: MapSaveStore = { ...real, write: (save) => gate.then(() => real.write(save)) };
+    const flags = new Set<string>();
+    const flag = { setItem: (key: string) => void flags.add(key), removeItem: (key: string) => void flags.delete(key) };
+    const store = chosen(createMapStore({ saves: slow, rivals: mainThreadRunner(), flag }));
+    const leaving = store.getState().leave();
+    chosen(store);
+    expect(flags.has(MAP_PLAYING_KEY)).toBe(true);
+    release();
+    await leaving;
+    expect(flags.has(MAP_PLAYING_KEY)).toBe(true);
+  });
+
   it("a city that is not offered is a failure the screen can show", () => {
     const store = fresh();
     store.getState().start("Check Co", 1);

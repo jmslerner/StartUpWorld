@@ -46,7 +46,7 @@ export interface MapGame {
   readonly draft: Plan | null;
   readonly lastLog: MapYearLog | null;
   readonly reportOpen: boolean;
-  /** This year's rivals, in the order they moved. */
+  /** This year's rivals, in the order they moved; after a resume in the middle of the year, only those that moved after the reload. */
   readonly beats: readonly RivalBeat[];
   readonly milestones: CareerRecord;
   /** The player is out for good, or the career has ended. */
@@ -270,19 +270,22 @@ export const createMapStore = ({ saves, rivals, flag, config = MAP_CAREER }: Map
       },
 
       resume: async () => {
+        const asked = get().career;
         let save: MapSave | null = null;
         try {
           save = saves === null ? null : parseMapSave(await saves.read(), config);
         } catch {
           save = null;
         }
+        // The player left, abandoned or started again while the save was being read: this reply is late.
+        if (get().career !== asked) return false;
         if (save === null) {
           clearFlag();
           set({ phase: "off" });
           return false;
         }
         rivals.warm();
-        const career = get().career + 1;
+        const career = asked + 1;
         // The year is open with a rival to move, or every mover is done: the rest of it is played here.
         const mover = save.state.map.turnOrder[save.state.map.mover];
         const midYear = save.state.map.open && mover !== PLAYER_ID;
@@ -307,18 +310,21 @@ export const createMapStore = ({ saves, rivals, flag, config = MAP_CAREER }: Map
 
       leave: async () => {
         clear();
+        const left = get().career;
         await saver?.saved();
-        clearFlag();
+        // A career started meanwhile has set the flag for itself.
+        if (get().career === left) clearFlag();
       },
 
       abandon: async () => {
         clear();
+        const left = get().career;
         try {
           await saver?.remove();
         } catch {
           // The save could not be removed: the first screen will meet it again and refuse or offer it.
         }
-        clearFlag();
+        if (get().career === left) clearFlag();
       },
     };
   });
