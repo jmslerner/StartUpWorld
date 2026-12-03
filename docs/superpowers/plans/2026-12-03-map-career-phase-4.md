@@ -152,7 +152,7 @@ after Task 6 as it stands, and after Task 7 as Task 7 leaves it.
    900 ms, and swaps the board to the state after its move (Decision 7), with "Skip" and reduced motion as B17 asks.
    The animations go to Phase 5, with the office screen.
 
-This goes to the owner with the phase's short plan, before Task 1.
+This went to the owner with the phase's short plan. **The owner approved Phase 4 on 3 Dec 2026, and kept Departures 1 and 2 as written**: any free city near the random start may be chosen as home, and what was seen while choosing stays seen.
 
 ## Decisions the build plan leaves open
 
