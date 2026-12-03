@@ -3,9 +3,12 @@
 // The map's rule tests run on MAP_TEST, never on MAP_CAREER: the career's frozen test numbers with the career's
 // own rules switched on and the map's starting values, so tuning can never break one.
 
+import { MAP_CAREER } from "../config";
 import type { MapCareerConfig, MapRules } from "../config";
 import { CAREER_DESIGN, MAP_DESIGN } from "../config.design";
 import { CAREER_RULES, CAREER_TEST } from "../engine/careerKit";
+import { newGameSetup } from "../ai/names";
+import { CAREER_PITCHES } from "../engine/cast";
 import { createGame } from "../engine/setup";
 import { FOUR_SEATS } from "../engine/testKit";
 import type { Company, CompanyId, GameSetup } from "../engine/types";
@@ -126,3 +129,12 @@ export const playYear = (
     seed,
     config,
   );
+
+/**
+ * The first year of a map career on the game's own numbers (seed 1, "Check Co", the career's pitches), opened, with
+ * the player's endTurn applied: the first rival is the mover. The rivals are `state.map.turnOrder.slice(1)`.
+ */
+export const opening = (): MapCareerState => {
+  const state = startYear(createMapCareer(newGameSetup(1, "Check Co", "human", CAREER_PITCHES), 1, MAP_CAREER), 1, MAP_CAREER).state;
+  return applyAction(state, state.map.turnOrder[0] as CompanyId, { kind: "endTurn" }, 1, MAP_CAREER).state;
+};
