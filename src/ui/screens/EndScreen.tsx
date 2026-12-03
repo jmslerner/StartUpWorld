@@ -1,4 +1,6 @@
 import { useMemo } from "react";
+import type { GameState, RulesConfig } from "../../engine/types";
+import type { CareerRecord } from "../../state/careerRecord";
 import { useGame } from "../../state/useGame";
 import { careerEndView } from "../careerEnd";
 import { timelineView } from "../careerTimeline";
@@ -8,20 +10,26 @@ import { BUTTON, HINT, LABEL, PRIMARY, TONE } from "../styles";
 import { endView } from "../viewModel";
 import { wordsFor } from "../words";
 
-/** How the game ended, where everyone finished, and what each rival turned out to be. */
-export const EndScreen = () => {
-  const game = useGame((state) => state.game);
-  const seed = useGame((state) => state.seed);
-  const abandon = useGame((state) => state.abandon);
-  const openReport = useGame((state) => state.openReport);
-  const hasReport = useGame((state) => state.lastLog !== null);
-  const config = useGame((state) => state.config);
-  const record = useGame((state) => state.record);
+export interface EndViewProps {
+  game: GameState;
+  seed: number | null;
+  /** The career's milestones; [] in a race. */
+  record: CareerRecord;
+  config: RulesConfig;
+  /** There is a last report to read again. */
+  hasReport: boolean;
+  onReport: () => void;
+  /** "Play again": the game is given up and a new one can start. */
+  onNewGame: () => void;
+}
+
+/** How the game ended, where everyone finished, and what each rival turned out to be: any game's, from its parts. */
+export const EndView = ({ game, seed, record, config, hasReport, onReport, onNewGame }: EndViewProps) => {
   const words = useMemo(() => wordsFor(config), [config]);
-  const view = useMemo(() => (game === null ? null : endView(game, config)), [game, config]);
+  const view = useMemo(() => endView(game, config), [game, config]);
   // A career's ending, and its whole timeline (wide enough to show in full, with no "you are here"); null in a race.
-  const career = useMemo(() => (game === null ? null : careerEndView(game, record, config)), [game, record, config]);
-  const timeline = useMemo(() => (game === null || career === null ? null : timelineView(game, record, config)), [game, career, record, config]);
+  const career = useMemo(() => careerEndView(game, record, config), [game, record, config]);
+  const timeline = useMemo(() => (career === null ? null : timelineView(game, record, config)), [game, career, record, config]);
   if (view === null) return null;
 
   const won = career?.won ?? view.won;
@@ -81,11 +89,11 @@ export const EndScreen = () => {
         )}
 
         <div className="mt-5 flex flex-col gap-2 sm:flex-row">
-          <button type="button" onClick={abandon} className={`${PRIMARY} flex-1`}>
+          <button type="button" onClick={onNewGame} className={`${PRIMARY} flex-1`}>
             Play again
           </button>
           {hasReport && (
-            <button type="button" onClick={openReport} className={`${BUTTON} px-4 py-2.5 text-sm`}>
+            <button type="button" onClick={onReport} className={`${BUTTON} px-4 py-2.5 text-sm`}>
               Last {words.period}&apos;s report
             </button>
           )}
@@ -98,4 +106,17 @@ export const EndScreen = () => {
       </section>
     </main>
   );
+};
+
+/** The end of the game the app's store holds. */
+export const EndScreen = () => {
+  const game = useGame((state) => state.game);
+  const seed = useGame((state) => state.seed);
+  const abandon = useGame((state) => state.abandon);
+  const openReport = useGame((state) => state.openReport);
+  const hasReport = useGame((state) => state.lastLog !== null);
+  const config = useGame((state) => state.config);
+  const record = useGame((state) => state.record);
+  if (game === null) return null;
+  return <EndView game={game} seed={seed} record={record} config={config} hasReport={hasReport} onReport={openReport} onNewGame={abandon} />;
 };

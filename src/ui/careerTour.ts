@@ -6,9 +6,11 @@ import { money } from "./format";
 /** Where the browser remembers that the start tour was finished or skipped, apart from both saves. */
 export const TOUR_KEY = "startupworld:tour:v1";
 
-export type TourStepId = "goal" | "team" | "money" | "cash" | "end" | "report" | "done";
-/** What a step points at: the value of the career-only data-tutorial attribute; null for the closing card. */
-export type TourTarget = "status" | "team" | "money" | "cash" | "end" | "report";
+/** "city" and "office" are the map career's own steps (src/ui/map/mapTour.ts). */
+export type TourStepId = "goal" | "city" | "office" | "team" | "money" | "cash" | "end" | "report" | "done";
+/** What a step points at: the value of the career-only data-tutorial attribute; null for the closing card. "map" and
+ *  "orders" are on the map career's screen only. */
+export type TourTarget = "status" | "map" | "orders" | "team" | "money" | "cash" | "end" | "report";
 
 export interface TourStep {
   readonly id: TourStepId;

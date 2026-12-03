@@ -17,6 +17,8 @@ export interface MapSceneInput {
   readonly state: MapCareerState;
   /** The game's seed. The store has it; the state does not. */
   readonly seed: number;
+  /** The career's identity, minted by the store per career started or resumed: another one is another run. */
+  readonly career?: number;
 }
 
 /** The player's seat. */
@@ -25,7 +27,7 @@ const PLAYER = 0;
 /** The ground of a tile the player has not explored: one code for all, so water, land and hills look alike. */
 const UNEXPLORED: MapGround = 3;
 
-export const mapSceneFor = ({ state, seed }: MapSceneInput): MapScene => {
+export const mapSceneFor = ({ state, seed, career }: MapSceneInput): MapScene => {
   const { map } = state;
   const { width, height, terrain } = map.grid;
   const view = mapViewFor(state, PLAYER);
@@ -78,7 +80,8 @@ export const mapSceneFor = ({ state, seed }: MapSceneInput): MapScene => {
     }),
   );
 
-  return { runId: `${seed}:${width}x${height}`, width, height, ground, fog, owner, cities, offices, companies };
+  const runId = career === undefined ? `${seed}:${width}x${height}` : `${seed}:${width}x${height}:${career}`;
+  return { runId, width, height, ground, fog, owner, cities, offices, companies };
 };
 
 /** Whether two lists of numbers hold the same numbers in the same order. */
