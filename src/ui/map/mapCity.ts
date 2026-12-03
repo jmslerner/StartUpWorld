@@ -5,10 +5,9 @@
  */
 import type { MapCareerConfig } from "../../config";
 import { MAP_CAREER } from "../../config";
-import { rulesForTurn } from "../../engine/career";
 import type { CompanyId } from "../../engine/types";
-import { branchRent, mapViewFor, tilesWithin } from "../../map";
-import type { City, CityType, MapCareerState, MapCompanyView, TileIndex } from "../../map";
+import { branchRent, mapViewFor, privateCandidatesIn, tilesWithin } from "../../map";
+import type { City, MapCareerState, MapCompanyView, TileIndex } from "../../map";
 import { PLAYER_ID } from "../../state/player";
 import { bonusWords, cityTypeName, marketWords } from "./cityWords";
 
@@ -46,10 +45,6 @@ export const seenCityOn = (state: MapCareerState, view: MapCompanyView, tile: Ti
   return own ? (state.map.cities[id] ?? null) : null;
 };
 
-/** Private candidates a year for an office in a city of the type. */
-export const privateHiresIn = (state: MapCareerState, type: CityType, config: MapCareerConfig): number =>
-  Math.round(config.map.cityTypes[type].privateShare * rulesForTurn(config, state.turn).hiring.candidatesPerTurn);
-
 const cityView = (state: MapCareerState, view: MapCompanyView, city: City, config: MapCareerConfig): CityView => {
   const { grid } = state.map;
   let yours = 0;
@@ -68,7 +63,7 @@ const cityView = (state: MapCareerState, view: MapCompanyView, city: City, confi
     type: cityTypeName(city.type),
     bonus: bonusWords(city.type, config),
     market: marketWords(city.type, config),
-    privateHires: privateHiresIn(state, city.type, config),
+    privateHires: privateCandidatesIn(city.type, state.turn, config),
     rent: branchRent(state, city.id, config),
     offices: view.offices
       .filter((office) => office.cityId === city.id)

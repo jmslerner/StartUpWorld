@@ -46,4 +46,9 @@ describe("a city's words", () => {
     );
     expect(bonusWords("universityTown", MAP_TEST)).toContain("later");
   });
+
+  it("a no-bonus city's words say it plainly and claim no more than the rules give", () => {
+    expect(bonusWords("offshoreHub", MAP_TEST)).toBe("No bonus, but a company with an office here gets first pick of some of each year's candidates");
+    expect(bonusWords("offshoreHub", MAP_TEST)).not.toContain("only");
+  });
 });

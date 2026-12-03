@@ -27,11 +27,11 @@ export const CityPanel = ({ view }: CityPanelProps) => {
         <div className="mt-2 space-y-1.5 text-xs text-gray-200/90">
           <p className="text-sm text-gray-100">{city.type}</p>
           <p>{city.bonus}.</p>
-          <p>It is {city.market}.</p>
+          {!city.bonus.includes(city.market) && <p>It is {city.market}.</p>}
           <p>
             {city.privateHires === 0
               ? "No private hires: its candidates are everyone's."
-              : `${city.privateHires} private ${city.privateHires === 1 ? "hire" : "hires"} a year, only for a company with an office here.`}
+              : `${city.privateHires} private ${city.privateHires === 1 ? "hire" : "hires"} a year: a company with an office here gets first pick of them.`}
           </p>
           <p>A branch here pays {money(city.rent)} a year in rent.</p>
           <p>

@@ -28,8 +28,9 @@ export const HomeChoicePanel = ({ view, onPick, onChoose }: HomeChoicePanelProps
                 {option.name}, {option.type}
               </span>
               <span className={`${HINT} block`}>
-                {option.bonus}; {option.market}
-                {option.privateHires > 0 ? `; ${option.privateHires} private hires a year` : ""}.
+                {option.bonus}
+                {option.bonus.includes(option.market) ? "" : `; ${option.market}`}
+                {option.privateHires > 0 ? `; ${option.privateHires} private ${option.privateHires === 1 ? "hire" : "hires"} a year` : ""}.
               </span>
             </button>
           </li>

@@ -1,11 +1,10 @@
 /** The home choice screen's view: the cities offered, and what clicking a tile on the map means. */
 import { MAP_CAREER } from "../../config";
 import type { MapCareerConfig } from "../../config";
-import { mapViewFor } from "../../map";
+import { mapViewFor, privateCandidatesIn } from "../../map";
 import type { HomeChoice, MapCareerState, TileIndex } from "../../map";
 import { PLAYER_ID } from "../../state/player";
 import { bonusWords, cityTypeName, marketWords } from "./cityWords";
-import { privateHiresIn } from "./mapCity";
 
 export interface HomeOption {
   readonly cityId: number;
@@ -42,7 +41,7 @@ export const homeChoiceView = (
         type: cityTypeName(city.type),
         bonus: bonusWords(city.type, config),
         market: marketWords(city.type, config),
-        privateHires: privateHiresIn(preview, city.type, config),
+        privateHires: privateCandidatesIn(city.type, preview.turn, config),
       },
     ];
   });

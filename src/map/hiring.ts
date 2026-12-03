@@ -9,16 +9,19 @@ import { handOutCandidates } from "../engine/hiring";
 import type { HiringBid } from "../engine/hiring";
 import type { CompanyId } from "../engine/types";
 import { cityOf, officesOf } from "./reach";
-import type { MapCareerState } from "./types";
+import type { CityType, MapCareerState } from "./types";
+
+/** The candidates one office in a city of this type brings its company: the type's private share of the year's `hiring.candidatesPerTurn`, rounded. */
+export const privateCandidatesIn = (type: CityType, turn: number, config: MapCareerConfig = MAP_CAREER): number =>
+  Math.round(config.map.cityTypes[type].privateShare * rulesForTurn(config, turn).hiring.candidatesPerTurn);
 
 /**
  * The candidates only this company may hire this year: for each of its offices, the HQ among them, the city type's
  * private share of the year's `hiring.candidatesPerTurn`, rounded.
  */
 export const privateCandidates = (state: MapCareerState, companyId: CompanyId, config: MapCareerConfig = MAP_CAREER): number => {
-  const perYear = rulesForTurn(config, state.turn).hiring.candidatesPerTurn;
   return officesOf(state.map, companyId).reduce(
-    (sum, office) => sum + Math.round(config.map.cityTypes[cityOf(state.map, office.cityId).type].privateShare * perYear),
+    (sum, office) => sum + privateCandidatesIn(cityOf(state.map, office.cityId).type, state.turn, config),
     0,
   );
 };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { branchRent } from "../../map";
+import { branchRent, privateCandidates } from "../../map";
 import { act, MAP_TEST } from "../../map/testKit";
 import type { MapCareerState, TileIndex } from "../../map";
 import { rivalOfficesView, tileView } from "./mapCity";
@@ -54,6 +54,9 @@ describe("what the player is told of a tile", () => {
     const tech = { ...game, map: { ...game.map, cities: game.map.cities.map((c) => (c.id === 3 ? { ...c, type: "techValley" as const } : c)) } };
     const city = tileView(tech, tileAt(9), MAP_TEST).city;
     expect(city?.privateHires).toBeGreaterThan(0);
+    // The year hires with the rules' own count: the HQ's, here, is what privateCandidates gives a company with that office.
+    const owner = { ...tech, map: { ...tech.map, offices: tech.map.offices.filter((o) => o.companyId === 3 && o.cityId === 3) } };
+    expect(city?.privateHires).toBe(privateCandidates(owner, 3, MAP_TEST));
   });
 
   it("your own office shows as you, and the ground is words", () => {
@@ -65,14 +68,17 @@ describe("what the player is told of a tile", () => {
   });
 
   it("your share counts only the users in view", () => {
-    // City 3 (column 9) reaches columns 6 to 12; the player has columns 3 to 9 in view.
+    // City 3 (column 9) reaches columns 6 to 12. The player has columns 3 to 9 in view, has seen column 10 (fog 1) and
+    // has never looked at 11 and 12.
+    const fog = board().map.fog[0] as Uint8Array;
+    expect([9, 10, 11].map((col) => fog[tileAt(col)])).toEqual([2, 1, 0]);
     const base = withTileUsers(withTileUsers(empty(), 0, tileAt(9), 300), 3, tileAt(8), 100);
     const share = tileView(base, tileAt(9), MAP_TEST).city?.yourShare;
     expect(share).toBeCloseTo(0.75, 6);
-    // The Incumbent's users on a tile within reach of the city, seen but out of view (column 11), change nothing.
-    const hidden = withTileUsers(base, 3, tileAt(11), 5000);
-    expect(hidden.map.tileUsers[3]?.[tileAt(11)]).toBe(5000);
-    expect(tileView(hidden, tileAt(9), MAP_TEST).city?.yourShare).toBe(share);
+    // Users on column 10, seen but out of view, change nothing: the Incumbent's, and the player's own.
+    const seen = withTileUsers(withTileUsers(base, 3, tileAt(10), 5000), 0, tileAt(10), 200);
+    expect(seen.map.tileUsers[3]?.[tileAt(10)]).toBe(5000);
+    expect(tileView(seen, tileAt(9), MAP_TEST).city?.yourShare).toBe(share);
   });
 
   it("with nobody's users in view the share is null", () => {

@@ -41,7 +41,7 @@ export const bonusWords = (type: CityType, config: MapCareerConfig): string => {
       return `Research × ${factor} ${office}, once research comes in a later version`;
     case "none":
       return privateShare > 0
-        ? "No bonus: but some of each year's candidates only a company with an office here may hire"
+        ? "No bonus, but a company with an office here gets first pick of some of each year's candidates"
         : `No bonus: ${marketWords(type, config)}`;
   }
 };
