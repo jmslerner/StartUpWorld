@@ -8,6 +8,7 @@
  * global: the map lab reads the world through its own `window.__mapLab`.
  */
 import { createStore, type StoreApi } from "zustand/vanilla";
+import { holdWorld, releaseWorld, takeOverWorld } from "../core/oneWorld";
 import type { InteractableHit, InteractableTarget, MapScene, MapWorldHandle } from "../types";
 import { targetKey } from "../targets";
 import { detectQuality, hasFinePointer, prefersReducedMotion } from "../ui/environment";
@@ -68,16 +69,6 @@ export const createMapStage = (): MapStage => {
 const START_FAILED = "[world] Could not start the 3D map.";
 const TEARDOWN_FAILED = "[world] A step of taking the 3D map down failed; the rest was still done.";
 const SCENE_FAILED = "[world] The 3D map could not show a map; it keeps the one it has.";
-/** mountWorld.ts's words, word for word. */
-const SECOND_WORLD =
-  "[world] A 3D view was mounted while another was still up. Only one can exist at a time, so the earlier one was taken down.";
-
-/**
- * The teardown of the mount whose map world is alive, if one is. Only one world may exist at a time: the art kit's
- * caches belong to the module, and a world that is disposed empties them under any other. This guards map worlds
- * only, as mountWorld.ts guards office worlds: no page of this phase holds both.
- */
-let liveTeardown: (() => void) | null = null;
 
 /**
  * Create a map world on `canvas`, keep it showing `source`'s map and sized to `viewport`, and return the function that
@@ -89,14 +80,11 @@ let liveTeardown: (() => void) | null = null;
  * "unsupported"; so does any other failure to start, after a line for the console.
  *
  * Each new map reaches the world within the source's own call to its listeners, so whoever changed the map finds it
- * drawn, and framed whole, when that call returns. Mounting while an earlier map world is alive takes that one down
- * first, with a warning.
+ * drawn, and framed whole, when that call returns. Mounting while another world is alive, a map's or an office's, takes
+ * that one down first, with a warning (core/oneWorld.ts).
  */
 export const mountMapWorld = (canvas: HTMLCanvasElement, viewport: HTMLElement, stage: MapStage, source: MapSceneSource): (() => void) => {
-  if (liveTeardown) {
-    console.warn(SECOND_WORLD);
-    liveTeardown();
-  }
+  takeOverWorld();
 
   const { store } = stage;
   /** False once this mount is torn down: whatever its world still reports after that is dropped. */
@@ -141,7 +129,7 @@ export const mountMapWorld = (canvas: HTMLCanvasElement, viewport: HTMLElement, 
   const undo: (() => void)[] = [];
   const teardown = (): void => {
     mounted = false;
-    if (liveTeardown === teardown) liveTeardown = null;
+    releaseWorld(teardown);
     // Every step runs even if an earlier one throws. Popping makes a second call find nothing to do.
     for (let step = undo.pop(); step; step = undo.pop()) {
       try {
@@ -151,7 +139,7 @@ export const mountMapWorld = (canvas: HTMLCanvasElement, viewport: HTMLElement, 
       }
     }
   };
-  liveTeardown = teardown;
+  holdWorld(teardown);
   // Registered first, so it runs last: the stage goes back to its starting state whatever else happened.
   undo.push(() => stage.reset());
   // Always a full dispose: it also frees the shared caches, so a world is never kept alive across unmounts.
