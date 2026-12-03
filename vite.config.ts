@@ -6,7 +6,7 @@ export default defineConfig({
   plugins: [react()],
   build: {
     rollupOptions: {
-      input: { main: 'index.html', lab: 'office-lab.html' },
+      input: { main: 'index.html', lab: 'office-lab.html', mapLab: 'map-lab.html' },
     },
   },
 })
