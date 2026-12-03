@@ -1,10 +1,14 @@
 /**
  * The map view's input: plain data built outside the world (src/scene/mapScene.ts) from a map career's state, as the
- * player sees it through its fog, like the office and market scenes. Types only, and one type taken from ./market.
- * Re-exported by ../types.
+ * player sees it through its fog, like the office and market scenes; and the handle the map's own world is driven
+ * through. Types only, taken from the world's other type files. Re-exported by ../types.
  */
 
+import type { Vec3Like } from "./geometry";
+import type { ScreenPoint } from "./handle";
+import type { InteractableTarget } from "./interaction";
 import type { MarketSeatState } from "./market";
+import type { QualityLevel } from "./system";
 
 /** The six kinds of city, as the world draws them: the rules' CityType, word for word. */
 export type MapCityType = "consumerMetro" | "techValley" | "financeHub" | "universityTown" | "powerTown" | "offshoreHub";
@@ -53,4 +57,52 @@ export interface MapScene {
   readonly offices: readonly MapOffice[];
   /** In seat order. */
   readonly companies: readonly MapCompany[];
+}
+
+/** Where each city shown is drawn on the canvas, for the labels over them: the point over its piece, in CSS px. */
+export interface MapScreenMarks {
+  readonly cities: readonly { readonly id: number; readonly at: ScreenPoint }[];
+}
+
+/** Figures read from the map's renderer: what the lab page shows and the browser check measures. */
+export interface MapWorldStats {
+  /** What the world was made at. */
+  readonly quality: QualityLevel;
+  /** The sun casts: true on "high" until the quality governor sheds the shadows. */
+  readonly shadows: boolean;
+  /** Of the last frame drawn, the shadow pass included while `shadows`. */
+  readonly drawCalls: number;
+  readonly triangles: number;
+  readonly geometries: number;
+  readonly textures: number;
+  readonly framesDrawn: number;
+  /** Width × height of the map shown; 0 before one and once disposed. */
+  readonly tiles: number;
+}
+
+/** The map's own world, as the view drives it. */
+export interface MapWorldHandle {
+  /** Draw this map. The same object again changes nothing; another run or size is framed whole, at once. */
+  setMap(scene: MapScene): void;
+  /** Canvas CSS size changed. */
+  resize(width: number, height: number): void;
+  /** Highlight a target as selected (null clears). */
+  setSelected(target: InteractableTarget | null): void;
+  /** Where a target is drawn, in canvas CSS px (a tile: the centre of its footing); null when it is not on the map. */
+  project(target: InteractableTarget): ScreenPoint | null;
+  /** Where a world point is drawn, in canvas CSS px, with the camera as it stands; null once disposed. */
+  projectPoint(point: Vec3Like): ScreenPoint | null;
+  /** Where each city shown is drawn, those on the canvas only; null before a map. */
+  mapMarks(): MapScreenMarks | null;
+  /** Back to the whole map. */
+  resetCamera(): void;
+  /** Pause/resume the render loop (tab hidden, canvas off-screen). */
+  setPaused(paused: boolean): void;
+  stats(): MapWorldStats;
+  /** Take the graphics context away, as a browser may at any time, and give it back: for checking the view. */
+  loseContext(): void;
+  restoreContext(): void;
+  /** Calls `listener` right after every frame drawn, until the function returned is called (or the world goes). */
+  onFrame(listener: () => void): () => void;
+  dispose(): void;
 }

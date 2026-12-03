@@ -65,7 +65,7 @@ const hueApart = (a: number, b: number): number => {
 };
 
 /** A company's colour: the player's is the era's first accent; each rival's is one well away from it. */
-export const colourOf = (company: MarketCompany, player: number): number => {
+export const colourOf = (company: Pick<MarketCompany, "seat" | "state">, player: number): number => {
   if (company.state === "player" || company.seat === 0) return player;
   const grey = new THREE.Color(player).getHSL(scratchHsl).s <= 0.25;
   const apart = RIVAL_COLORS.filter((colour) => colour !== player && (grey || hueApart(colour, player) >= RIVAL_HUE_APART));

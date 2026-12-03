@@ -12,7 +12,7 @@
  */
 import type * as THREE from "three";
 import type { Interaction } from "../interaction/Interaction";
-import type { OfficeLayout, QualityLevel, WorldCallbacks } from "../types";
+import type { QualityLevel, WorldCallbacks } from "../types";
 import { AdaptiveQualityGovernor } from "./adaptiveQuality";
 import type { CameraRig } from "./CameraRig";
 import { FrameLoop, MAX_FRAME_SECONDS, MIN_FRAME_SECONDS } from "./FrameLoop";
@@ -68,8 +68,11 @@ export interface RenderLoopDeps {
   readonly lighting: Pick<Lighting, "setShadowsEnabled">;
   /** M2: decides when to shed pixel ratio, then shadows (see qualityGovernor); owns the pixel-ratio cap in force. */
   readonly governor: AdaptiveQualityGovernor;
-  /** The scene frames, whose layout is the office plan being shown: a new one means the stage was rebuilt. */
-  readonly frames: { readonly layout: OfficeLayout };
+  /**
+   * Whose `layout` is what the stage is built on (the office plan shown, or the map): a new `layout` object means the
+   * stage was rebuilt.
+   */
+  readonly frames: { readonly layout: object };
   /** Run every frame right after the systems' update: the sound listener hears the time of day. */
   readonly afterUpdate: () => void;
   /** The app's callbacks, told once the drawing has stopped for a lost context and once it has started again. */
@@ -100,7 +103,7 @@ export class RenderLoop {
   /** M2: decides when to shed pixel ratio, then shadows; owns the pixel-ratio cap in force. */
   private readonly adaptive: AdaptiveQualityGovernor;
   /** M2: the layout the governor last saw; a new one means a stage rebuild, so it warms up again. */
-  private adaptiveLayout: OfficeLayout | null = null;
+  private adaptiveLayout: object | null = null;
   private pixelRatioQuery: MediaQueryList | null = null;
   private paused = false;
   private contextLost = false;

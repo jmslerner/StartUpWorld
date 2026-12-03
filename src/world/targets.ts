@@ -18,6 +18,8 @@ export const targetKey = (target: InteractableTarget): string => {
       return "sign";
     case "company":
       return `company:${target.seat}`;
+    case "tile":
+      return `tile:${target.tile}`;
   }
 };
 

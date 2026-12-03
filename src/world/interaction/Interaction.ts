@@ -3,6 +3,8 @@ import type { CameraRig } from "../core/CameraRig";
 import { clamp } from "../core/math";
 import { targetKey } from "../targets";
 import type {
+  GroundHit,
+  GroundPicker,
   InteractableHit,
   InteractableOptions,
   InteractableRegistry,
@@ -42,6 +44,8 @@ const HOVER_REFRESH_SECONDS = 0.25;
 const BOUNDS_REFRESH_SECONDS = 0.5;
 /** The selected anchor must move this far (CSS px) before listeners hear about it. */
 const ANCHOR_EPSILON_PX = 0.5;
+/** A ground hit's ring stands this far above the centre of its footing. */
+const GROUND_RING_LIFT = 0.02;
 
 const ANCHOR_UNKNOWN = 0;
 const ANCHOR_VISIBLE = 1;
@@ -77,6 +81,11 @@ const pointerKind = (event: PointerEvent): PointerKind =>
  * add clickable things to, hover/click picking, drag-pan, wheel and pinch zoom,
  * and the ground-ring highlights.
  *
+ * Where no registered object is under the pointer, an optional ground picker
+ * (setGroundPicker) is asked what lies there: the map's tiles, found by
+ * arithmetic. Its hits are hovered, tapped, ringed and projected like the
+ * registry's; without one, empty ground is nothing.
+ *
  * It reports what was hovered and tapped through its callbacks and acts on
  * none of it: what a tap means is for whoever mounted the world to decide.
  *
@@ -109,6 +118,12 @@ export class Interaction implements InteractableRegistry {
 
   private hoverKey: string | null = null;
   private selectedKey: string | null = null;
+  /** The selected target itself: what the ground picker is asked to locate when no registered object answers to its key. */
+  private selectedTarget: InteractableTarget | null = null;
+  /** Asked what lies under the pointer wherever no registered object is; null: nothing does. */
+  private ground: GroundPicker | null = null;
+  /** The hover's hit while `hoverKey` is a ground target's key; null otherwise. */
+  private groundHover: GroundHit | null = null;
   private pointerInside = false;
   private hoverDirty = false;
   private sinceHoverPick = 0;
@@ -175,17 +190,32 @@ export class Interaction implements InteractableRegistry {
     this.hoverDirty = true;
   }
 
+  /**
+   * Ask `picker` what lies under the pointer wherever no registered object is, and where a target it gave stands now
+   * (the map's tiles). Null stops asking: empty ground is nothing again.
+   */
+  setGroundPicker(picker: GroundPicker | null): void {
+    this.ground = picker;
+    // Whatever is under a resting pointer may just have changed.
+    this.hoverDirty = true;
+  }
+
   // ── Handle API ────────────────────────────────────────────────────────────
 
   /** Mark a target as selected (null clears). The ring follows it for as long as it exists. */
   setSelected(target: InteractableTarget | null): void {
-    this.select(target ? targetKey(target) : null);
+    this.select(target ? targetKey(target) : null, target);
   }
 
-  /** Projected anchor of a target in canvas CSS pixels, or null when it is not in the scene. */
+  /**
+   * Projected anchor of a target in canvas CSS pixels, or null when it is not in the scene. A target no registered
+   * object answers to is the ground picker's: the centre of its footing, where the picker locates it now.
+   */
   project(target: InteractableTarget): ScreenPoint | null {
     const entry = this.store.get(target);
-    return entry ? this.store.projectEntry(entry) : null;
+    if (entry) return this.store.projectEntry(entry);
+    const hit = this.ground?.locate(target) ?? null;
+    return hit ? this.rig.project(hit.at) : null;
   }
 
   /**
@@ -255,13 +285,18 @@ export class Interaction implements InteractableRegistry {
 
     const hovered = this.hoverKey !== null && this.hoverKey !== this.selectedKey ? this.liveEntry(this.hoverKey) : null;
     const selected = this.selectedKey !== null ? this.liveEntry(this.selectedKey) : null;
-    this.placeRing(this.hover, hovered, dt);
-    this.placeRing(this.selected, selected, dt);
+    // The ground picker's: the hover's hit (not the selection), and the selection where the picker locates it now.
+    const groundHovered = this.hoverKey !== this.selectedKey ? this.groundHover : null;
+    const groundSelected = this.locateSelected();
+    if (groundHovered) this.placeGroundRing(this.hover, groundHovered);
+    else this.placeRing(this.hover, hovered, dt);
+    if (groundSelected) this.placeGroundRing(this.selected, groundSelected);
+    else this.placeRing(this.selected, selected, dt);
     const unitsPerPixel = this.rig.unitsPerPixel();
     this.hover.ring.update(elapsed, unitsPerPixel);
     this.selected.ring.update(elapsed, unitsPerPixel);
 
-    this.trackSelectedAnchor(selected);
+    this.trackSelectedAnchor(selected, groundSelected);
   }
 
   dispose(): void {
@@ -283,6 +318,9 @@ export class Interaction implements InteractableRegistry {
     canvas.style.cursor = this.previousCursor;
 
     this.store.clear();
+    this.ground = null;
+    this.groundHover = null;
+    this.selectedTarget = null;
     this.hover.ring.dispose();
     this.selected.ring.dispose();
     this.hover.entry = null;
@@ -386,8 +424,10 @@ export class Interaction implements InteractableRegistry {
 
   private handleTap(point: ScreenPoint, kind: PointerKind): void {
     const entry = this.store.pick(point);
-    this.select(entry ? entry.key : null);
-    this.callbacks.onSelect(entry ? this.hitFor(entry) : null);
+    const ground = entry ? null : this.pickGround(point);
+    const target = entry ? entry.target : (ground?.target ?? null);
+    this.select(target ? targetKey(target) : null, target);
+    this.callbacks.onSelect(entry ? this.hitFor(entry) : ground ? this.groundHitFor(ground) : null);
     if (kind !== "touch") this.hoverDirty = true;
   }
 
@@ -422,15 +462,24 @@ export class Interaction implements InteractableRegistry {
     if (!this.hoverDirty && this.sinceHoverPick < HOVER_REFRESH_SECONDS) return;
     this.hoverDirty = false;
     this.sinceHoverPick = 0;
-    this.setHover(this.store.pick(this.pointer));
+    const entry = this.store.pick(this.pointer);
+    this.setHover(entry, entry ? null : this.pickGround(this.pointer));
   }
 
-  private setHover(entry: InteractableEntry | null): void {
-    const key = entry ? entry.key : null;
+  /** A ground hit is keyed by its target, as an entry is, and told only when the key changes. */
+  private setHover(entry: InteractableEntry | null, ground: GroundHit | null = null): void {
+    // Kept even when its key is hovered already: the ring stands where the latest hit says.
+    this.groundHover = entry ? null : ground;
+    const key = entry ? entry.key : ground ? targetKey(ground.target) : null;
     if (key === this.hoverKey) return;
     this.hoverKey = key;
     this.refreshCursor();
-    this.callbacks.onHover(entry ? this.hitFor(entry) : null);
+    this.callbacks.onHover(entry ? this.hitFor(entry) : ground ? this.groundHitFor(ground) : null);
+  }
+
+  /** What the ground picker finds under a canvas point; null without one. */
+  private pickGround(point: ScreenPoint): GroundHit | null {
+    return this.ground ? this.ground.pick(point) : null;
   }
 
   private refreshCursor(): void {
@@ -443,9 +492,10 @@ export class Interaction implements InteractableRegistry {
 
   // ── Selection + highlights ────────────────────────────────────────────────
 
-  private select(key: string | null): void {
+  private select(key: string | null, target: InteractableTarget | null): void {
     if (key === this.selectedKey) return;
     this.selectedKey = key;
+    this.selectedTarget = target;
     // A new target must report its anchor even if it happens to project to the
     // same pixel as the previous one. Clearing keeps the state so the listener
     // is told (once) that the old anchor is gone.
@@ -456,6 +506,16 @@ export class Interaction implements InteractableRegistry {
   private liveEntry(key: string): InteractableEntry | null {
     const entry = this.store.getByKey(key);
     return entry && this.store.isLive(entry) ? entry : null;
+  }
+
+  /**
+   * Where the ground picker locates the selected target now, when no registered object answers to its key; null
+   * otherwise, and once the picker no longer knows it (a tile the map shown lacks).
+   */
+  private locateSelected(): GroundHit | null {
+    if (!this.ground || this.selectedKey === null || this.selectedTarget === null) return null;
+    if (this.store.getByKey(this.selectedKey)) return null;
+    return this.ground.locate(this.selectedTarget);
   }
 
   private createSlot(ring: HighlightRing): HighlightSlot {
@@ -478,10 +538,30 @@ export class Interaction implements InteractableRegistry {
     slot.ring.place(footprintFromBounds(entry.object, slot.hasBounds ? slot.bounds : null, this.footprint));
   }
 
-  private trackSelectedAnchor(selected: InteractableEntry | null): void {
+  /** A ground hit's ring: a circle of its radius, just above the centre of its footing. */
+  private placeGroundRing(slot: HighlightSlot, hit: GroundHit): void {
+    // The slot's measured bounds were an entry's: the next entry it rings is measured afresh.
+    slot.entry = null;
+    const footprint = this.footprint;
+    footprint.x = hit.at.x;
+    footprint.y = hit.at.y + GROUND_RING_LIFT;
+    footprint.z = hit.at.z;
+    footprint.halfX = hit.radius;
+    footprint.halfZ = hit.radius;
+    footprint.yaw = 0;
+    footprint.radius = hit.radius;
+    slot.ring.place(footprint);
+  }
+
+  /** `ground`: where the ground picker locates the selection, when it is the picker's (its anchor is that point). */
+  private trackSelectedAnchor(selected: InteractableEntry | null, ground: GroundHit | null): void {
     const notify = this.callbacks.onSelectedAnchorMove;
     if (!notify) return;
-    const screen = selected ? this.store.projectEntry(selected, this.anchorPoint) : null;
+    const screen = selected
+      ? this.store.projectEntry(selected, this.anchorPoint)
+      : ground
+        ? this.rig.project(ground.at, this.anchorPoint)
+        : null;
     if (!screen) {
       // Deselected, unregistered, hidden or removed: say so once.
       if (this.anchorState === ANCHOR_VISIBLE || (this.anchorState === ANCHOR_UNKNOWN && this.selectedKey !== null)) {
@@ -511,6 +591,11 @@ export class Interaction implements InteractableRegistry {
       label: entry.label,
       screen: this.store.projectEntry(entry) ?? { x: 0, y: 0 },
     };
+  }
+
+  /** A ground hit as the listeners hear it: at the centre of its footing. */
+  private groundHitFor(hit: GroundHit): InteractableHit {
+    return { target: hit.target, label: hit.label, screen: this.rig.project(hit.at) };
   }
 
   /**
