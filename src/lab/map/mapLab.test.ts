@@ -105,12 +105,17 @@ describe("the map lab", () => {
     const shown = lab.api.scene();
     const told = vi.fn();
     lab.subscribe(told);
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
     expect(() => lab.load({ seed: 13 })).not.toThrow();
     expect(lab.api.scene()).toBe(shown);
     expect(lab.api.options().seed).toBe(5);
     expect(lab.getState().error).toBe(MAP_LAB_WORDS.cannotDraw(13));
     expect(lab.getState().error).toBe("No map could be drawn for seed 13.");
     expect(told).toHaveBeenCalledTimes(1);
+    // The cause goes to the console, stack and all: the lab is where a broken map is looked into.
+    expect(consoleError).toHaveBeenCalledTimes(1);
+    expect(consoleError).toHaveBeenCalledWith(expect.stringContaining("13"), expect.objectContaining({ message: "no map for 13" }));
+    consoleError.mockRestore();
     // The next map that can be drawn clears it.
     lab.load({ seed: 6 });
     expect(lab.getState().error).toBeNull();

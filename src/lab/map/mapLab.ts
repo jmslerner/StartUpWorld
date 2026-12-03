@@ -98,6 +98,7 @@ export interface MapLab {
 const KEPT = 2000;
 const NO_STATS: MapWorldStats = { quality: "low", shadows: false, drawCalls: 0, triangles: 0, geometries: 0, textures: 0, framesDrawn: 0, tiles: 0 };
 const LISTENER_FAILED = "[lab] A listener of the map lab failed; the others were still told.";
+const BUILD_FAILED = "[lab] No map could be drawn for these options; the one shown stays:";
 
 /** The view has said something final for now: it runs, or it cannot. */
 const settled = (status: MapLabStatus): boolean => status !== "starting" && status !== "off";
@@ -161,8 +162,10 @@ export const createMapLab = (query: string, now: () => number, build: (options: 
     let scene: MapScene;
     try {
       scene = build(next);
-    } catch {
-      // The map shown stays, and the page says why the one asked for is not there.
+    } catch (error) {
+      // The map shown stays, and the page says why the one asked for is not there. The cause goes to the console,
+      // stack and all: the lab is where a broken map is looked into.
+      console.error(`${BUILD_FAILED} ${JSON.stringify(next)}`, error);
       set({ error: MAP_LAB_WORDS.cannotDraw(next.seed) });
       return;
     }
