@@ -218,3 +218,40 @@ export const teamMap = (config: MapCareerConfig = TEAMS, incumbentBranch = true)
 /** teamMap opened: the player to move. */
 export const teamBoard = (config: MapCareerConfig = TEAMS, incumbentBranch = true): MapCareerState =>
   opened(teamMap(config, incumbentBranch), 1, config);
+
+const STRIP_WIDTH = 10;
+
+/**
+ * A 10 × 1 map, opened: column 0 a consumer metro, the player's HQ; column 9 a tech valley, the Incumbent's HQ; the
+ * columns in `water` and `hills` so, the rest land. The player's fog is set by hand: 1 on every tile, and 0 on those
+ * in `unexplored`. On one row a tile's neighbours are left and right only, and a tile's index is its column.
+ */
+export const teamStrip = (
+  spec: { readonly water?: readonly number[]; readonly hills?: readonly number[]; readonly unexplored?: readonly number[] } = {},
+  config: MapCareerConfig = TEAMS,
+): MapCareerState => {
+  const state = opened(
+    handMap(
+      {
+        width: STRIP_WIDTH,
+        height: 1,
+        cities: [
+          { type: "consumerMetro", col: 0, row: 0 },
+          { type: "techValley", col: STRIP_WIDTH - 1, row: 0 },
+        ],
+        offices: [
+          { companyId: 0, cityId: 0, hq: true },
+          { companyId: 3, cityId: 1, hq: true },
+        ],
+        water: spec.water,
+        hills: spec.hills,
+      },
+      config,
+    ),
+    1,
+    config,
+  );
+  const fog = new Uint8Array(STRIP_WIDTH).fill(1);
+  for (const tile of spec.unexplored ?? []) fog[tile] = 0;
+  return { ...state, map: { ...state.map, fog: state.map.fog.map((own, id) => (id === 0 ? fog : own)) } };
+};

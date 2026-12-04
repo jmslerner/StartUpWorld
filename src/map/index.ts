@@ -36,6 +36,25 @@ export { choiceView, homeChoiceOf, homePreview } from "./home";
 export type { HomeChoice } from "./home";
 export { buildMapState, createMapCareer, emptyBook } from "./setup";
 export { branchRent, campaignCost, climateFor, computeOf, offWork, openingCost, orderBudget, rentOf, yearNewUsers } from "./money";
+export {
+  crowdingOf,
+  nextUnitNumber,
+  reachable,
+  stepCost,
+  talentAt,
+  teamsOn,
+  teamWorkAt,
+  unitCap,
+  unitOf,
+  unitPrice,
+  unitSight,
+  unitsOf,
+  unitUpkeep,
+  unitWork,
+  walkCost,
+  walkCosts,
+} from "./units";
+export type { WalkCosts } from "./units";
 export { actionBlocker, actionSeed, applyAction } from "./actions";
 export { splitTileMarket, spreadByWeights, takeFromTiles } from "./market";
 export { hireByReach, privateCandidates, privateCandidatesIn } from "./hiring";
