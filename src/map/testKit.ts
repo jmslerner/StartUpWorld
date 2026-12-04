@@ -223,8 +223,9 @@ const STRIP_WIDTH = 10;
 
 /**
  * A 10 × 1 map, opened: column 0 a consumer metro, the player's HQ; column 9 a tech valley, the Incumbent's HQ; the
- * columns in `water` and `hills` so, the rest land. The player's fog is set by hand: 1 on every tile, and 0 on those
- * in `unexplored`. On one row a tile's neighbours are left and right only, and a tile's index is its column.
+ * columns in `water` are water and those in `hills` hills, the rest land. The player's fog is set by hand: 1 on every
+ * tile, and 0 on those in `unexplored`. On one row a tile's neighbours are left and right only, and a tile's index
+ * is its column.
  */
 export const teamStrip = (
   spec: { readonly water?: readonly number[]; readonly hills?: readonly number[]; readonly unexplored?: readonly number[] } = {},

@@ -71,8 +71,9 @@ export interface WalkCosts {
  *
  * It is a bucket queue: `buckets[c]` holds the tiles found at cost c. The costs are taken in rising order, a cost's
  * tiles by rising index, and a tile's neighbours in `neighbourTiles`'s order. A step costs 1 or more, so a bucket is
- * whole when its turn comes; and entering a tile costs the same from every side, so the first way found to a tile is
- * a cheapest one, and `prev` is the lowest-index neighbour that is one step cheaper.
+ * whole when its turn comes. A tile found again more cheaply would move to the cheaper bucket and be passed over in
+ * the dearer one; but entering a tile costs the same from every side, so the first way found to a tile is already a
+ * cheapest one, and `prev` is the lowest-index neighbour that is one step cheaper.
  */
 export const walkCosts = (
   map: MapState,
@@ -89,7 +90,7 @@ export const walkCosts = (
   for (let c = 0; c <= budget && c < buckets.length; c++) {
     const bucket = (buckets[c] as TileIndex[]).sort((a, b) => a - b);
     for (const tile of bucket) {
-      if (cost[tile] !== c) continue; // found again since, more cheaply
+      if (cost[tile] !== c) continue; // it has moved to a cheaper bucket
       for (const neighbour of neighbourTiles(tile, width, height)) {
         const step = stepCost(map, companyId, neighbour, config);
         if (step === null) continue;

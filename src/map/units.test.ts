@@ -174,9 +174,11 @@ describe("the dev teams' test strip", () => {
     expect(Array.from(map.grid.terrain)).toEqual([1, 1, 2, 2, 0, 1, 1, 1, 1, 1]);
     expect(Array.from(map.fog[0] as Uint8Array)).toEqual([1, 1, 1, 1, 1, 0, 1, 0, 1, 1]);
     expect(map.fog.slice(1)).toEqual(plain.map.fog.slice(1));
-    // A config of its own is the map's: a team stood on it takes that config's moves.
-    const quick = withMap({ units: { moves: 5 } }, TEAMS);
-    expect(withTeams(teamStrip({}, quick), [{ companyId: 0, number: 1, tile: 0 }], quick).map.units[0]?.movesLeft).toBe(5);
+    // Given a config, the strip is built on it and opened on it: an HQ reaches as far as it says, and the year's
+    // orders are its own.
+    const other = teamStrip({}, withMap({ reach: { hqRadius: 1 }, orders: { base: 5 } }, TEAMS)).map;
+    expect([Array.from(plain.map.fog[INCUMBENT] as Uint8Array).join(""), plain.map.ordersLeft[0]]).toEqual(["0000012222", 3]);
+    expect([Array.from(other.fog[INCUMBENT] as Uint8Array).join(""), other.ordersLeft[0]]).toEqual(["0000011122", 5]);
   });
 });
 
@@ -310,7 +312,7 @@ describe("a dev team's walk", () => {
     expect(walkCost(map, 0, 0, 9, TEAMS)).toBe(11);
     expect(walkCost(map, 0, 0, 1, TEAMS)).toBe(1);
     expect(walkCost(map, 0, 0, 0, TEAMS)).toBe(0);
-    // Back from the far end: six steps of land, then both hills.
+    // Back from the far end: five steps of land, then both hills.
     expect(walkCost(map, 0, 9, 2, TEAMS)).toBe(9);
 
     const cut = teamStrip({ water: [4], unexplored: [8] }).map;
