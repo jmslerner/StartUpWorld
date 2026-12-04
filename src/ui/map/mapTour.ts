@@ -1,7 +1,7 @@
 /**
  * The map career's start tour: the career's steps (without the 3D office's line), with two more after the goal, on
- * the map and on the orders, and End said again for the rivals' moves. Remembered under its own key, so a player who
- * has seen the career's tour still sees the map's once.
+ * the map and on the orders (with a word on dev teams while they are in the game), and End said again for the rivals'
+ * moves. Remembered under its own key, so a player who has seen the career's tour still sees the map's once.
  */
 import type { MapCareerConfig } from "../../config";
 import type { StorageLike } from "../../state/gameStore";
@@ -14,7 +14,7 @@ export const MAP_TOUR_KEY = "startupworld:map-tour:v1";
 const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
 
 export const mapTourSteps = (config: MapCareerConfig): readonly TourStep[] => {
-  const { reach, orders } = config.map;
+  const { reach, orders, units } = config.map;
   const city: TourStep = {
     id: "city",
     target: "map",
@@ -29,7 +29,8 @@ export const mapTourSteps = (config: MapCareerConfig): readonly TourStep[] => {
     title: "Orders",
     text:
       `You have a few orders a year: ${plural(orders.base, "order", "orders")}, and ${orders.perBranch} more for each branch. ` +
-      "To open an office, select a city you have seen on the map, then choose to open one there. Each order happens at once.",
+      "To open an office, select a city you have seen on the map, then choose to open one there. Each order happens at once." +
+      (units.cap.max > 0 ? " A dev team, hired with an order where you have an office, walks the map and builds your product faster." : ""),
   };
   return tourSteps(config, { office: false }).flatMap((step): TourStep[] => {
     if (step.id === "goal") return [step, city, office];

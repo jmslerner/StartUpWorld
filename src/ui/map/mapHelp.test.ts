@@ -4,7 +4,7 @@ import { withMap } from "../../map/testKit";
 import { careerHelp } from "../careerHelp";
 import { mapHelp } from "./mapHelp";
 
-const MAP_SECTIONS = ["The map", "Your home city", "Offices and reach", "Orders", "Scouting", "Campaigns and poaching", "Rent and compute"];
+const MAP_SECTIONS = ["The map", "Your home city", "Offices and reach", "Orders", "Scouting", "Campaigns and poaching", "Dev teams", "Rent and compute"];
 
 const sectionOf = (title: string, config = MAP_CAREER): string => mapHelp(config).find((section) => section.title === title)?.text ?? "";
 

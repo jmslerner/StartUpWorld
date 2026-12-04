@@ -1,6 +1,7 @@
 /**
- * How to play the map career: seven sections on the map, then the career's own, less the 3D office, the market and
- * sound, which the map career does not have, and with its year told as the map career plays it. Every number comes from the config's `map` block, so the text stays true after
+ * How to play the map career: seven sections on the map, and an eighth on dev teams while they are in the game, then
+ * the career's own, less the 3D office, the market and sound, which the map career does not have, and with its year
+ * told as the map career plays it. Every number comes from the config's `map` block, so the text stays true after
  * tuning. The first screen shows it, so it takes nothing from src/map but types (cityWords.ts does the same).
  */
 import type { MapCareerConfig } from "../../config";
@@ -36,8 +37,54 @@ const anyOf = (types: readonly CityType[]): string => {
 /** "1 order", "3 orders". */
 const orders = (count: number): string => `${count} ${count === 1 ? "order" : "orders"}`;
 
+/** "1 team", "3 teams". */
+const teams = (count: number): string => `${count} ${count === 1 ? "team" : "teams"}`;
+
+/** "a, b and c". */
+const allOf = (parts: readonly string[]): string =>
+  parts.length <= 1 ? (parts[0] ?? "") : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+
+/** How many teams share a tile, from two, in words. */
+const SHARING = ["two", "three", "four", "five", "six"] as const;
+
+/**
+ * What sharing a tile does to each team there, from `devTeam.crowding`'s second entry on, its last standing for any
+ * more: "with two there each works at × 0.75, with three at × 0.6 and with four or more at × 0.5". Empty when the
+ * list has one entry, which is no crowding at all.
+ */
+const crowdWords = (crowding: readonly number[]): string =>
+  allOf(
+    crowding.slice(1).map((factor, index, rest) => {
+      const count = `${SHARING[index] ?? index + 2}${index === rest.length - 1 ? " or more" : ""}`;
+      return index === 0 ? `with ${count} there each works at × ${factor}` : `with ${count} at × ${factor}`;
+    }),
+  );
+
+/** The dev teams' section (B20). */
+const devTeamsHelp = (config: MapCareerConfig): HelpSection => {
+  const { cap, moves, hillsCost, sight, devTeam } = config.map.units;
+  const talents = CITY_TYPES.map((type) => `${cityTypeName(type).toLowerCase()} × ${devTeam.talent[type]}`).join(", ");
+  const crowd = crowdWords(devTeam.crowding);
+  return {
+    title: "Dev teams",
+    text:
+      "A dev team is a crew of developers that builds your product faster: as each year ends, it adds Product work where it stands. " +
+      `You hire one with an order, in a city where you have an office. It costs ${years(devTeam.priceSalaryYears)} of a salary at once, ` +
+      `then ${years(devTeam.upkeepSalaryYears)} of a salary every year you keep it. ` +
+      `You may hold ${teams(cap.base)}, and ${cap.perBranch} more for each branch, ${cap.max} at most. ` +
+      `A team walks up to ${hexes(moves)} a year over ground you have seen; hills count as ${hexes(hillsCost)}, and it never crosses water. ` +
+      "Walking is free and takes no order. Disbanding a team is free too, and ends its upkeep. " +
+      `Where a team stands multiplies its work: ${talents}, and open ground × ${devTeam.openGround}; it needs no office of yours there. ` +
+      (crowd === "" ? "" : `Teams on the same tile, yours or anyone's, crowd each other: ${crowd}. `) +
+      `A team keeps the ground within ${hexes(sight)} of it in view, so walking also explores. ` +
+      "You see a rival's teams only where you can see the ground now.",
+  };
+};
+
 export const mapHelp = (config: MapCareerConfig): readonly HelpSection[] => {
-  const { grid, cities, cityTypes, homeChoice, reach, offices, orders: budget, fog, campaign, compute } = config.map;
+  const { grid, cities, cityTypes, homeChoice, reach, offices, orders: budget, fog, campaign, compute, units } = config.map;
+  /** Dev teams are in the game: with `units.cap.max` at 0 the text says nothing of them. */
+  const withTeams = units.cap.max > 0;
   const kinds = CITY_TYPES.map((type) => `${cityTypeName(type)}: ${bonusWords(type, config).replace(/^./, (first) => first.toLowerCase())}`).join("; ");
   const computeEras = Object.values(compute.shareByEra);
   const dearer = CITY_TYPES.filter((type) => cityTypes[type].rentFactor > 1);
@@ -61,7 +108,11 @@ export const mapHelp = (config: MapCareerConfig): readonly HelpSection[] => {
     },
     {
       title: "Orders",
-      text: `Each year you have ${orders(budget.base)}, and ${budget.perBranch} more for each branch, ${budget.max} at most. Opening an office, a campaign, a scout and a poach each take one; closing an office, raising money and going public take none. An order happens at once, and asks you first when it costs money, gives up part of the company or cannot be undone. Then you set your plan and press End: your rivals take their orders, one after the other, and the year plays out.`,
+      text: `Each year you have ${orders(budget.base)}, and ${budget.perBranch} more for each branch, ${budget.max} at most. ${
+        withTeams
+          ? "Opening an office, a campaign, a scout, a poach and hiring a dev team each take one; closing an office, raising money, going public, and moving or disbanding a dev team take none."
+          : "Opening an office, a campaign, a scout and a poach each take one; closing an office, raising money and going public take none."
+      } An order happens at once, and asks you first when it costs money, gives up part of the company or cannot be undone. Then you set your plan and press End: your rivals take their orders, one after the other, and the year plays out.`,
     },
     {
       title: "Scouting",
@@ -71,6 +122,7 @@ export const mapHelp = (config: MapCareerConfig): readonly HelpSection[] => {
       title: "Campaigns and poaching",
       text: `A campaign in a city where you have an office costs ${years(campaign.salaryYears)} of a salary, and for that year multiplies your pull by ${campaign.pull} on the tiles that office reaches. One campaign a city a year. A poach tries to hire one of a rival's people away; you can poach only from a rival that has an office in a city where you have one, once a year. Your rivals can do the same to you.`,
     },
+    ...(withTeams ? [devTeamsHelp(config)] : []),
     {
       title: "Rent and compute",
       text: `Each branch pays rent every year: ${years(offices.rentSalaryYears)} of a salary${rentByCity === "" ? "" : `, ${rentByCity}`}. Your headquarters pays none. From ${compute.firstYear}, your users cost compute every year${computeShares}${cheapCompute.length === 0 ? "" : `; an office in ${anyOf(cheapCompute)} makes it cheaper`}. The year's report shows both, and your users won and lost city by city.`,

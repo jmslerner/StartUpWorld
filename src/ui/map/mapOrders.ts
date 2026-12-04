@@ -1,23 +1,40 @@
 /**
- * The orders panel's view (docs/map-career-rules.md, B2 and B7): what the selected tile offers, the funding orders, the
- * poaches, what this year has taken so far and where the plan leaves the cash. Each order is the rules' own action with
- * its reason when blocked (`actionBlocker`, word for word) and the question to ask first. Only what the player has seen
- * is named.
+ * The orders panel's view (docs/map-career-rules.md, B2, B7 and B20): what the selected tile offers, the funding
+ * orders, the poaches, the dev teams, what this year has taken so far and where the plan leaves the cash. Each order is
+ * the rules' own action with its reason when blocked (`actionBlocker`, word for word) and the question to ask first.
+ * Only what the player has seen is named.
  */
 import { MAP_CAREER } from "../../config";
 import type { MapCareerConfig } from "../../config";
 import { listingOf, rulesForTurn } from "../../engine/career";
 import { poachChance, raiseAmount, valuationOf } from "../../engine/formulas";
 import type { Company, CompanyId, Plan } from "../../engine/types";
-import { actionBlocker, branchesOf, campaignCost, climateFor, mapViewFor, openingCost, orderBudget, projectYear } from "../../map";
-import type { MapAction, MapCareerState, MapEvent, TileIndex, YearBook } from "../../map";
+import {
+  actionBlocker,
+  branchesOf,
+  campaignCost,
+  climateFor,
+  crowdingOf,
+  mapViewFor,
+  openingCost,
+  orderBudget,
+  projectYear,
+  talentAt,
+  teamsOn,
+  unitCap,
+  unitPrice,
+  unitsOf,
+  unitUpkeep,
+  walkCost,
+} from "../../map";
+import type { MapAction, MapCareerState, MapCompanyView, MapEvent, TileIndex, YearBook } from "../../map";
 import { branchRent } from "../../map";
 import { PLAYER_ID } from "../../state/player";
 import { money, percent } from "../format";
-import { seenCityOn } from "./mapCity";
+import { groundName, seenCityOn } from "./mapCity";
 
 export interface OrderOption {
-  /** "open:3", "close:3", "campaign:3", "scout:417", "poach:2", "raise:20", "list". */
+  /** "open:3", "close:3", "campaign:3", "scout:417", "poach:2", "raise:20", "list"; a team's: "hire:3", "move:1:417", "disband:1". */
   readonly key: string;
   readonly action: MapAction;
   readonly label: string;
@@ -26,6 +43,30 @@ export interface OrderOption {
   readonly blocked: string | null;
   /** The question asked first; null for a free order. */
   readonly confirm: string | null;
+}
+
+/** One of the player's dev teams, as the panel lists it. */
+export interface TeamRow {
+  readonly number: number;
+  /** "Dev team 1". */
+  readonly name: string;
+  /** Where it stands: a city's name, else the ground's, "Open land" or "Hills". */
+  readonly place: string;
+  /** What it works at where it stands: the place's talent × the crowding, as the player sees the crowd. */
+  readonly rate: number;
+  readonly movesLeft: number;
+  /** The tile it stands on: what "Show" selects. */
+  readonly tile: TileIndex;
+}
+
+/** The player's dev teams and their orders; with dev teams switched off, no summary, no row and no order. */
+export interface TeamsView {
+  /** "1 of 2 dev teams · $50K a year": the teams held, the most allowed now, and their upkeep. Null with the switch off. */
+  readonly summary: string | null;
+  /** By number. */
+  readonly rows: readonly TeamRow[];
+  /** For the selected tile: a hire on its city, a walk for each team not on it, a disband for each team on it. */
+  readonly here: readonly OrderOption[];
 }
 
 export interface OrdersView {
@@ -37,6 +78,8 @@ export interface OrdersView {
   readonly funding: readonly OrderOption[];
   /** One per rival still in the game. */
   readonly poach: readonly OrderOption[];
+  /** The dev teams, a group of their own: the tile's team orders are here, not in `here`. */
+  readonly teams: TeamsView;
   /** This year's orders so far, in words. */
   readonly taken: readonly string[];
   readonly cash: { readonly projected: number; readonly warning: string | null };
@@ -66,10 +109,102 @@ const takenWords = (state: MapCareerState, events: readonly MapEvent[]): string[
         return [`Raised money: sold ${event.percent as number}% of the company`];
       case "listed":
         return ["Took the company public"];
+      case "unitHired":
+        return [`Hired Dev team ${event.unit as number} in ${city(event)}`];
+      case "unitMoved":
+        return [`Moved Dev team ${event.unit as number}`];
+      case "unitDisbanded":
+        return [`Disbanded Dev team ${event.unit as number}`];
       default:
         return [];
     }
   });
+};
+
+/** An order as the panel offers it: its key, the rules' action, a label, a detail and the question to ask first, if any. */
+type OptionOf = (key: string, action: MapAction, label: string, detail: string, confirm: string | null) => OrderOption;
+
+/**
+ * The player's dev teams (B20): how many it holds and may hold, a row for each, and what the selected tile offers
+ * them. A hire is offered on any city the player may be told of, blocked with the rules' reason where it has no
+ * office; then a walk for each team not on the tile, and a disband for each team on it, each by the team's number.
+ */
+const teamsView = (
+  state: MapCareerState,
+  view: MapCompanyView,
+  tile: TileIndex | null,
+  config: MapCareerConfig,
+  option: OptionOf,
+): TeamsView => {
+  if (config.map.units.cap.max === 0) return { summary: null, rows: [], here: [] };
+  const { map } = state;
+  const own = unitsOf(map, PLAYER_ID);
+  const cap = unitCap(map, PLAYER_ID, config);
+  const price = unitPrice(state, config);
+  const upkeep = unitUpkeep(state, config);
+
+  const rows = own.map((unit): TeamRow => {
+    // The crowd as the player can count it: its own teams, and the rivals' only on a tile it has in view.
+    const crowd = teamsOn(map, unit.tile, { companyId: PLAYER_ID, fog: view.fog });
+    return {
+      number: unit.number,
+      name: `Dev team ${unit.number}`,
+      place: seenCityOn(state, view, unit.tile)?.name ?? groundName(state, unit.tile),
+      rate: talentAt(map, unit.tile, config) * crowdingOf(crowd, config),
+      movesLeft: unit.movesLeft,
+      tile: unit.tile,
+    };
+  });
+
+  const here: OrderOption[] = [];
+  if (tile !== null) {
+    const city = seenCityOn(state, view, tile);
+    if (city !== null) {
+      here.push(
+        option(
+          `hire:${city.id}`,
+          { kind: "hireUnit", unitKind: "devTeam", cityId: city.id },
+          "Hire a dev team here",
+          `${money(price)} now, then ${money(upkeep)} a year. A team here works at × ${talentAt(map, tile, config)}.`,
+          `Hire a dev team in ${city.name} for ${money(price)}? It costs ${money(upkeep)} a year to keep. ${UNDONE}`,
+        ),
+      );
+    }
+    for (const unit of own) {
+      if (unit.tile === tile) continue;
+      // The cheapest way over ground the player has seen, however far. Water and ground not explored have none, and the
+      // label then says no more than the rules' reason does.
+      const cost = walkCost(map, PLAYER_ID, unit.tile, tile, config);
+      const moves = cost === null ? "" : ` (${cost} of ${unit.movesLeft} moves)`;
+      here.push(
+        option(
+          `move:${unit.number}:${tile}`,
+          { kind: "moveUnit", unit: unit.number, tile },
+          `Move Dev team ${unit.number} here${moves}`,
+          "Free, and takes no order.",
+          null,
+        ),
+      );
+    }
+    for (const unit of own) {
+      if (unit.tile !== tile) continue;
+      here.push(
+        option(
+          `disband:${unit.number}`,
+          { kind: "disbandUnit", unit: unit.number },
+          `Disband Dev team ${unit.number}`,
+          "Free. Its upkeep stops.",
+          `Disband Dev team ${unit.number}? Its upkeep stops, and a new team costs ${money(price)}. ${UNDONE}`,
+        ),
+      );
+    }
+  }
+
+  return {
+    summary: `${own.length} of ${cap} dev ${cap === 1 ? "team" : "teams"} · ${money(own.length * upkeep)} a year`,
+    rows,
+    here,
+  };
 };
 
 export const ordersView = (
@@ -82,7 +217,7 @@ export const ordersView = (
   const view = mapViewFor(state, PLAYER_ID);
   const self = state.companies[PLAYER_ID] as Company;
   const book = state.map.books[PLAYER_ID] as YearBook;
-  const option = (key: string, action: MapAction, label: string, detail: string, confirm: string | null): OrderOption => ({
+  const option: OptionOf = (key, action, label, detail, confirm) => ({
     key,
     action,
     label,
@@ -186,6 +321,7 @@ export const ordersView = (
     here,
     funding,
     poach,
+    teams: teamsView(state, view, tile, config, option),
     taken: takenWords(state, book.events),
     cash: {
       projected,

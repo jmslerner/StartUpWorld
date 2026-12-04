@@ -1,8 +1,9 @@
 /**
  * What the player hears of a rival's move (Decision 6): public facts only. A raise and its amount, going public, an
  * office opened or closed and a campaign in a city the player has seen, and a poach that took or tried to take one of
- * the player's people. Never a scout, never a move in an unseen city, never a poach between rivals. The player's fog is
- * read in the board the move left.
+ * the player's people. Never a scout, never a move in an unseen city, never a poach between rivals. Of a rival's dev
+ * teams, only what happens under the player's eyes: a hire in a city it has in view now, and a walk that ends on a
+ * tile in its view; never a disband. The player's fog is read in the board the move left.
  */
 import { citySeen } from "../../map";
 import type { MapCareerState, MapEvent } from "../../map";
@@ -22,6 +23,8 @@ export const beatLines = (beat: RivalBeat): readonly string[] => {
     const city = state.map.cities[id];
     return city !== undefined && citySeen(state.map, PLAYER_ID, id) ? city.name : null;
   };
+  /** Whether the player has the tile in view now, where alone it sees a rival's dev team. */
+  const inView = (tile: number): boolean => (state.map.fog[PLAYER_ID] as Uint8Array)[tile] === 2;
   const lines = beat.events.flatMap((event): string[] => {
     switch (event.kind) {
       case "raised":
@@ -44,6 +47,17 @@ export const beatLines = (beat: RivalBeat): readonly string[] => {
         return event.targetId === PLAYER_ID ? [`${name} hired one of your people away.`] : [];
       case "poachLost":
         return event.targetId === PLAYER_ID ? [`${name} tried to hire one of your people away, and failed.`] : [];
+      case "unitHired": {
+        const city = state.map.cities[event.cityId as number];
+        return city !== undefined && inView(city.tile) ? [`${name} hired a dev team in ${city.name}.`] : [];
+      }
+      case "unitMoved": {
+        const to = event.to as number;
+        if (!inView(to)) return [];
+        // A city on a tile in view is one the player has seen.
+        const city = state.map.cities[state.map.grid.cityAt[to] ?? -1];
+        return [city === undefined ? `${name} moved a dev team into your view.` : `${name} moved a dev team to ${city.name}.`];
+      }
       default:
         return [];
     }
