@@ -2,7 +2,8 @@
 // ruling 23). The rivals' planner compares plans with it, and the planning panel will show it in the middle of a turn.
 //
 // `projectYear` is the career's `projectTurn` (src/engine/project.ts), line for line and in its order, with the
-// market counted on the tiles the company reaches and the map's costs added, as `endYear` mirrors the career's year.
+// market counted on the tiles the company reaches, the map's costs added and its dev teams' work and money counted
+// (rulings 34 and 35), as `endYear` mirrors the career's year.
 // A raise, a listing or a poach already taken this turn is read from the year book, not taken twice. On a map of one
 // tile it is the career's projection to the last bit (project.test.ts), except for two kinds of plan that the map's
 // rules do not play as the career does, and that the anchor's plans never meet: a raise with layoffs that would take
@@ -44,6 +45,7 @@ import { yearSplit } from "./market";
 import { climateFor, computeOf, offWork, rentOf, yearNewUsers } from "./money";
 import { bonusFactor, cityOf, officeRadius, officesOf, presenceOf } from "./reach";
 import type { MapCareerState, TileIndex, YearBook } from "./types";
+import { hiresPaid, unitsOf, unitUpkeep, unitWork } from "./units";
 import { mapViewFor } from "./view";
 
 /** What one company expects of this year's market, from what it may see. Worked out once a move; every plan reads it. */
@@ -147,14 +149,22 @@ export const estimateMarket = (state: MapCareerState, companyId: CompanyId, conf
 /** The career's projection, and what the map adds to the year's costs. */
 export interface MapProjection extends Projection {
   readonly map: { readonly rent: number; readonly compute: number; readonly orders: number };
+  /**
+   * The company's dev teams this year: the Product work they add where they stand, with each tile's crowd as the
+   * company can count it, their upkeep, and the prices of those hired this year. Only for a company that holds a team
+   * or has hired one this year.
+   */
+  readonly units?: { readonly work: number; readonly upkeep: number; readonly hired: number };
 }
 
 const inPlay = (rival: PublicCompany): boolean => rival.out === null && rival.launched;
 
 /**
  * One company's year as a plan would close it (ruling 23): the career's projection with the market counted on the
- * tiles the company reaches, and rent, compute and the turn's one-off costs in the costs. The company need not be the
- * mover. `market` is `estimateMarket` for the same state and company: hand it in when projecting many plans.
+ * tiles the company reaches, and rent, compute and the turn's one-off costs in the costs. Its dev teams add their
+ * work where they stand now, each tile's crowd as the company can count it (ruling 35), and the costs hold their
+ * upkeep and the prices paid this year (ruling 34). The company need not be the mover. `market` is `estimateMarket`
+ * for the same state and company: hand it in when projecting many plans.
  */
 export const projectYear = (
   state: MapCareerState,
@@ -218,11 +228,13 @@ export const projectYear = (
   const equity = listed !== null ? listed.equity : raising ? round6(self.founderEquity * (1 - raising.percent / 100)) : self.founderEquity;
   const investorSeats = listed !== null ? listed.investorSeats : self.investorSeats + (raising ? 1 : 0);
 
-  // A tech valley office multiplies Product work (B4).
+  // A tech valley office multiplies Product work (B4). The company's dev teams add theirs after that factor, counting
+  // on each tile its own teams and the rivals' teams it can see there (ruling 35).
   const effective = effectiveWork(payroll, archetype.workExponent);
+  const teamWork = unitWork(state.map, companyId, config, state.map.fog[companyId]);
   const work = {
     effective,
-    product: departmentWork(effective, resolved.allocation.product, payroll) * bonusFactor(state.map, companyId, "productWork", config),
+    product: departmentWork(effective, resolved.allocation.product, payroll) * bonusFactor(state.map, companyId, "productWork", config) + teamWork,
     growth: departmentWork(effective, resolved.allocation.growth, payroll),
     recruiting: departmentWork(effective, resolved.allocation.recruiting, payroll),
   };
@@ -289,13 +301,17 @@ export const projectYear = (
   // The office move is worked out as in the career, on the largest team the year can end with.
   const office = self.career === undefined ? null : officeMove(self.career.office, Math.min(payroll + hiresWanted + poachedIn, peopleCap(rules.career)), rules);
   const careerCosts = self.career === undefined ? yearCosts : withMoving(yearCosts, office);
-  // The total gains rent, compute on the year's closing users and the turn's one-off costs (ruling 8). Cash pays what
-  // was not paid when it was ordered.
+  // The total gains rent, compute on the year's closing users and the turn's one-off costs (ruling 8), then the
+  // upkeep of the dev teams it holds and the prices of those it hired this year (ruling 34). Cash pays what was not
+  // paid when it was ordered.
   const rent = rentOf(state, companyId, config);
   const compute = computeOf(state, companyId, users, config);
   const orders = book.paid.offices + book.paid.campaigns;
-  const costs: CostBreakdown = { ...careerCosts, total: careerCosts.total + rent + compute + orders };
-  const unpaid = costs.total - orders - book.paid.poaching;
+  const teams = unitsOf(state.map, companyId).length;
+  const upkeep = teams * unitUpkeep(state, config);
+  const hired = hiresPaid(book);
+  const costs: CostBreakdown = { ...careerCosts, total: careerCosts.total + rent + compute + orders + upkeep + hired };
+  const unpaid = costs.total - orders - book.paid.poaching - hired;
   const cash = self.cash + funding + revenue - unpaid;
   const runway = runwayOf(cash, revenue, costs.total);
 
@@ -348,5 +364,6 @@ export const projectYear = (
     boardRisk,
     career: { listing, office },
     map: { rent, compute, orders },
+    ...(teams > 0 || book.events.some((event) => event.kind === "unitHired") ? { units: { work: teamWork, upkeep, hired } } : {}),
   };
 };

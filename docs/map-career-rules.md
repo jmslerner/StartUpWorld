@@ -19,6 +19,7 @@ A year has four phases.
    - Each company's order budget is set: 3 orders, plus 1 per branch, at most 8.
    - The turn order is fixed: the player first, then the rivals still in the game in hype order, with tie keys from
      `STREAM.mapTurnOrder`.
+   - Every dev team's moves are set again, to `units.moves` (ruling 32).
    - From 2022 a story event may come to the player (Phase 5).
 2. **The player's turn.** Actions take effect at once, in the order given. `endTurn` passes the move.
 3. **Each rival's turn**, in order. A rival sees the board as it stands, including the player's actions, through the
@@ -45,6 +46,9 @@ A line under a step says what the map career changes there; a step with no line 
    - The work is that of everyone on the payroll who was not poached away, shared out by the split. The people off
      work are left out of the split, so they do no department's work (ruling 16).
    - A tech valley office adds its bonus to Product work (x 1.1).
+   - Each dev team then adds its work to its company's Product work where it stands as the year ends: `devTeam.work`
+     x its tile's talent x its crowding, which counts every company's teams on the tile. It is added after the tech
+     valley's factor, and a team is not on the payroll (ruling 33).
 5. Product quality: gain, then decay, then the launch test.
 6. Market: churn, then the pool is split by pull.
    - Split tile by tile: new users spread by demand, churn taken off each company's tiles, released users joined to
@@ -66,6 +70,9 @@ A line under a step says what the map career changes there; a step with no line 
    - Salaries are for the payroll less anyone poached away (ruling 4): branch staff and the person raising are paid.
      Rent is for the branches open as the year ends, and compute is charged on the users the year closes with.
    - Cash pays the year's total less what was paid when it was ordered, so nothing is paid twice.
+   - The costs gain a year's upkeep for each dev team the company holds as the year ends, and the prices of the teams
+     it hired during the turn: one-off costs, paid at the hire and left out of last year's costs, where the upkeep
+     stays, as rent does (ruling 34).
 10. Hype.
     - The valuation the year closes at carries the finance hub's x 1.1 for a company with an office there that was
       open as the year opened (ruling 3).
@@ -74,6 +81,8 @@ A line under a step says what the map career changes there; a step with no line 
     - A company that goes out leaves the map: its offices close, and its users return to their tiles' pools. They
       wait on the tiles they were on, and they are all that is carried into the next year (ruling 9).
     - After a rescue the valuation is worked out again with the finance hub's factor (ruling 3).
+    - A company that goes out loses its dev teams as the year closes, after paying the year's upkeep for them. A
+      rescued company keeps its teams (ruling 36).
 13. Last company standing, then the ranking at the last turn.
     - The final ranking uses the valuation with the finance hub's factor (ruling 3).
     - Closing the books: what a company carries forward as last year's costs leaves out the moving bill and
@@ -82,6 +91,8 @@ A line under a step says what the map career changes there; a step with no line 
     - A newcomer taking a seat gets a new home: its HQ goes in the non-metro city with the fewest offices, ties to the
       lowest city id, with a fog that starts fresh. From Phase 5, research meters fill and callbacks fall due.
     - A newcomer takes nothing from the company whose seat it has: no office, no users on any tile, no year book.
+    - A newcomer starts with no dev team. The teams of the company whose seat it has went before it was seated, so
+      its fresh fog holds none of their sight, and its first team is Dev team 1 (ruling 36).
     - Users a card takes from a company come off its tiles in proportion and wait on those tiles (ruling 9).
     - The year is then closed: no movers, no orders left, no campaigns, and a fresh year book for every company.
 

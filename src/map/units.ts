@@ -9,7 +9,7 @@ import { rulesForTurn } from "../engine/career";
 import type { CompanyId } from "../engine/types";
 import { neighbourTiles, tilesWithin } from "./hex";
 import { branchesOf, cityOf } from "./reach";
-import type { MapCareerState, MapState, MapUnit, TileIndex } from "./types";
+import type { MapCareerState, MapState, MapUnit, TileIndex, YearBook } from "./types";
 
 // ── What a team costs, and how many a company may hold ──
 
@@ -20,6 +20,13 @@ export const unitPrice = (state: MapCareerState, config: MapCareerConfig = MAP_C
 /** A year's upkeep of one team: `devTeam.upkeepSalaryYears` of the year's salary, in whole dollars. */
 export const unitUpkeep = (state: MapCareerState, config: MapCareerConfig = MAP_CAREER): number =>
   Math.round(config.map.units.devTeam.upkeepSalaryYears * rulesForTurn(config, state.turn).salary);
+
+/**
+ * What a company has paid this year for the teams it hired: the costs of its year book's `unitHired` events. The price
+ * has no line in the book's `paid` (ruling 34), so the year's end and the projection read it here.
+ */
+export const hiresPaid = (book: YearBook): number =>
+  book.events.reduce((sum, event) => (event.kind === "unitHired" ? sum + (event.cost as number) : sum), 0);
 
 /**
  * The most teams a company may hold: `units.cap.base` plus `units.cap.perBranch` for each branch open now, at most

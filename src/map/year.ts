@@ -42,6 +42,7 @@ import { climateFor, computeOf, offWork, orderBudget, rentOf, yearNewUsers } fro
 import { bonusFactor, cityOf, officeRadius, officesOf, presenceOf } from "./reach";
 import { emptyBook } from "./setup";
 import type { MapAction, MapCareerState, MapLog, MapState, MapStep, MapYearLog, Office, YearBook } from "./types";
+import { hiresPaid, unitsOf, unitUpkeep, unitWork } from "./units";
 
 /**
  * The year's movers: first every player still in the game, in seat order (ruling 13); then the computer seats still
@@ -179,15 +180,24 @@ const openDesk = (state: MapCareerState, now: Company, config: MapCareerConfig):
 /**
  * Steps 4 and 5 for one company, as the career: the work of everyone on the payroll who was not poached away, shared
  * out by the split, which leaves out the people off work; then gain, decay, the year's ceiling and the launch test.
- * A tech valley office multiplies Product work (B4).
+ * A tech valley office multiplies Product work (B4). `teamWork`, the work of the company's dev teams where they stand,
+ * is added after that factor, and the catch-up multiplier then applies to the whole (ruling 33).
  */
-const doWork = (state: MapCareerState, desk: Desk, bestRivalQuality: number, ceiling: number | null, config: MapCareerConfig): void => {
+const doWork = (
+  state: MapCareerState,
+  desk: Desk,
+  bestRivalQuality: number,
+  ceiling: number | null,
+  teamWork: number,
+  config: MapCareerConfig,
+): void => {
   const rules = rulesForTurn(config, state.turn);
   const { company, plan } = desk;
   const archetype = rules.archetypes[company.archetype];
   const workers = desk.payroll - desk.poachedOut;
   desk.effective = effectiveWork(workers, archetype.workExponent);
-  desk.productWork = departmentWork(desk.effective, plan.allocation.product, workers) * bonusFactor(state.map, company.id, "productWork", config);
+  desk.productWork =
+    departmentWork(desk.effective, plan.allocation.product, workers) * bonusFactor(state.map, company.id, "productWork", config) + teamWork;
   desk.growthWork = departmentWork(desk.effective, plan.allocation.growth, workers);
   desk.recruitingWork = departmentWork(desk.effective, plan.allocation.recruiting, workers);
 
@@ -300,20 +310,26 @@ interface MapCosts {
   readonly compute: number;
   /** The offices and campaigns ordered this turn, paid when they were ordered. */
   readonly orders: number;
+  /** A year's upkeep of each dev team the company holds as the year ends (ruling 34). */
+  readonly upkeep: number;
+  /** The prices of the dev teams hired this turn, paid when they were hired: dollars, not the people `closeAccounts` is told were hired. */
+  readonly hired: number;
 }
 
 /**
  * Steps 9 and 10 for one company. The career's cost lines in the career's order, with salaries for the people who
- * were not poached away (ruling 4); then the total gains rent, compute on the year's closing users and the turn's
- * one-off costs (ruling 8). Cash pays what was not paid when it was ordered. Hype is the career's, and the valuation
- * the career's at the climate a finance hub office gives (ruling 3).
+ * were not poached away (ruling 4); then the total gains rent, compute on the year's closing users, the turn's
+ * one-off costs (ruling 8), and its dev teams' upkeep and the prices of those hired this turn (ruling 34). Cash pays
+ * what was not paid when it was ordered. Hype is the career's, and the valuation the career's at the climate a finance
+ * hub office gives (ruling 3).
  */
 const closeAccounts = (state: MapCareerState, desk: Desk, hired: number, config: MapCareerConfig): MapCosts => {
   const rules = rulesForTurn(config, state.turn);
   const { company, plan } = desk;
   const id = company.id;
   const now = state.companies[id] as Company;
-  const { paid } = state.map.books[id] as YearBook;
+  const book = state.map.books[id] as YearBook;
+  const { paid } = book;
   desk.hired = hired;
   desk.headcountEnd = desk.payroll + desk.hired + desk.poachedIn - desk.poachedOut;
 
@@ -333,9 +349,15 @@ const closeAccounts = (state: MapCareerState, desk: Desk, hired: number, config:
     },
     desk.office,
   );
-  const added: MapCosts = { rent: rentOf(state, id, config), compute: computeOf(state, id, desk.users, config), orders: paid.offices + paid.campaigns };
-  desk.costs = { ...career, total: career.total + added.rent + added.compute + added.orders };
-  desk.cash = now.cash + desk.revenue - (desk.costs.total - added.orders - paid.poaching);
+  const added: MapCosts = {
+    rent: rentOf(state, id, config),
+    compute: computeOf(state, id, desk.users, config),
+    orders: paid.offices + paid.campaigns,
+    upkeep: unitsOf(state.map, id).length * unitUpkeep(state, config),
+    hired: hiresPaid(book),
+  };
+  desk.costs = { ...career, total: career.total + added.rent + added.compute + added.orders + added.upkeep + added.hired };
+  desk.cash = now.cash + desk.revenue - (desk.costs.total - added.orders - paid.poaching - added.hired);
   desk.profitable = desk.revenue >= desk.costs.total;
   desk.runway = runwayOf(desk.cash, desk.revenue, desk.costs.total);
 
@@ -352,9 +374,10 @@ const closeAccounts = (state: MapCareerState, desk: Desk, hired: number, config:
 
 /**
  * One company as the year closes, as the career closes its books. What it carries forward as last year's costs
- * leaves out the moving bill and everything paid when it was ordered: offices, campaigns and a poach (ruling 8).
+ * leaves out the moving bill and everything paid when it was ordered: offices, campaigns and a poach (ruling 8), and
+ * `teamPrices`, what it paid for the dev teams it hired this turn. The teams' upkeep stays in, as rent does (ruling 34).
  */
-const closeBooks = (desk: Desk, paid: YearBook["paid"], turn: number, config: MapCareerConfig): Company => {
+const closeBooks = (desk: Desk, paid: YearBook["paid"], teamPrices: number, turn: number, config: MapCareerConfig): Company => {
   const rules = rulesForTurn(config, turn);
   const { company } = desk;
   const left = desk.out !== null;
@@ -385,7 +408,7 @@ const closeBooks = (desk: Desk, paid: YearBook["paid"], turn: number, config: Ma
     usersAtLastClose: left ? 0 : desk.users,
     headcountAtLastClose: left ? 0 : desk.headcountEnd,
     lastRevenue: desk.revenue,
-    lastCosts: desk.costs.total - (desk.costs.moving ?? 0) - paid.offices - paid.campaigns - paid.poaching,
+    lastCosts: desk.costs.total - (desk.costs.moving ?? 0) - paid.offices - paid.campaigns - paid.poaching - teamPrices,
     lastPull: desk.launched ? desk.pull : null,
     ...(company.career === undefined
       ? {}
@@ -480,11 +503,14 @@ export const endYear = (state: MapCareerState, seed: number, config: MapCareerCo
   const desks = state.companies.filter((company) => company.out === null).map((company) => openDesk(state, company, config));
   const deskOf = (id: CompanyId): Desk | undefined => desks.find((desk) => desk.company.id === id);
 
-  // 4–5. Work and product. The catch-up bonus looks at rivals' quality as the year opened.
+  // 4–5. Work and product. The catch-up bonus looks at rivals' quality as the year opened. Each company's dev teams
+  // add their work where they stand now, a tile's crowd counting every company's teams (ruling 33); it is worked out
+  // once, by company id, 0 for a company with no desk, and the log shows it.
   const ceiling = heldCeiling(state.event, config);
+  const teamWork = state.companies.map(({ id }) => (deskOf(id) === undefined ? 0 : unitWork(map, id, config)));
   for (const desk of desks) {
     const rivals = desks.filter((other) => other !== desk && other.company.launched).map((other) => other.company.quality);
-    doWork(state, desk, rivals.length > 0 ? Math.max(...rivals) : -1, ceiling, config);
+    doWork(state, desk, rivals.length > 0 ? Math.max(...rivals) : -1, ceiling, teamWork[desk.company.id] as number, config);
   }
 
   // 6. The market, tile by tile. 7. No poach here: each was settled when it was ordered.
@@ -512,17 +538,20 @@ export const endYear = (state: MapCareerState, seed: number, config: MapCareerCo
     else outcome = { kind: "turnLimit", turn, winnerId: best(survivors, stakeOf, (d) => d.valuation).company.id };
   }
 
-  // Close the books. A company that goes out leaves the map: its offices close, and its users wait on their tiles
-  // for next year's pools. Nothing else is carried: every pool was handed out whole or was unserved (ruling 9). No
-  // company that is out keeps an office, so a seat a newcomer takes later has none.
+  // Close the books. A company that goes out leaves the map: its offices close, its dev teams go (ruling 36), and
+  // its users wait on their tiles for next year's pools. Nothing else is carried: every pool was handed out whole or
+  // was unserved (ruling 9). No company that is out keeps an office or a team, so a seat a newcomer takes has none,
+  // even one it takes as this year closes.
   const gone = new Set(desks.filter((desk) => desk.out !== null).map((desk) => desk.company.id));
   const freedPeople = desks.reduce((sum, desk) => (desk.out !== null ? sum + desk.headcountEnd : sum), 0);
   const closed: Company[] = state.companies.map((company) => {
     const desk = deskOf(company.id);
-    return desk === undefined ? company : closeBooks(desk, (map.books[company.id] as YearBook).paid, turn, config);
+    const book = map.books[company.id] as YearBook;
+    return desk === undefined ? company : closeBooks(desk, book.paid, hiresPaid(book), turn, config);
   });
   const tiles = map.tileCarry.length;
   let offices = map.offices.filter((office) => closed[office.companyId]?.out === null);
+  const units = map.units.filter((unit) => closed[unit.companyId]?.out === null);
   let tileCarry = market.tileUsers.reduce((carry, held, id) => (gone.has(id) ? plus(carry, held) : carry), new Uint32Array(tiles));
   let tileUsers = market.tileUsers.map((held, id) => (gone.has(id) ? new Uint32Array(tiles) : held));
   const carriedOut = sumOf(tileCarry);
@@ -539,7 +568,8 @@ export const endYear = (state: MapCareerState, seed: number, config: MapCareerCo
     const newcomers = seatNewcomers(closed, turn + 1, seed, config);
     entrants = newcomers.entrants;
     for (const id of entrants) offices = [...offices, { companyId: id, cityId: newcomerHome(map, offices), hq: true, openedTurn: turn + 1 }];
-    const housed: MapState = { ...map, offices };
+    // The map a newcomer's fog is drawn from holds no team of the company whose seat it takes.
+    const housed: MapState = { ...map, offices, units };
     fog = map.fog.map((own, id) => (entrants.includes(id) ? freshFog(housed, id, config) : own));
 
     const event = drawEvent(newcomers.companies, turn + 1, seed, config);
@@ -573,6 +603,7 @@ export const endYear = (state: MapCareerState, seed: number, config: MapCareerCo
   const closedMap: MapState = {
     ...map,
     offices,
+    units,
     tileUsers,
     tileCarry,
     fog,
@@ -604,6 +635,8 @@ export const endYear = (state: MapCareerState, seed: number, config: MapCareerCo
   const cities = cityByTile(map, config);
   const perCity = (counts: readonly Uint32Array[]): number[][] => counts.map((row) => byCity(row, cities, map.cities.length));
   const costOf = (line: keyof MapCosts): number[] => state.companies.map(({ id }) => mapCosts.get(id)?.[line] ?? 0);
+  // The dev teams' block is in the log only of a year with teams: one held as the year ended, or one hired (ruling 40).
+  const teamsThisYear = map.units.length > 0 || map.books.some((book) => book.events.some((event) => event.kind === "unitHired"));
   const mapLog: MapLog = {
     actions: map.books.map((book) => book.actions),
     events: map.books.map((book) => book.events),
@@ -616,6 +649,7 @@ export const endYear = (state: MapCareerState, seed: number, config: MapCareerCo
     orders: costOf("orders"),
     // Only the first year's log says how the map was drawn; no later log has the key.
     ...(turn === 1 ? { generated: map.generated } : {}),
+    ...(teamsThisYear ? { units: { work: teamWork, upkeep: costOf("upkeep"), hired: costOf("hired") } } : {}),
   };
 
   return { state: { ...next, map: closedMap }, log: { career, map: mapLog } };

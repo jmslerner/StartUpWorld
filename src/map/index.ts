@@ -38,6 +38,7 @@ export { buildMapState, createMapCareer, emptyBook } from "./setup";
 export { branchRent, campaignCost, climateFor, computeOf, offWork, openingCost, orderBudget, rentOf, yearNewUsers } from "./money";
 export {
   crowdingOf,
+  hiresPaid,
   nextUnitNumber,
   reachable,
   stepCost,

@@ -125,7 +125,8 @@ export interface YearBook {
 }
 
 // The map's part of the year's log: each company's actions and their events, users won and lost per city by company,
-// unserved users, private hires, rent and compute by company, and the generator's spread in year 1.
+// unserved users, private hires, rent and compute by company, the generator's spread in year 1, and the dev teams'
+// work and money in a year with teams (ruling 40).
 // A tile's city, for `wonByCity` and `lostByCity`, is the nearest city within `demand.radius`, the lower id on a tie.
 export interface MapLog {
   readonly actions: readonly (readonly MapAction[])[]; // by company id
@@ -138,6 +139,10 @@ export interface MapLog {
   readonly compute: readonly number[]; // by company id
   readonly orders: readonly number[]; // by company id: office and campaign costs paid this turn
   readonly generated?: Generated; // in turn 1's log only
+  // The dev teams' year, each list by company id: the Product work a company's teams added, the upkeep of the teams it
+  // held as the year ended, and the prices of those it hired. 0 for a company with no desk. Only in the log of a year
+  // in which a company held a team as the year closed or hired one.
+  readonly units?: { readonly work: readonly number[]; readonly upkeep: readonly number[]; readonly hired: readonly number[] };
 }
 export interface MapYearLog {
   readonly career: TurnLog;

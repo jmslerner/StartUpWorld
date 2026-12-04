@@ -19,6 +19,7 @@ import { estimateMarket } from "../../map/project";
 import type { MarketEstimate } from "../../map/project";
 import { branchesOf, citiesInRange, cityOf, officeRadius, officesOf, presenceOf } from "../../map/reach";
 import type { City, MapAction, MapCareerState, MapCompanyView, TileIndex } from "../../map/types";
+import { unitsOf, unitUpkeep } from "../../map/units";
 import { mapViewFor } from "../../map/view";
 
 /** An order a bot may take now, and what it expects of it: dollars for an office or a campaign, tiles for a scout. */
@@ -44,8 +45,10 @@ const newlyReached = (state: MapCareerState, companyId: CompanyId, city: City, p
 
 /**
  * Years of runway after an order (ruling 24): the cash left after its cost, over last year's costs less last year's
- * revenue (the payroll and no revenue before a first year), plus the rent of every branch the company opened this year
- * and the rent the order adds. null, no limit, when that burn is 0 or less.
+ * revenue (the payroll and no revenue before a first year), plus the rent of every branch the company opened this year,
+ * the rent the order adds, and the upkeep of every dev team it hired this year (ruling 37). The upkeep of a team from
+ * an earlier year is in last year's costs already, and is not counted again. null, no limit, when that burn is 0 or
+ * less.
  */
 export const orderRunway = (state: MapCareerState, companyId: CompanyId, cost: number, rent: number, config: MapCareerConfig): number | null => {
   const self = state.companies[companyId] as Company;
@@ -53,7 +56,8 @@ export const orderRunway = (state: MapCareerState, companyId: CompanyId, cost: n
   const openedNow = branchesOf(state.map, companyId)
     .filter((office) => office.openedTurn === state.turn)
     .reduce((sum, office) => sum + branchRent(state, office.cityId, config), 0);
-  const burn = (self.lastCosts ?? payroll) - (self.lastRevenue ?? 0) + openedNow + rent;
+  const hiredNow = unitsOf(state.map, companyId).filter((unit) => unit.hiredTurn === state.turn).length * unitUpkeep(state, config);
+  const burn = (self.lastCosts ?? payroll) - (self.lastRevenue ?? 0) + openedNow + rent + hiredNow;
   return burn > 0 ? (self.cash - cost) / burn : null;
 };
 
