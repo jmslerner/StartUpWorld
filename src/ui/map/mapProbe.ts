@@ -35,6 +35,10 @@ export interface MapCareerProbe {
   stats(): MapWorldStats | null;
   /** The offices in the scene the map shows. */
   offices(): number | null;
+  /** The dev teams' vans in the scene the map shows; null with no scene. */
+  sceneUnits(): readonly { readonly seat: number; readonly tile: number }[] | null;
+  /** The tiles the scene shown draws as reached, ascending; null when it draws none, or with no scene. */
+  sceneReach(): readonly number[] | null;
   /** How long each rival's turn took, in ms, oldest first. */
   rivalTimes(): readonly number[];
   where(): "worker" | "main";
@@ -55,7 +59,8 @@ declare global {
   }
 }
 
-const createMapProbe = ({ game, view, scene, rivals, config }: MapProbeLink): MapCareerProbe => ({
+/** The probe on a link: `installMapProbe` puts one on `window`, and a test makes one from a link made by hand. */
+export const createMapProbe = ({ game, view, scene, rivals, config }: MapProbeLink): MapCareerProbe => ({
   phase: () => game().phase,
   year: () => {
     const { state } = game();
@@ -76,6 +81,14 @@ const createMapProbe = ({ game, view, scene, rivals, config }: MapProbeLink): Ma
   project: (tile) => view().handle?.project({ kind: "tile", tile }) ?? null,
   stats: () => view().handle?.stats() ?? null,
   offices: () => scene()?.offices.length ?? null,
+  sceneUnits: () => scene()?.units.map(({ seat, tile }) => ({ seat, tile })) ?? null,
+  sceneReach: () => {
+    const tiles: number[] = [];
+    scene()?.reach?.forEach((value, tile) => {
+      if (value === 1) tiles.push(tile);
+    });
+    return tiles.length > 0 ? tiles : null;
+  },
   rivalTimes: () => rivals.timings().slice(),
   where: () => rivals.where(),
 });

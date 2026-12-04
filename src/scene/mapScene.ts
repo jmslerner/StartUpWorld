@@ -1,17 +1,18 @@
 /**
  * A map career's state as a map scene: each tile's ground, fog and owner tint, the cities and the offices in them,
- * and the four companies, for the 3D map.
+ * the dev teams, and the four companies, for the 3D map.
  *
  * Like the market scene, this reads the rules engine and takes only types from the world. It sees only what
  * `mapViewFor` shows the player, and each company through `publicCompany`: a tile the player has not explored keeps
- * its ground to itself, a rival's users off view tint nothing, and a rival's office shows only in a city the player
- * has seen. It is pure: the same input gives an equal scene, and no array of the state is handed out.
+ * its ground to itself, a rival's users off view tint nothing, a rival's office shows only in a city the player
+ * has seen, and a rival's dev team only on a tile the player has in view. It is pure: the same input gives an equal
+ * scene, and no array of the state is handed out.
  */
 
 import { publicCompany } from "../engine/index";
 import { cityOf, mapViewFor } from "../map/index";
 import type { MapCareerState } from "../map/index";
-import type { MapCity, MapCompany, MapGround, MapOffice, MapScene } from "../world/types/map";
+import type { MapCity, MapCompany, MapGround, MapOffice, MapScene, MapUnitMark } from "../world/types/map";
 
 export interface MapSceneInput {
   readonly state: MapCareerState;
@@ -19,6 +20,8 @@ export interface MapSceneInput {
   readonly seed: number;
   /** The career's identity, minted by the store per career started or resumed: another one is another run. */
   readonly career?: number;
+  /** The tiles to draw as reached: the focused team's reach this year. None given, or an empty list, draws none. */
+  readonly reach?: readonly number[];
 }
 
 /** The player's seat. */
@@ -27,7 +30,10 @@ const PLAYER = 0;
 /** The ground of a tile the player has not explored: one code for all, so water, land and hills look alike. */
 const UNEXPLORED: MapGround = 3;
 
-export const mapSceneFor = ({ state, seed, career }: MapSceneInput): MapScene => {
+/** The vans a tile shows at most: its first teams by seat, then number. The City panel counts any more. */
+const VANS_A_TILE = 4;
+
+export const mapSceneFor = ({ state, seed, career, reach }: MapSceneInput): MapScene => {
   const { map } = state;
   const { width, height, terrain } = map.grid;
   const view = mapViewFor(state, PLAYER);
@@ -72,6 +78,24 @@ export const mapSceneFor = ({ state, seed, career }: MapSceneInput): MapScene =>
     });
   }
 
+  // A van for each team the view holds: the player's own wherever they stand, a rival's only on a tile in view.
+  const units: MapUnitMark[] = [];
+  const byTile = view.units.slice().sort((a, b) => a.tile - b.tile || a.companyId - b.companyId || a.number - b.number);
+  let tile = -1;
+  let slot = 0;
+  for (const team of byTile) {
+    slot = team.tile === tile ? slot + 1 : 0;
+    tile = team.tile;
+    if (slot < VANS_A_TILE) units.push({ seat: team.companyId, tile, slot });
+  }
+
+  // The reach as the tiles are drawn, one flag a tile; with no tile to draw as reached, none at all.
+  let reached: Uint8Array | null = null;
+  if (reach !== undefined && reach.length > 0) {
+    reached = new Uint8Array(width * height);
+    for (const at of reach) reached[at] = 1;
+  }
+
   const companies = state.companies.map(publicCompany).map(
     (company, seat): MapCompany => ({
       seat,
@@ -81,7 +105,7 @@ export const mapSceneFor = ({ state, seed, career }: MapSceneInput): MapScene =>
   );
 
   const runId = career === undefined ? `${seed}:${width}x${height}` : `${seed}:${width}x${height}:${career}`;
-  return { runId, width, height, ground, fog, owner, cities, offices, companies };
+  return { runId, width, height, ground, fog, owner, cities, offices, units, reach: reached, companies };
 };
 
 /** Whether two lists of numbers hold the same numbers in the same order. */
@@ -103,6 +127,12 @@ const sameCity = (a: MapCity, b: MapCity): boolean =>
 const sameOffice = (a: MapOffice, b: MapOffice): boolean =>
   a.seat === b.seat && a.cityId === b.cityId && a.tile === b.tile && a.hq === b.hq && a.slot === b.slot;
 
+const sameMark = (a: MapUnitMark, b: MapUnitMark): boolean => a.seat === b.seat && a.tile === b.tile && a.slot === b.slot;
+
+/** Both draw no reach, or both the same one. */
+const sameReach = (a: Uint8Array | null, b: Uint8Array | null): boolean =>
+  a === null || b === null ? a === b : sameNumbers(a, b);
+
 const sameCompany = (a: MapCompany, b: MapCompany): boolean =>
   a.seat === b.seat && a.name === b.name && a.state === b.state;
 
@@ -117,4 +147,6 @@ export const sameMapScene = (a: MapScene, b: MapScene): boolean =>
     sameNumbers(a.owner, b.owner) &&
     sameList(a.cities, b.cities, sameCity) &&
     sameList(a.offices, b.offices, sameOffice) &&
+    sameList(a.units, b.units, sameMark) &&
+    sameReach(a.reach, b.reach) &&
     sameList(a.companies, b.companies, sameCompany));

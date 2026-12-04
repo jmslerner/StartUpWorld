@@ -1,7 +1,8 @@
 /**
- * The map career's hex map, drawn in ten instanced meshes at any size: the tiles in three (water, land and hills;
- * a tile not explored yet is land, in the fog's colour), the cities in one per type, and every company's banners in
- * one. So a frame costs the same few draw calls on a 36 × 25 map as on a 128 × 80 one.
+ * The map career's hex map, drawn in eleven instanced meshes at any size: the tiles in three (water, land and hills;
+ * a tile not explored yet is land, in the fog's colour), the cities in one per type, every company's banners in one,
+ * and every dev team's van in one. So a frame costs the same few draw calls on a 36 × 25 map as on a 128 × 80 one.
+ * The reach of the focused team costs none: it is drawn through the tiles' own colours.
  *
  * It is not an office frame: applyFrame does nothing, and nothing on it moves. The world hands it a map scene (show),
  * and asks it what lies under a ground point (hitAt) and where a tile stands (locate): the interaction layer's ground
@@ -17,6 +18,7 @@ import {
   OFFICE_SLOTS,
   RING_RADIUS,
   TILE_TOP,
+  UNIT_SLOTS,
   cityMarks,
   footingOf,
   mapLayout,
@@ -25,12 +27,12 @@ import {
   type MapMarks,
 } from "./mapLayout";
 import { CITY_SEEN, PLAYER_COLOUR, tileColour } from "./mapLook";
-import { bannerGeometry, cityGeometry, tileGeometry } from "./mapPieces";
+import { bannerGeometry, cityGeometry, tileGeometry, unitGeometry } from "./mapPieces";
 import { MAP_WORDS } from "./mapWords";
 
 /**
- * The most draw calls a map may take: ten meshes, the hover and selection rings two each, and on "high" each caster
- * (six city meshes and the banners) once more in the shadow pass: 21 at most, at any map size.
+ * The most draw calls a map may take: eleven meshes, the hover and selection rings two each, and on "high" each
+ * caster (six city meshes, the banners and the vans) once more in the shadow pass: 23 at most, at any map size.
  */
 export const MAP_DRAW_CEILING = 100;
 
@@ -38,7 +40,7 @@ export const MAP_DRAW_CEILING = 100;
 const TERRAIN_NAMES = ["map:water", "map:land", "map:hills"] as const;
 const WHITE = 0xffffff;
 
-/** The company in `seat`'s one colour, for its tint and its banner alike: the same in every year of the career. */
+/** The company in `seat`'s one colour, for its tint, its banner and its vans alike: the same in every year of the career. */
 const companyColour = (scene: MapScene, seat: number): number => colourOf(scene.companies[seat], PLAYER_COLOUR);
 
 export class HexMapSystem implements WorldSystem {
@@ -55,6 +57,8 @@ export class HexMapSystem implements WorldSystem {
   /** One mesh per city type, made when first needed and anew only to hold more. */
   private readonly cities = new Map<MapCityType, THREE.InstancedMesh>();
   private banners: THREE.InstancedMesh | null = null;
+  /** The dev teams' vans: made when first needed and anew only to hold more, as the banners' is. */
+  private units: THREE.InstancedMesh | null = null;
   private readonly matrix = new THREE.Matrix4();
   private readonly colour = new THREE.Color();
   private readonly position = new THREE.Vector3();
@@ -87,6 +91,7 @@ export class HexMapSystem implements WorldSystem {
     this.drawTiles(scene, plan);
     this.drawCities(scene, plan);
     this.drawBanners(scene, plan);
+    this.drawUnits(scene, plan);
   }
 
   layout(): MapLayout | null {
@@ -147,10 +152,12 @@ export class HexMapSystem implements WorldSystem {
 
   /** Take every mesh down and free its instance buffers; the pieces and the material are the art kit's to free. */
   dispose(): void {
-    for (const mesh of [...this.terrain, ...this.cities.values(), ...(this.banners ? [this.banners] : [])]) this.free(mesh);
+    const kept = [this.banners, this.units].filter((mesh) => mesh !== null);
+    for (const mesh of [...this.terrain, ...this.cities.values(), ...kept]) this.free(mesh);
     this.terrain = [];
     this.cities.clear();
     this.banners = null;
+    this.units = null;
     this.scene = null;
     this.plan = null;
     this.columns = [];
@@ -173,7 +180,10 @@ export class HexMapSystem implements WorldSystem {
 
   // ── Drawing ───────────────────────────────────────────────────────────────
 
-  /** Every tile an instance, in tile order, of its ground's mesh, at its centre, in its ground's, fog's and owner's colour. */
+  /**
+   * Every tile an instance, in tile order, of its ground's mesh, at its centre, in its ground's, fog's and owner's
+   * colour: brighter where the scene's reach is 1.
+   */
   private drawTiles(scene: MapScene, plan: MapLayout): void {
     const counts = [0, 0, 0];
     for (let tile = 0; tile < scene.width * scene.height; tile++) {
@@ -186,7 +196,7 @@ export class HexMapSystem implements WorldSystem {
       mesh.setMatrixAt(index, this.matrix.makeTranslation(c.x, 0, c.z));
       const owner = scene.owner[tile];
       const tint = owner >= 0 ? companyColour(scene, owner) : null;
-      mesh.setColorAt(index, this.colour.setHex(tileColour(ground, scene.fog[tile], tint)));
+      mesh.setColorAt(index, this.colour.setHex(tileColour(ground, scene.fog[tile], tint, scene.reach?.[tile] === 1)));
     }
     this.terrain.forEach((mesh, kind) => this.drawn(mesh, counts[kind]));
   }
@@ -240,6 +250,28 @@ export class HexMapSystem implements WorldSystem {
       banners.setColorAt(index, this.colour.setHex(companyColour(scene, office.seat)));
     });
     this.drawn(banners, offices.length);
+  }
+
+  /**
+   * A van per dev team at its slot at the front of its tile, in its company's colour. With no team left the mesh is
+   * kept, as the banners' is, and not drawn.
+   */
+  private drawUnits(scene: MapScene, plan: MapLayout): void {
+    const marks = scene.units.filter((mark) => UNIT_SLOTS[mark.slot] !== undefined);
+    if (marks.length === 0 && this.units === null) return;
+    if (this.units === null || this.units.instanceMatrix.count < marks.length) {
+      if (this.units) this.free(this.units);
+      this.units = this.instanced(unitGeometry(), marks.length, "map:units");
+      this.units.castShadow = true;
+    }
+    const units = this.units;
+    marks.forEach((mark, index) => {
+      const c = tileCentre(plan, mark.tile);
+      const slot = UNIT_SLOTS[mark.slot];
+      units.setMatrixAt(index, this.matrix.makeTranslation(c.x + slot.x, TILE_TOP, c.z + slot.z));
+      units.setColorAt(index, this.colour.setHex(companyColour(scene, mark.seat)));
+    });
+    this.drawn(units, marks.length);
   }
 
   // ── Meshes ────────────────────────────────────────────────────────────────

@@ -34,6 +34,15 @@ export interface MapOffice {
   readonly slot: number;
 }
 
+/** A dev team as the map draws it: a van. */
+export interface MapUnitMark {
+  /** Its company's seat; 0 is the player. */
+  readonly seat: number;
+  readonly tile: number;
+  /** 0 to 3: its rank on its tile, by seat and then by the team's number. */
+  readonly slot: number;
+}
+
 export interface MapCompany {
   readonly seat: number;
   readonly name: string;
@@ -55,6 +64,10 @@ export interface MapScene {
   readonly cities: readonly MapCity[];
   /** The offices in those cities, by city id, then seat. */
   readonly offices: readonly MapOffice[];
+  /** The player's dev teams, and a rival's on a tile in view: four to a tile at most, by tile, then slot. */
+  readonly units: readonly MapUnitMark[];
+  /** Per tile: 1 where the map draws the focused team's reach; null while it draws none. */
+  readonly reach: Uint8Array | null;
   /** In seat order. */
   readonly companies: readonly MapCompany[];
 }

@@ -39,6 +39,22 @@ export const OFFICE_SLOTS: readonly Vec2[] = [
   { x: 0.34, z: 0 },
   { x: 0, z: 0.34 },
 ];
+/** A dev team's van above TILE_TOP, at most: low, so the ray under any pixel of it meets the ground on its own tile. */
+export const UNIT_TOP = 0.14;
+/** A van stays within this of its place. */
+export const UNIT_RADIUS = 0.06;
+/**
+ * The vans' places on a tile, as the camera sees them: front right, front left, right, left. All in the half of the
+ * tile toward the camera (x + z > 0), about 0.34 from the centre, between the banners' places: clear of the city's
+ * piece and of every banner's foot. A van is drawn and never picked: under any pixel of one here, the picker's ground
+ * point is on the van's own tile.
+ */
+export const UNIT_SLOTS: readonly Vec2[] = [
+  { x: 0.29, z: 0.17 },
+  { x: 0.17, z: 0.29 },
+  { x: 0.31, z: -0.13 },
+  { x: -0.13, z: 0.31 },
+];
 /** TILE_TOP plus the larger of the tallest city piece and an HQ's banner: the tallest thing on the map. */
 export const MAP_TOP: number = TILE_TOP + Math.max(...Object.values(CITY_TOP), BANNER_TOP * HQ_SCALE);
 /** The hover and selection rings: inside the hex (its inner radius is 0.433). */
