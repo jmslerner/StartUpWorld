@@ -205,6 +205,81 @@ The owner confirmed rulings 16 to 20 on 1 Dec 2026.
     generator's home, as the simulator's pilots do, and is the career it was before the choice existed.
     (the owner, 3 Dec 2026)
 
+Rulings 31 to 40 settle the dev teams of decision 10 (B20). The owner approved them with the plan for dev teams on
+4 Dec 2026. Every number they name is in `MAP_CAREER.map.units`, and `units.cap.max` at 0 switches the teams off: no
+hire is allowed, and a year plays as it did before teams.
+
+31. **Hiring a dev team, and the cap.** A team is hired by an order, in a city the company has seen and has an office
+    in, for `devTeam.priceSalaryYears` of the year's salary, paid from the cash in hand at once. It stands on the
+    city's tile with the year's `units.moves`, and its number is the company's lowest free number from 1. A company
+    holds at most `units.cap.base` + `units.cap.perBranch` × its branches open now, and never more than
+    `units.cap.max`. A company that closes branches keeps the teams it holds, even above its cap; it hires no more until
+    it is under it. After the checks every action has, a hire is refused for the first of: "No orders left this
+    year."; "Dev teams are not part of this game." (`units.cap.max` is 0); "That city has not been seen."; "A dev team
+    is hired at one of the company's own offices."; "No room for another dev team: N at most with B branches."; then
+    the price against the cash in hand, as every order's cost is checked. (decision 10, 4 Dec 2026)
+32. **Walking.** A walk is free and takes no order. A team may walk to a tile of land or hills its company has seen,
+    over seen ground only: entering a land tile costs 1 move and a hills tile `units.hillsCost`; water is never
+    entered. Other teams and cities never block a team, and any number of teams may share a tile. A walk costs the
+    cheapest way there (`walkCosts` in `src/map/units.ts`). A team has `units.moves` a year, set again as each year
+    opens; it may spend them in several walks, and may walk in the year it is hired. After the checks every action
+    has, a walk is refused for the first of: "No such dev team."; "No such tile."; "Dev team N is already there.";
+    "That ground has not been seen."; "A dev team cannot walk on water."; "No way there over ground the company has
+    seen."; "Too far this year: it takes K moves and Dev team N has M left." A tile not seen is refused as not seen,
+    whatever its ground, so a walk never tells what fog hides. (decision 10, 4 Dec 2026)
+33. **Work and crowding.** As the year ends (step 4), each team adds `devTeam.work` × its tile's talent × its crowding
+    to its company's Product work, after the tech valley's factor (B4). The catch-up multiplier then applies to the
+    whole, as in the career. A tile's talent is its city type's `devTeam.talent`, or `devTeam.openGround` on a tile
+    with no city. The crowding counts the teams of every company on the tile as the year ends: for n teams it is
+    `devTeam.crowding[n − 1]`, and its last entry for more. A team is not one of the company's people: it is paid no
+    salary, is never off work, and counts for neither the office ladder nor hiring. (decision 10, 4 Dec 2026)
+34. **The teams' money.** Each team a company holds as the year ends costs `devTeam.upkeepSalaryYears` of the year's
+    salary, in the year's costs. A team disbanded during the year costs none, as a branch closed during the year pays
+    no rent (ruling 5). The price is a one-off cost under ruling 8: in the year's costs, paid when it was ordered, and
+    left out of last year's costs; the upkeep stays in them, as rent does. Unlike an office's cost, the price has no
+    line in the year book's `paid`: the year's end reads it from the year's `unitHired` events. A company with no cash
+    cannot hire, but it can still walk and disband its teams. (decision 10, 4 Dec 2026)
+35. **Sight and fog.** A tile within `units.sight` of one of a company's teams is in its view, as a tile its offices
+    reach is; the view is worked out again after every hire, walk and disband. A company sees a rival's team only on
+    a tile it has in view now. In `projectYear` (ruling 23), the crowd on a tile counts the company's own teams and
+    only the rivals' teams it can see there. (Extends ruling 23; decision 10, 4 Dec 2026)
+36. **Going out and newcomers.** A company that goes out loses its teams as the year closes (step 12), after paying
+    that year's upkeep. A newcomer taking its seat starts with none, so its first team is Dev team 1. A rescued
+    company keeps its teams. (decision 10, 4 Dec 2026)
+37. **The bots' unit step.** A bot plays it after the plan's poach and before the map layer's orders (ruling 25), as
+    three passes, and draws nothing.
+    - **Disband.** While the company has a team and its runway with no order (ruling 24) is under
+      `cpu.teamDisbandRunway`, its highest-numbered team goes. The upkeep of a team held last year is in last year's
+      costs, so a disband does not lift that runway: in practice every team goes.
+    - **Hire.** While it holds fewer teams than both its style's `maxTeams` and its cap, the hire is allowed, and
+      ruling 24's runway, with the price as the order's cost and the upkeep as its rent, leaves the style's
+      `minRunway`, it hires a team in the office city where a new team would work best, counting the teams it can see
+      there; the lower city id on a tie.
+    - **Walk.** Each team with all its moves, by number, walks toward the seen city, reachable over seen ground, where
+      it would do the most work over the years left: `(years left − years on the way) × its work there + years on the
+      way × its work on open ground`. The years left count this one. The years on the way are those that end with the
+      team still walking, `ceil(cost ÷ units.moves) − 1`, so a city reached this year counts from this year. Staying
+      is a target too. Ties go to staying, then the shorter walk, then the lower city id. The team walks along the
+      cheapest way, as far as its moves reach this year.
+    Ruling 24's burn adds the upkeep of the teams the company hired this year. The baseline bot plays the same step
+    with `baseline.maxTeams` and `baseline.teamRunway`. (Extends ruling 25; decision 10, 4 Dec 2026)
+38. **The pilots and the seventh target.** Every pilot keeps the baseline's dev teams, the never-expands pilot too, so
+    the sixth target still measures offices. Two pilots are added, played only when `units.cap.max` is above 0: "Never
+    hires dev teams", the baseline holding none; and "Hires dev teams whenever it can", a loophole pilot that holds as
+    many as its cap allows, asks no runway and never disbands. The seventh target: the never-hires pilot's win share
+    is from 0.4 to 0.8 of the baseline bot's (`sim.targets.neverHiresShare`), compared to a billionth. A baseline bot
+    that never wins fails it, and nothing is divided. Like a flag, it is decided on 5,000 careers. (Extends ruling 29;
+    decision 10, 4 Dec 2026)
+39. **Saves from before dev teams.** A save made before dev teams (version 1) is migrated as it is read: its state
+    gets an empty list of teams, and it takes this build's version. Its career plays on under the new rules, so its
+    rivals may hire teams from its current year. The years it recorded hold no team, and replay as they were. A save
+    of any other version is refused, as before. A team in a save must belong to one of the game's companies, have a
+    whole number of 1 or more that no other team of its company has, stand on a tile of the map that is not water, and
+    have a whole number of moves left, 0 or more; a save that breaks any of these is refused. (decision 10, 4 Dec 2026)
+40. **The teams in the log.** A year's map log has a `units` block (each company's team work, upkeep and hire price)
+    only in a year in which a company held a team as the year closed, or hired one during it. The log of a year with
+    no team is as it was before teams. (decision 10, 4 Dec 2026)
+
 ## Numbers added to B18
 
 Ten numbers are not in the design's table (B18) and were added so that the rules above have a number to read.
@@ -221,6 +296,27 @@ Ten numbers are not in the design's table (B18) and were added so that the rules
 | `homeChoice.most` | 4 | The most cities offered, the generator's home among them (ruling 30). |
 | `homeChoice.viewRadius` | 3 | The hexes the player sees round each city offered while choosing (ruling 30). Cities stand at least `cities.minSpacing` 5 apart, so no city but those offered is in view. |
 | `cpu.scoutBelowCities` | 2 | A rival scouts while fewer seen cities than this are open to it (ruling 26). B14 writes "fewer than 2 seen cities" in the text of its scout score; it is a number, so it lives in the config. |
+
+Decision 10 (4 Dec 2026) added the dev teams' numbers. B18 lists them too; why each starts where it does is here. All
+are starting values for the tuning.
+
+| Number | Value | Why |
+|---|---|---|
+| `units.cap` | base 1 · perBranch 1 · max 4; `MAP_DESIGN`: max 0 | One team from the first year, one more for each branch, four at most (ruling 31). `MAP_DESIGN` holds max 0, the off switch: every test on the design's numbers plays with no team, and `set=map.units.cap.max=0` plays the game as it was before teams. It is a number because the simulator's `set=` takes no true or false. |
+| `units.moves` | 3 | A year's walk (ruling 32). Cities stand at least `cities.minSpacing` 5 apart, so a team reaches a neighbouring city in about two years. |
+| `units.hillsCost` | 2 | What entering a hills tile costs. A whole number, at least 1 and at most `units.moves`, as the walk's bucket queue needs. |
+| `units.sight` | 2 | The hexes round a team in its company's view (ruling 35): less than a scout's radius of 3, so scouting still sees further. |
+| `units.devTeam.priceSalaryYears` | 0.5 | Half a first branch's opening cost. The startups' crisis is cash in 1992 and 1993, so a first team has to stay cheap. |
+| `units.devTeam.upkeepSalaryYears` | 1 | A team costs what a person costs each year. |
+| `units.devTeam.work` | 1.0 | About one product person's work in a startup of three, and about 2% of a 100-person Incumbent's. The era's `quality.gainPerWork` already scales what a unit of work buys, so there is no table by era. |
+| `units.devTeam.talent` | techValley 2 · universityTown 1.5 · offshoreHub 1.25 · consumerMetro 1 · financeHub 1 · powerTown 0.75 | Where a team stands decides its work (D2): the tech valleys and university towns are worth the walk. |
+| `units.devTeam.openGround` | 0.5 | A team between cities works at half. |
+| `units.devTeam.crowding` | 1, 0.75, 0.6, 0.5 | For 1, 2, 3, and 4 or more teams of any company on one tile. Two teams in one tech valley each do a university town's work; nobody is locked out. |
+| `cpu.personalities.*.maxTeams` | Blitzscaler 2 · Bootstrapper 2 · Incumbent 1 | The most teams each style keeps (ruling 37). The tuning keeps every style at 1 or more unless the owner says otherwise. |
+| `cpu.teamDisbandRunway` | 0.5 | A bot disbands its teams when its runway with no order is under half a year (ruling 37). |
+| `baseline.maxTeams` | 2 | The baseline bot, the player's stand-in, keeps at most two. |
+| `baseline.teamRunway` | 1.5 | The runway a hire must leave the baseline bot. Its office gate, `baseline.minRunway` 3, would keep it from a first team in 1990. |
+| `sim.targets.neverHiresShare` | 0.4 to 0.8 | The seventh target (ruling 38): teams help, but are not a must. |
 
 ## What Phase 1 found, left for Phase 2
 

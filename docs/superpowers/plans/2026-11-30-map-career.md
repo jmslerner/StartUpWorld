@@ -129,6 +129,24 @@ career was built the same way.
 | 7 | **Choosing a home (D1, question 5): the player starts at a random place on the map and picks the home city from the few cities a few hexes around it.** Rivals' homes are placed as before | 3 Dec 2026 |
 | 8 | **No layout work for phones**: the map career is for desktop browsers only, as decision 4.4 has it | 3 Dec 2026 |
 | 9 | **This work continues from a cloud session**, which pushes the `map-career` branch so nothing is lost; nothing is merged into `main` or deployed without the owner | 3 Dec 2026 |
+| 10 | **Dev teams, the map career's first walking units** (B20). After playing the map career the owner found it hard and asked for units a company can buy to help it build. One kind of unit, the dev team, for every company; then one pass of tuning with teams in play | 4 Dec 2026 |
+| 10.1 | **Units walk the map**, a few hexes a year. This reverses A2 #5 for units; scouting and opening offices stay orders with a range | 4 Dec 2026 |
+| 10.2 | **A team's job is product work**: it builds the product faster, and does nothing else | 4 Dec 2026 |
+| 10.3 | **The rivals hire and move teams too, from 1990** | 4 Dec 2026 |
+| 10.4 | **Units first, then tuning**: Phase 2's tuning (its Task 5) runs once, with teams in play, as the last task of Phase 4b (C3) | 4 Dec 2026 |
+
+**The calls approved with decision 10** (4 Dec 2026):
+
+- A team works in any city, not only where its company has an office.
+- A rival's teams show only on tiles the player has in view now.
+- Careers in progress are migrated to the new save, not refused (B16).
+- Every team costs the same; the cap limits how many a company holds.
+- The tuning keeps at least one team for every rival style. If a target can be met only with a style at none, the owner
+  is asked first.
+- A seventh balance target: the never-hires pilot wins 0.4 to 0.8 of the baseline bot's share (B18). Teams help, but
+  are not a must.
+- The off switch: `map.units.cap.max` is 0 in `MAP_DESIGN` and 4 in `MAP_CAREER`. Every test on the design's numbers
+  plays with no team, and `set=map.units.cap.max=0` replays the game as it was before teams.
 
 ### A2. Assumptions this plan makes
 
@@ -147,7 +165,8 @@ These are flagged for the owner. The agent builds on them unless the owner says 
    `applyAction` and `endYear`. The project's contract still holds for a whole year:
    `resolveYear(state, every company's actions, seed) → (state, log)` replays exactly, and every roll is seeded. What
    changes is when a rival decides: on the board as it stands at its move, not as it was when the year opened.
-5. **No walking units.** Scouting and opening offices are orders with a range, not pieces moved tile by tile. With a
+5. **No walking units.** *Superseded on 4 Dec 2026 by decision 10 (A1): dev teams walk the map (B20). Scouting and
+   opening offices stay orders with a range, as below.* Scouting and opening offices are orders with a range, not pieces moved tile by tile. With a
    year per turn, a piece would take years to cross the map. Offworld Trading Company also cut scouts and engineers so
    that players could think about the market (D2). Phase 0 had proposed research teams and launch teams.
 6. **The career's way of winning stays**: the largest founder's stake after 2038. Phase 0's market-dominance victory is
@@ -171,6 +190,7 @@ recorded in `docs/career-rules.md`. "Salary" means the year's salary per person.
 1. **The year opens** (`startYear`).
    - The year's card is already revealed, as in the career: by step 14 of the year before, or by the game's setup.
    - Each company's order budget is set (B7).
+   - Every dev team's moves are set to `units.moves` (B20).
    - The turn order is fixed: the player first, then the rivals still in the game in hype order. Hype order uses the
      engine's `byHypeOrder`, with tie keys from `STREAM.mapTurnOrder`.
    - From 2022 a story event may come to the player (B13, Phase 5).
@@ -183,13 +203,13 @@ recorded in `docs/career-rules.md`. "Salary" means the year's salary per person.
    |---|---|
    | 1. Plans checked | The settings are checked as the career checks a plan, with branch staff (B6) taken off the people available. Marketing is cut to the cash in hand when the company ended its turn, rounded down to the marketing step: the career's ruling 23, read at End Turn. |
    | 3. Raise | Nothing closes here. A raise or a listing closed when it was taken (B7). |
-   | 4. Work | A tech valley office adds its bonus (B4). |
+   | 4. Work | A tech valley office adds its bonus (B4). Each dev team then adds its work where it stands (B20). |
    | 6. Market | Split tile by tile (B8). |
    | 7. Poaching | None at this step. Each poach resolved when it was ordered. |
    | 8. Hiring | Private candidates first, then the shared pool as in the career (B9). |
-   | 9. Revenue and costs | Rent and compute are added (B10). The year's costs include the one-off costs paid during the turn. |
-   | 12. Going out | A company that goes out leaves the map: its offices close, and its users return to their tiles' pools. |
-   | 14. Next year | A newcomer taking a seat gets a new home (B6). From Phase 5, research meters fill and callbacks fall due. |
+   | 9. Revenue and costs | Rent, compute and the dev teams' upkeep are added (B10). The year's costs include the one-off costs paid during the turn, a dev team's price among them. |
+   | 12. Going out | A company that goes out leaves the map: its offices close, its dev teams go, and its users return to their tiles' pools. |
+   | 14. Next year | A newcomer taking a seat gets a new home (B6) and no dev team. From Phase 5, research meters fill and callbacks fall due. |
 
 ### B2. The engine contract
 
@@ -216,7 +236,7 @@ recorded in `docs/career-rules.md`. "Salary" means the year's salary per person.
 - **The grid.** Pointy-top hexes in axial coordinates, stored as an offset rectangle with odd rows shifted. Tile index
   = row × width + column. The math follows the Red Blob Games guide: https://www.redblobgames.com/grids/hexagons/.
 - **Size and terrain.** 36 × 25 = 900 tiles. Seeded value noise makes the terrain: about 25% water and 15% hills, the
-  rest land. Terrain changes the look and the demand (below); it slows nothing down.
+  rest land. Terrain changes the look and the demand (below); it slows nothing down but a dev team (B20).
 - **Cities.** 14 per game, drawn from a bag of types (B4). Each stands on land, at least 5 hexes from any other city
   and off the map's outer ring. Names come from hand-written lists per type in `src/map/cityNames.ts`: original, no
   real cities, and never two alike.
@@ -253,12 +273,14 @@ for each office.
 - **Fog levels.** Each company has a fog level for every tile:
   - unexplored (0)
   - seen (1): revealed at some point
-  - in view (2): within the company's reach (B6), worked out again whenever its offices change
+  - in view (2): within the company's reach (B6) or within `units.sight` of one of its dev teams (B20), worked out
+    again whenever its offices or its teams change
 - **At the start,** every tile within 4 hexes of each of a company's offices is seen.
 - **What fog hides:**
   - a city's existence, type and name, until the city is seen
   - the users on tiles out of view
   - the terrain of unexplored tiles
+  - rivals' dev teams on tiles out of view
 - **What stays public everywhere, as in the race:** each company's users, team size, hype, quality and last raise, and
   which companies have offices in any city the viewer has seen. Cash stays private.
 - **Scouting** is an order. It reveals every tile within 3 hexes of a target tile, and the target must lie within 8
@@ -292,6 +314,9 @@ for each office.
 | `closeOffice` | 0 | none | a branch | the branch closes |
 | `campaign` | 1 | 0.5 × salary | a city where the company has an office; once per city a year | pull × 1.5 on that office's reach this year |
 | `poach` | 1 | the career's poach cost | a rival that has an office in a city where the company also has one; once a year; not when the team already fills the campus (ruling 34) | the career's chance, rolled now. The person leaves the rival at once, works for nobody this year, and joins as the year ends |
+| `hireUnit` | 1 | 0.5 × salary | a seen city where the company has an office, under its cap (B20) | a dev team stands on the city's tile with the year's moves |
+| `moveUnit` | 0 | none | a seen tile of land or hills, reached over seen ground within the team's moves left (B20) | the team walks there; its sight is in view from now |
+| `disbandUnit` | 0 | none | one of the company's teams | the team goes, and pays no upkeep this year |
 | `buyout` (Phase 5) | 1 | the price (B11) | as B11 says | the board's answer, rolled now |
 | `choose` (Phase 5) | 0 | depends on the choice | a story event is open | its effects, at once |
 | `research` (Phase 5) | 0 | none | a draw is waiting | the card's effect from now on |
@@ -337,10 +362,12 @@ lower index.
 - **Compute,** from 2022 on: users × the era's standard price × the era's share. The shares are 0.2 in `winter-ai`,
   0.35 in `agents` and 0.25 in `ambient`. An office in a power town multiplies compute by 0.6, and research cards can
   cut it further.
+- **Dev teams** (B20). Each team a company holds as the year ends costs 1.0 × salary a year in upkeep. A team's price,
+  0.5 × salary, is a one-off cost of the turn (B7).
 - **Valuation.** The career's valuation, × 1.1 with an office in a finance hub.
-- **Costs.** The career's costs (salaries, marketing, hiring fees, severance, moving), plus rent, compute and the turn's
-  one-off costs. A buyout's price is paid from cash but is not one of the year's costs, because it buys a company
-  rather than running one.
+- **Costs.** The career's costs (salaries, marketing, hiring fees, severance, moving), plus rent, compute, the dev
+  teams' upkeep and the turn's one-off costs. A buyout's price is paid from cash but is not one of the year's costs,
+  because it buys a company rather than running one.
 
 ### B11. Poaching and buyouts
 
@@ -458,6 +485,15 @@ within these bounds:
 - **The map layer** (`src/ai/map/mapLayer.ts`) scores the legal orders, takes the best, applies it, and repeats until
   the orders run out or nothing scores above 0. Its noise comes from `STREAM.mapCpu`. No order is taken that would
   leave less runway than the personality's minimum.
+- **The unit step** (`src/ai/map/unitLayer.ts`, B20) comes after the plan's poach and before the map layer's orders. It
+  draws no noise, and it plays in three passes:
+  1. **Disband.** While its runway with no order is under `cpu.teamDisbandRunway` (0.5 years), the company's
+     highest-numbered team goes.
+  2. **Hire.** While it holds fewer teams than its style's most and its cap, and a hire leaves its style's least runway,
+     it hires a team in the office city where a new team would work best.
+  3. **Walk.** Each team with all its moves walks toward the seen city where it would do the most work over the years
+     left.
+  The baseline bot plays the same step: it holds at most 2 teams, and hires while 1.5 years of runway stay.
 
 | Order | Score |
 |---|---|
@@ -473,6 +509,7 @@ within these bounds:
 | Least runway left after an order (years) | 1 | 3 | 1.5 |
 | Most branches | 13 | 3 | 13 |
 | Campaign weight | 0.5 | 0.5 | 1.5 |
+| Most dev teams | 2 | 2 | 1 |
 | Buys out (Phase 5) | no | no | yes |
 | Favours | consumer metros | university towns, power towns | finance hubs, tech valleys |
 
@@ -495,7 +532,9 @@ The career's rules apply unchanged (C7, C10).
 - **When.** The game saves after every action and at End Turn.
 - **Loading** uses the state. The actions are kept for replays and bug reports.
 - **Versions.** A record from another version is not loaded, and the new-game screen says why, as `careerSave.ts`
-  does.
+  does. A record from before dev teams (version 1) is migrated instead (decision 10): it gets an empty list of teams,
+  and the career plays on under the new rules, so its rivals may hire teams from its current year. The years it
+  recorded hold no team, and replay as they were.
 - **Mid-turn saves.** A game saved during the rivals' turns resumes at the next mover. The rivals still to move are
   pure functions of the state and the seed, so the year ends the same way (Review Focus 4).
 
@@ -506,6 +545,9 @@ The career's rules apply unchanged (C7, C10).
 - **The map:** `src/world/map/HexMapSystem.ts`, a `WorldSystem` beside `MarketSystem` and `OfficeSystem`.
   - One `InstancedMesh` per terrain type, and cities as low-poly instanced pieces, one look per type.
   - Offices as markers in each company's colour.
+  - Dev teams (B20) as small vans in their company's colour, at the front of their tile: one for each company's teams
+    on a tile, four places a tile, in one more instanced mesh. Selecting a tile that holds one of your teams with
+    moves left draws the tiles it can reach this year brighter, through the tiles' own colours.
   - Each tile in view tinted for the company with the most users on it; fog drawn as per-instance colour.
   - Hover by casting a ray to the ground plane and converting the hit to a hex (`hexPicking.ts`), never by raycasting
     each tile.
@@ -516,11 +558,18 @@ The career's rules apply unchanged (C7, C10).
 - **Panels:**
   - **Resource bar:** the career's.
   - **Planning panel:** the career's plan, the orders list with the orders left, and the projected cash at the year's
-    end, with a warning below $0.
-  - **City panel:** type, bonus, demand, private candidates, who is there and your share.
+    end, with a warning below $0. A "Dev teams" group in the orders: how many you hold of how many you may, and their
+    upkeep; a row for each team (where it stands, what it works at there, its moves left, and a button that shows it);
+    and, for the selected tile, hiring a team, walking each team there, or disbanding one. A blocked button gives the
+    rules' reason; hiring and disbanding ask first.
+  - **City panel:** type, bonus, demand, private candidates, who is there and your share; the dev teams on the tile
+    (yours, and rivals' you have in view), and what a team works at there ("A dev team here works at × 2").
   - **Rivals panel:** each rival's public facts and the offices you can see.
   - **Year's report:** the career's, plus offices opened and closed, users by city, unserved users, private hires,
-    rent and compute.
+    rent and compute; dev teams hired and disbanded, their upkeep and price, and their share of your Product work.
+  - **Rivals' moves:** a rival's hire is told only when the city is in your view, and a rival's walk only when it ends
+    in your view.
+  - **Help and tour:** How to play has a "Dev teams" section, and the tour's orders step one sentence on them.
   - **Phase 5:** the choice card and the research pick.
 - **Rivals' turns** animate together and can be skipped: offices opening, campaigns pulsing, a poached person leaving.
   The screens stay usable meanwhile, and reduced motion is respected, as in the career.
@@ -530,7 +579,8 @@ The career's rules apply unchanged (C7, C10).
 ### B18. The `MAP_CAREER` config
 
 `MAP_CAREER` is the career's tuned numbers (`CAREER`) plus a `map` block. Tuning the map career changes only its own
-values, never `CAREER`. `MAP_CAREER_DESIGN` freezes the starting values.
+values, never `CAREER`. `MAP_CAREER_DESIGN` freezes the starting values. One of them differs on purpose:
+`units.cap.max` is 0 in `MAP_DESIGN`, the off switch of decision 10, and 4 in `MAP_CAREER`.
 
 ```text
 map.grid         width 36 · height 25 · waterShare 0.25 · hillsShare 0.15 · hillsDemand 0.5
@@ -550,22 +600,74 @@ map.orders       base 3 · perBranch 1 · max 8
 map.campaign     salaryYears 0.5 · pull 1.5
 map.market       newUsersScale 1
 map.compute      firstYear 2022 · shareByEra winter-ai 0.2 · agents 0.35 · ambient 0.25
-map.cpu          for each personality: expandWeight · minRunway · maxBranches · campaignWeight · buys · favours (B14)
-map.baseline     minRunway 3 · scouts yes · campaigns no · poaches no · buys no
+map.units        cap base 1 · perBranch 1 · max 4 (MAP_DESIGN: max 0, no teams) · moves 3 · hillsCost 2 · sight 2 (B20)
+                 devTeam: priceSalaryYears 0.5 · upkeepSalaryYears 1 · work 1.0 · openGround 0.5
+                          crowding 1, 0.75, 0.6, 0.5 (for 1, 2, 3, 4 or more teams on a tile)
+                          talent consumerMetro 1 · techValley 2 · financeHub 1 · universityTown 1.5 · powerTown 0.75
+                                 · offshoreHub 1.25
+map.cpu          for each personality: expandWeight · minRunway · maxBranches · campaignWeight · buys · favours ·
+                 maxTeams (B14) · teamDisbandRunway 0.5
+map.baseline     minRunway 3 · scouts yes · campaigns no · poaches no · buys no · maxTeams 2 · teamRunway 1.5
 map.research     firstAt 10 · growth 1.5 · draw 4 · the deck (B12)                                           Phase 5
 map.buyout       weakRatio 0.5 · weakRunway 1 · premium 1.3 · base 0.5 · min 0.1 · max 0.9 · reasons (B11)   Phase 5
 map.story        firstYear 2022 · chance 0.5 · the events (B13)                                              Phase 5
 map.sim          careers 1000 · firstSeed 1 · the career's checkpointYears, overspendYear and loopholeMargin 0.03
-                 targets: the career's five, plus neverExpandsBelow 0.5
+                 targets: the career's five, plus neverExpandsBelow 0.5 and neverHiresShare 0.4 to 0.8
 ```
 
 ### B19. Tiers
 
-- **Core (Phases 1 to 4):** the map and its generator, fog, offices and reach, the tile market, hiring by reach, rent
-  and compute, poaching as an order, the career's rules, the three personalities, the simulator, the 3D map, the
-  screens and the saves.
+- **Core (Phases 1 to 4, and 4b):** the map and its generator, fog, offices and reach, the tile market, hiring by
+  reach, rent and compute, poaching as an order, dev teams (B20), the career's rules, the three personalities, the
+  simulator, the 3D map, the screens and the saves.
 - **Major (Phase 5):** buyouts, research cards, and the 14 events with their choices and callbacks.
 - **Minor (Phase 5):** the ticker, the Series A to N lines, the endings, the advisor lines and the office screen.
+
+### B20. Dev teams (decision 10)
+
+A dev team is a crew of developers a company hires to build its product faster. It walks the map, and as the year ends
+it adds Product work where it stands. Every company may hire teams, the rivals from 1990 as the player does. Every
+number below is a starting value for the tuning (Phase 4b, Task 11); `docs/map-career-rules.md` (rulings 31 to 40)
+records how each point is played.
+
+- **The model.** A team is `{ kind: "devTeam", companyId, number, tile, hiredTurn, movesLeft }` in `state.map.units`,
+  sorted by company, then number. Its number is the company's lowest free number from 1, so the panel can name it
+  ("Dev team 2").
+- **A team is not a person.** It has no salary, needs no office space and does no hiring; it is never off work, and
+  it counts neither for the office ladder nor for the campus cap.
+- **Hiring.** An order (B7), in a city the company has seen and has an office in. The price is 0.5 × the year's salary,
+  paid at once. The team stands on the city's tile with the year's moves.
+- **The cap.** A company holds at most 1 team, plus 1 for each branch, and 4 in all. A company that closes branches
+  keeps the teams it has; it hires no more until it is under its cap again.
+- **Walking.** A team has 3 moves a year. They are set again when the year opens, a team may walk in the year it is
+  hired, and moving is free and may be split over the year.
+  - Entering a land tile costs 1 move, a hills tile 2. Water is never entered.
+  - A team walks only on ground its company has seen, so a walk never shows what fog hides.
+  - Other teams and cities never block a team, and any number of teams may share a tile.
+- **Sight.** The tiles within 2 hexes of a team are in its company's view (B5), so walking also explores.
+- **Work.** As the year ends (B1, step 4), each team adds 1.0 × its tile's talent × crowding to its company's Product
+  work, after the tech valley's factor. The catch-up multiplier applies to it, as to the rest.
+
+  | Where the team stands | Talent |
+  |---|---|
+  | Tech valley | × 2 |
+  | University town | × 1.5 |
+  | Offshore talent hub | × 1.25 |
+  | Consumer metro, finance hub | × 1 |
+  | Power town | × 0.75 |
+  | Open ground (no city) | × 0.5 |
+
+  Teams of any company on one tile crowd each other: each works × 1 alone, × 0.75 with two there, × 0.6 with three and
+  × 0.5 with four or more. Nobody is locked out. A team works in any city, not only where its company has an office.
+- **Money** (B10). Each team held as the year ends costs 1 × salary a year in upkeep. A team disbanded during the year
+  pays none. The price is a one-off cost of the turn.
+- **Disbanding** is free: the team goes, and its upkeep stops.
+- **Going out and newcomers.** A company that goes out loses its teams. A newcomer starts with none.
+- **What a player sees of rivals' teams:** only those on tiles the player has in view now (B5, B17).
+- **The rivals** hire and walk teams in their unit step (B14).
+- **The save** keeps the teams; a career saved before teams is migrated (B16).
+- **The off switch.** With `units.cap.max` at 0 there are no dev teams in the game: no hire is allowed, and a year
+  plays as it did before teams. `MAP_DESIGN` holds 0, so every test on the design's numbers plays with no team.
 
 ---
 
@@ -590,9 +692,10 @@ src/map/                    the map career's rules: pure, with a test file besid
   view.ts                   mapViewFor: what one company may see
   project.ts                projectYear (Phase 2)
   replay.ts                 replayMapCareer
+  units.ts                  dev teams: walk costs, reach, sight, work, the cap and the prices (Phase 4b, B20)
   buyout.ts research.ts story.ts                                                        (Phase 5)
   index.ts                  the public surface
-src/ai/map/                 mapLayer.ts · companyLayer.ts · takeTurn.ts · worker.ts
+src/ai/map/                 mapLayer.ts · companyLayer.ts · unitLayer.ts (Phase 4b) · takeTurn.ts · worker.ts
 src/sim/                    runMap.ts · mapReport.ts · mapPilots.ts · careerGolden.test.ts; args.ts accepts mode=map
 scripts/sim.ts              mode=map; package.json gets "sim:map": "tsx scripts/sim.ts mode=map"
 src/config.ts               MapRules, MapCareerConfig, MAP_CAREER; src/config.design.ts gets MAP_CAREER_DESIGN
@@ -713,6 +816,34 @@ export const replayMapCareer: (record: MapCareerRecord, config?: MapCareerConfig
 export const takeRivalTurn: (state: MapCareerState, companyId: CompanyId, seed: number, config?: MapCareerConfig) =>
   { state: MapCareerState; actions: readonly MapAction[]; events: readonly MapEvent[] };
 export const takeBaselineTurn: typeof takeRivalTurn;   // the simulator's bot in the player's seat
+
+// Phase 4b, dev teams (B20). src/map/types.ts:
+export type UnitKind = "devTeam";
+export interface MapUnit {
+  readonly kind: UnitKind;
+  readonly companyId: CompanyId;
+  readonly number: number;                             // the company's lowest free number from 1: "Dev team 2"
+  readonly tile: TileIndex;
+  readonly hiredTurn: number;
+  readonly movesLeft: number;
+}
+// MapState gains `readonly units: readonly MapUnit[]` (by company id, then number), and MapCompanyView
+// `readonly units: readonly MapUnit[]` (its own, and rivals' on tiles in its view). MapAction gains
+//   | { readonly kind: "hireUnit"; readonly unitKind: UnitKind; readonly cityId: number }
+//   | { readonly kind: "moveUnit"; readonly unit: number; readonly tile: TileIndex }
+//   | { readonly kind: "disbandUnit"; readonly unit: number }
+// with the events unitHired, unitMoved and unitDisbanded. MapLog gains, only in a year in which a company held a team
+// as the year closed or hired one, `readonly units?: { readonly work: readonly number[]; readonly upkeep: readonly
+// number[]; readonly hired: readonly number[] }` (by company id).
+
+// src/map/units.ts
+export const walkCosts: (map: MapState, companyId: CompanyId, from: TileIndex, budget: number, config?: MapCareerConfig) =>
+  { readonly cost: Int32Array; readonly prev: Int32Array };   // per tile; -1 where the walk does not reach
+export const unitWork: (map: MapState, companyId: CompanyId, config?: MapCareerConfig, fog?: Uint8Array) => number;
+
+// src/ai/map/unitLayer.ts
+export interface UnitPolicy { readonly most: number; readonly runway: number | null; readonly disbandBelow: number | null }
+export const unitPolicyOf: (state: MapCareerState, companyId: CompanyId, config: MapCareerConfig) => UnitPolicy;
 ```
 
 The engine never writes into an array it was given: it copies the array (`slice()`) before writing.
@@ -826,6 +957,9 @@ Each task below becomes one task in the phase plan, test first.
 *3 Dec 2026 (A1, decision 5): Tasks 1 to 4 are built. Task 5, the tuning, and this phase's "Done when" wait until the
 owner has played the prototype of Phases 3 and 4.*
 
+*4 Dec 2026 (A1, decision 10): Task 5 runs once, with dev teams in play, as Phase 4b's Task 11. Its "Done when" adds
+the seventh target and Phase 4b's.*
+
 - [ ] **Task 1: `projectYear`** (`src/map/project.ts`). The career's one-year projection, counting users only on the
   tiles the company reaches. The company layer and the planning panel both use it. Test: with full presence everywhere
   it equals the career's projection.
@@ -906,6 +1040,45 @@ owner has played the prototype of Phases 3 and 4.*
 - `npm test` passes.
 - The owner plays a whole career, 1990 to 2038, and wants to play a second.
 
+#### Phase 4b. Dev teams (Core; A1, decision 10)
+
+**Goal:** every company may hire dev teams that walk the map and build its product faster, the rivals from 1990 as the
+player does (B20); then one pass of tuning, with teams in play, brings the map career to its targets.
+
+The phase plan is `docs/superpowers/plans/2026-12-04-map-career-units.md`. Each task below is one task in it, test
+first. It comes ahead of Phase 2's Task 5, which becomes its Task 11.
+
+- [x] **Task 0: Baselines and spec.** The simulator's three reports match their saved baselines; decision 10, B20 and
+  rulings 31 to 40 are written.
+- [ ] **Task 1: Config, state shape and save.** `map.units` and the bots' and the simulator's new numbers in
+  `MAP_CAREER` and `MAP_DESIGN` (`units.cap.max` 0 there); `MapUnit`, `MapState.units` and the view's teams; a new save
+  version, with version 1 migrated.
+- [ ] **Task 2: The teams' arithmetic** (`src/map/units.ts`): walk costs, reach, sight, talent, crowding, the cap and
+  the prices.
+- [ ] **Task 3: Actions and fog.** Hire, walk and disband, each with the rules' reasons; a team's sight in view; moves
+  set again as each year opens.
+- [ ] **Task 4: The year and the projection.** The teams' work, upkeep and price in `endYear` and in `projectYear`;
+  going out and newcomers; the log's block on teams; ruling 24's runway with upkeep.
+- [ ] **Task 5: The bots' unit step** (`src/ai/map/unitLayer.ts`).
+- [ ] **Task 6: The simulator.** Two pilots, the seventh target and the report's block on teams.
+- [ ] **Task 7: The panels' words.** Orders, the city, the year's report, the rivals' moves, How to play and the tour.
+- [ ] **Task 8: The 3D map.** A van for each company's teams on a tile, and the reach drawn brighter.
+- [ ] **Task 9: The screen.** The focused team and its reach, the panels' new lines, and a store test.
+- [ ] **Task 10: The browser checks.** `map-check` at 19 draw calls at rest; `map-career-check` gains a run on teams.
+- [ ] **Task 11: Tune** (Phase 2's Task 5, with teams in play). Numbers only, each change logged.
+
+**Done when:**
+
+- `npm test` passes. The only existing test files edited are the ones the phase plan lists
+  (`src/ui/map/mapHelp.test.ts`, one constant).
+- `npm run sim` and `npm run sim:career` print the reports saved in Phase 1, timings aside. With teams switched off
+  (`set=map.units.cap.max=0`), `npm run sim:map -- games=100` prints Phase 4's saved report down to its timings.
+- `node scripts/map-check.mjs` and `node scripts/map-career-check.mjs` pass, and so do `career-check`, `world-check`
+  and `office-check`.
+- `npm run sim:map -- strict=1` passes every target on seeds 1, 100001, 110001, 120001 and 130001, at 1,000 careers
+  each, and `npm run sim:map -- games=5000 seed=200001` flags no pilot and holds the never-hires band.
+- The owner, on a desktop, hires a dev team in 1990, walks it to a tech valley, and sees its work in the year's report.
+
 #### Phase 5. Content (Major, then Minor)
 
 **Goal:** the Major tier, then the Minor tier, each built engine first, then the simulator, then the screens.
@@ -938,7 +1111,8 @@ owner has played the prototype of Phases 3 and 4.*
 ### C4. Performance
 
 - Tile data lives in typed arrays. The state crosses to the worker by structured clone.
-- Under 100 draw calls on a 128 × 80 map (Phase 3's check).
+- Under 100 draw calls on a 128 × 80 map (Phase 3's check). With dev teams the map is drawn in at most 11 meshes: 19
+  draw calls at rest on "high" (17 before teams), 23 at most.
 - A rival's turn takes under 200 ms in the worker on a mid-range laptop, as measured by `map-career-check.mjs`.
 - 1,000 map careers simulate in under 10 minutes. The career takes about 30 seconds.
 
@@ -972,7 +1146,9 @@ game's makers; a "GameGene judgement" is GameGene's summary of a pattern across 
 | Where in this plan | Precedent |
 |---|---|
 | Orders from a budget (B7) | Old World gives one pool of orders for every kind of action ([makers' words](https://gamegene.app/en/library/records/claims/a071ee69-5153-4406-bc74-3389212aa16d)) |
-| No walking units (A2, item 5) | Offworld Trading Company cut scouts and engineers so that players could think about the market ([makers' words](https://gamegene.app/en/library/records/claims/cc069da6-f43a-47fb-abbe-23c051f89857)); Civilization V's one unit per tile ([makers' words](https://gamegene.app/en/library/records/claims/c39890e0-a71d-4ee1-9f26-8a3d548172fb)) |
+| No walking units (A2, item 5; superseded by decision 10) | Offworld Trading Company cut scouts and engineers so that players could think about the market ([makers' words](https://gamegene.app/en/library/records/claims/cc069da6-f43a-47fb-abbe-23c051f89857)); Civilization V's one unit per tile ([makers' words](https://gamegene.app/en/library/records/claims/c39890e0-a71d-4ee1-9f26-8a3d548172fb)) |
+| Where a dev team stands decides its work (B20) | [Make where a unit stands decide the advantage](https://gamegene.app/en/joseki/make-position-matter) (GameGene judgement) |
+| A cap on dev teams, not upkeep alone (B20) | Civilization IV's city upkeep and Civilization V's unhappiness each only slowed a flood of cities, as Civilization IV's lead designer saw it; so upkeep only delays, and the cap does the stopping ([GameGene record](https://gamegene.app/en/library/records/claims/fb70e4f2-df0d-4d15-aa63-6cf89e7ff088)) |
 | Buyouts (B11) | Offworld turned bought-out rivals into subsidiaries, so that a failing company stopped swaying the result ([makers' words](https://gamegene.app/en/library/records/claims/e16f2458-a0fa-4597-a529-339ab1522696)) |
 | Hand-made pieces, generated layout (B3) | [Hand-make the pieces, and let generation arrange them](https://gamegene.app/en/joseki/generate-the-layout-hand-make-the-pieces) (GameGene judgement) |
 | Fair starts (B3) | Civilization IV dropped horses found only on some continents, because advantages the player had not chosen felt unfair ([makers' words](https://gamegene.app/en/library/records/claims/123d5d70-5751-4176-bc18-5e1b9b7815c1)) |
