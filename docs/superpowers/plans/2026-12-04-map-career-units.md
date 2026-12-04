@@ -73,8 +73,9 @@ for the patterns this plan follows.
   `mapYear.ts`, `rivalBeats.ts`, `mapHelp.ts`, `mapTour.ts`, `mapProbe.ts`, `OrdersPanel.tsx`, `CityPanel.tsx`,
   `MapYearLines.tsx`, `MapCareerScreen.tsx`; `src/scene/mapScene.ts`; `src/world/types/map.ts`,
   `src/world/map/mapLayout.ts`, `mapPieces.ts`, `mapLook.ts`, `HexMapSystem.ts`, `testKit.ts`;
-  `scripts/map-check.mjs` (one constant), `scripts/map-career-check.mjs` (run 8); `README.md` (one row);
-  `docs/map-career-rules.md` (the order of a year, the simulator's section and the tuning log).
+  `scripts/map-check.mjs` (one constant, in Task 9), `scripts/map-career-check.mjs` (run 8); `README.md` (two rows:
+  `sim:map`'s in Task 6, the browser check's in Task 10); `docs/map-career-rules.md` (the order of a year, the
+  simulator's section and the tuning log).
 - **Desktop only** (A1 decisions 4.4 and 8): no phone layout work.
 - **Words.** Plain language, in years: never "turn" or "quarter" on a map career screen; How to play and the tour pass
   `/\b(quarters?|quarterly|turns?)\b|\bQ\d/i`, and How to play says nothing of sound. Block reasons come from
@@ -151,7 +152,9 @@ Expected: nothing before Task 5. From Task 5, `src/state/mapStore.fullCareer.tes
 **The browser** (Tasks 9 and 10, and Done when): `npx vite build`, then `node scripts/map-check.mjs --no-build`,
 `node scripts/map-career-check.mjs --no-build --shots <a folder outside the repository>`,
 `node scripts/career-check.mjs --no-build`, `node scripts/world-check.mjs --no-build` and
-`node scripts/office-check.mjs --no-build`, each exiting 0.
+`node scripts/office-check.mjs --no-build`, each exiting 0. `map-check`'s ceiling for a map at rest is 19 draw calls
+from Task 9 (the controller's ruling U7): its two revealed maps are ten years of the bots' play on `MAP_CAREER` with
+every tile in view, so once Tasks 5 and 8 are in one tree they carry vans and draw 19, where they drew 17.
 
 ## Review Focus
 
@@ -222,8 +225,10 @@ Prefer none; these four are needed. Each says how to undo it.
    numbers, so the tuning cannot break one: a new test that reads a number in words sets that number itself (Task 7's
    `mapHelp.units.test.ts`). Existing tests on `MAP_DESIGN`'s numbers play with no team. The existing tests that play
    the shipped `MAP_CAREER` (`src/sim/runMap.test.ts`, `src/sim/mapReport.test.ts`, the store, worker, rivals-runner
-   and lab tests) and the browser check play with teams from Task 5; none pins an outcome but
+   and lab tests) and the browser checks play with teams from Task 5; none pins an outcome but
    `src/state/mapStore.fullCareer.test.ts` (Departure 2), so a failure in one of them after Task 5 is this phase's.
+   The map lab is among them: `map-check`'s revealed maps are ten years of the bots' play (`src/lab/map/labMaps.ts`),
+   and from Task 8 they draw the bots' vans (Task 9 moves its ceiling).
 2. **The hire's price has no line in the year book's `paid`.** The year's end and the projection read it from the
    year's `unitHired` events (`hiresPaid`), so `YearBook` keeps the shape its tests pin
    (`src/map/setup.test.ts:128`; `src/map/actions.test.ts:391,439,457,525`).
@@ -246,14 +251,13 @@ Prefer none; these four are needed. Each says how to undo it.
 9. **The disband pass sheds every team** once the runway is under the line (ruling 37): the upkeep of a team held last
    year is in last year's costs, so a disband does not lift ruling 24's runway. The hire's gate (1 to 3 years) sits well
    above the line (0.5 years), so a bot does not hire straight back.
-10. **The seventh target is a check like the sixth.** It counts for `strict=1`, its line follows the sixth, and it is
-    printed only when the never-hires pilot ran. Its bounds are inclusive, as the career's ranges are. This follows the
-    approved plan's "`strict=1` passes every target … pilots on, and `games=5000` … holds the never-hires band": both
-    are asked, and Done when runs both. **Open, for the owner before Task 6:** ruling 38 ends "Like a flag, it is
-    decided on 5,000 careers", and a flag does not count for `strict=1`, so the ruling can be read against this
-    decision. Either the ruling's sentence is reworded to say both (it counts for `strict=1` as the sixth does, and
-    the 5,000-career run must hold it too), or the seventh check is left out of the exit code and Task 6 and Task 11's
-    first Done-when bullet say six. Until the owner rules, Task 6 leaves ruling 38's text as it is.
+10. **The seventh target is printed like the sixth and decided like a flag** (the controller's ruling U4: ruling 38
+    stands as written, "Like a flag, it is decided on 5,000 careers"). Its line follows the sixth, with PASS or FAIL,
+    whenever the never-hires pilot ran. Its bounds are inclusive, as the career's ranges are. It does not count for
+    `strict=1`'s exit code: on 1,000 careers a ratio of two win shares moves by chance, as a flag does. So the
+    approved plan's "`strict=1` passes every target … pilots on, and `games=5000` … holds the never-hires band" is
+    read as two things, and Done when runs both: the five strict runs must pass six targets, and the seventh is held
+    on the 5,000 careers, where its line must read PASS. Task 6 leaves ruling 38's text as it is.
 11. **What the player hears of a rival's teams:** a hire only when its city's tile is in the player's view; a walk only
     when it ends in view ("Zipp moved a dev team to Larkfield." onto a city the player has seen, else "Zipp moved a dev
     team into your view."); a disband never.
@@ -279,12 +283,14 @@ docs/map-career-rules.md              the order of a year (Task 4); the simulato
 src/ai/map/unitLayer.ts               UnitPolicy, unitPolicyOf, disbandChoice, hireChoice, walkChoice (new, Task 5)
 src/ai/map/takeTurn.ts                botTurn's unit step                                                    (Task 5)
 src/sim/mapPilots.ts, runMap.ts, mapReport.ts, scripts/sim.ts   pilots, facts, seventh target, block    (Task 6)
+README.md                             the sim:map row (Task 6); the browser check's row (Task 10)
 src/ui/map/mapOrders.ts, mapCity.ts, mapYear.ts, rivalBeats.ts, mapHelp.ts, mapTour.ts, mapProbe.ts     (Task 7)
 src/world/types/map.ts, src/scene/mapScene.ts, src/world/map/mapLayout.ts, mapPieces.ts, mapLook.ts,
   HexMapSystem.ts, testKit.ts; src/ui/map/mapProbe.ts (sceneUnits, sceneReach)                         (Task 8)
 src/ui/map/teamFocus.ts               TeamFocus, teamFocus (new)                                             (Task 9)
 src/ui/map/MapCareerScreen.tsx, OrdersPanel.tsx, CityPanel.tsx, MapYearLines.tsx                       (Task 9)
-scripts/map-check.mjs, scripts/map-career-check.mjs, README.md                                         (Task 10)
+scripts/map-check.mjs                 DRAW_CALLS_MOST 19 (ruling U7)                                         (Task 9)
+scripts/map-career-check.mjs          run 8                                                                  (Task 10)
 src/config.ts (MAP_CAREER.map only)   the tuned numbers                                                     (Task 11)
 ```
 
@@ -425,6 +431,8 @@ export const alwaysHiresPilot: MapPilot;
 // mapReport.ts: MapCheck["id"] gains "never-hires"; MapPilotRuns gains `readonly neverHires?: readonly SimMapCareer[]`.
 export const checkMapTargets: (baseline: readonly SimMapCareer[], neverExpands: readonly SimMapCareer[] | null,
   config: MapCareerConfig, neverHires?: readonly SimMapCareer[]) => MapCheck[];
+// The "never-hires" check is the seventh and last, given only with `neverHires`. It is printed with the others, and
+// scripts/sim.ts leaves it out of strict=1's exit code (ruling U4): it is decided on 5,000 careers, as a flag is.
 export const batchWords: (batches: number) => string;   // 1 "one batch", 5 "five batches", 7 "seven batches"
 
 // ── src/ui/map ─────────────────────────────────────────────────────────────────────────── Tasks 7 and 9
@@ -456,8 +464,12 @@ export interface YearTeams {
 }
 // MapYearView gains `readonly teams: YearTeams`.
 export interface TeamFocus { readonly unit: MapUnit | null; readonly reach: readonly TileIndex[] }
+// With no team focused, teamFocus gives the same frozen { unit: null, reach: [] } every time.
 export const teamFocus: (state: MapCareerState | null, tile: TileIndex | null, config?: MapCareerConfig) => TeamFocus;  // Task 9
-// mapProbe.ts, MapCareerProbe gains: units(), hireable(), reachable(n), inView(tile), hiddenRivalUnits() (Task 7);
+// mapProbe.ts, MapCareerProbe gains: units(), hireable(), reachable(n), inView(tile), hiddenRivalUnits(),
+//   farthest(n): number | null (the tile of reachable(n) at the greatest tileDistance from team n, the lower index on
+//   a tie; null when it reaches none) and sight(n): readonly number[] (the tiles within units.sight of team n, its own
+//   among them) (Task 7);
 //   sceneUnits() and sceneReach(): readonly number[] | null (Task 8): the tiles the shown scene draws as reached (its
 //   `reach` is 1), ascending; null when it draws none, or with no scene.
 // mapProbe.ts exports createMapProbe (it is private today), for src/ui/map/mapProbe.units.test.ts (Tasks 7 and 8).
@@ -465,7 +477,8 @@ export const teamFocus: (state: MapCareerState | null, tile: TileIndex | null, c
 // ── src/world/types/map.ts, src/scene/mapScene.ts, src/world/map ───────────────────────── Task 8
 export interface MapUnitMark { readonly seat: number; readonly tile: number; readonly slot: number }   // slot 0 to 3
 // MapScene gains `readonly units: readonly MapUnitMark[]` (by tile, then slot) and `readonly reach: Uint8Array | null`.
-// MapSceneInput gains `readonly reach?: readonly number[]`. HandSceneSpec gains `units?` and `reach?`.
+// MapSceneInput gains `readonly reach?: readonly number[]`: none given, or an empty list, is a null `reach`.
+// HandSceneSpec gains `units?` and `reach?`.
 export const UNIT_TOP = 0.14;           // mapLayout.ts: the van's height above TILE_TOP, at most
 export const UNIT_SLOTS: readonly Vec2[];   // mapLayout.ts: four places in the front half of a tile
 export const unitGeometry: () => THREE.BufferGeometry;   // mapPieces.ts: bakeModel("map:unit", …), white
@@ -1104,7 +1117,7 @@ walk for each of its teams by number, from a list made before the pass, when `wa
 **Files:**
 - Create: `src/sim/mapPilots.units.test.ts`, `src/sim/runMap.units.test.ts`, `src/sim/mapReport.units.test.ts`
 - Modify: `src/sim/mapPilots.ts`, `src/sim/runMap.ts`, `src/sim/mapReport.ts`, `scripts/sim.ts`,
-  `docs/map-career-rules.md` ("How the simulator measures the targets")
+  `docs/map-career-rules.md` ("How the simulator measures the targets"), `README.md` (the `npm run sim:map` row)
 
 **Interfaces:**
 - Consumes: Task 5's `botTurn`, `unitPolicyOf`, `UnitPolicy`; `summarizeCareers`, `checkCareerTargets`, `checkLoophole`
@@ -1130,11 +1143,17 @@ walk for each of its teams by number, from a list made before the pass, when `wa
 - `scripts/sim.ts`: the never-hires batch right after "Never expands", and "Hires dev teams whenever it can" last
   among the loopholes, both only when the run's `config.map.units.cap.max > 0`; the seventh check from
   `pilots?.neverHires`; `Seeds … , ${batchWords(times.length)}, …`. With the switch off a run is Phase 4's, line for
-  line.
+  line. `strict=1` leaves the seventh check out (Decision 10, ruling U4): the exit code is 1 when a check other than
+  `"never-hires"` fails, `checks.some((check) => check.id !== "never-hires" && !check.pass)`. Its line is printed
+  all the same, PASS or FAIL.
 - The rules doc's simulator section: the two pilots, the seventh target, and seven batches (about four minutes a
   batch of 1,000 on the build machine, so about half an hour: the saved Phase 4 baseline gives 24.2 s for a batch of
-  100). Its sentence on `strict=1` follows Decision 10 as the owner rules on it; ruling 38's own text is not edited
-  in this task.
+  100). Its sentence on `strict=1` still says six: it exits with code 1 when any of the six fails, and the seventh,
+  printed under them, is decided on 5,000 careers as a flag is (ruling 38, whose own text is not edited).
+- `README.md`, the `npm run sim:map` row (line 42, which says four pilots, six targets, three loophole verdicts and
+  about nine minutes): six pilots; seven targets, the seventh decided on 5,000 careers; four loophole verdicts; with
+  `set=map.units.cap.max=0` the run is the four-pilot one of before teams; the time as the rules doc's section gives
+  it. The check's row (line 49) is Task 10's.
 
 - [ ] **Step 1: Write the tests.**
 
@@ -1172,7 +1191,7 @@ walk for each of its teams by number, from a list made before the pass, when `wa
     every entry 0).
 - [ ] **Step 2: Run them.** `npx vitest run src/sim/mapPilots.units.test.ts src/sim/runMap.units.test.ts
   src/sim/mapReport.units.test.ts`. Expected: FAIL.
-- [ ] **Step 3: Implement** as above, and the rules doc's section.
+- [ ] **Step 3: Implement** as above, and the rules doc's section and the README's row.
 - [ ] **Step 4: Run them, then the checks, the race and the career, the map with teams off, the guard, and one run
   with teams on:** `npm run sim:map -- games=20`. Expected: PASS; empty diffs; the run prints seven batches, the seventh
   target's line and the teams' block, with no error.
@@ -1180,7 +1199,7 @@ walk for each of its teams by number, from a list made before the pass, when `wa
 
   ```bash
   git add src/sim/mapPilots.ts src/sim/runMap.ts src/sim/mapReport.ts scripts/sim.ts docs/map-career-rules.md \
-    src/sim/mapPilots.units.test.ts src/sim/runMap.units.test.ts src/sim/mapReport.units.test.ts
+    README.md src/sim/mapPilots.units.test.ts src/sim/runMap.units.test.ts src/sim/mapReport.units.test.ts
   git commit -m "sim: dev teams in the map simulator: the never-hires and hires-whenever pilots, the seventh target, and the teams at each checkpoint"
   ```
 
@@ -1196,10 +1215,11 @@ walk for each of its teams by number, from a list made before the pass, when `wa
 
 **Interfaces:**
 - Consumes: Tasks 1 to 4 (`unitsOf`, `unitCap`, `unitPrice`, `unitUpkeep`, `walkCost`, `reachable`, `talentAt`,
-  `teamsOn`, `crowdingOf`, `actionBlocker`, `mapViewFor`, from `src/map`'s index); `seenCityOn`, `cityTypeName`,
-  `money`; `teamBoard`, `boardTile`, `withTeams`, `act`, `TEAMS`; `board`, `tileAt`, `cityName` (`testBoard.ts`).
+  `teamsOn`, `crowdingOf`, `actionBlocker`, `mapViewFor`, `tileDistance`, `tilesWithin`, from `src/map`'s index);
+  `seenCityOn`, `cityTypeName`, `money`; `teamBoard`, `boardTile`, `withTeams`, `act`, `TEAMS`; `board`, `tileAt`,
+  `cityName` (`testBoard.ts`).
 - Produces: `TeamRow`, `TeamsView`, `OrdersView.teams`; `TileTeams`, `TileView.teams`; `YearTeams`,
-  `MapYearView.teams`; the beats' new lines; the help's section and the tour's sentence; five probe methods, and
+  `MapYearView.teams`; the beats' new lines; the help's section and the tour's sentence; seven probe methods, and
   `createMapProbe` exported.
 
 **The words** (Decisions 5, 6 and 11; every number from the config):
@@ -1237,9 +1257,12 @@ walk for each of its teams by number, from a list made before the pass, when `wa
   have an office, walks the map and builds your product faster."
 - `mapProbe`: `units()` (`{ number, tile, movesLeft }` of the player's), `hireable()` (the player's office cities whose
   hire is not blocked), `reachable(n)`, `inView(tile)`, `hiddenRivalUnits()` (rivals' teams on tiles the player does not
-  have in view). Task 10 drives them. `createMapProbe` is exported so that a node test can make a probe from a
-  hand-made link (the approved plan lists the probe among the modules with tests); `installMapProbe` and the
-  `window` global are as they were.
+  have in view); `farthest(n)` (the tile of `reachable(n)` at the greatest `tileDistance` from team `n`, the lower
+  index on a tie; null when it reaches none, or with no such team) and `sight(n)` (`tilesWithin` the team's tile and
+  `units.sight`, on the map's width and height; `[]` with no such team). Task 10 drives them: the browser check has
+  no hex arithmetic and no grid size of its own, so the two tiles its walk needs come from here. `createMapProbe` is
+  exported so that a node test can make a probe from a hand-made link (the approved plan lists the probe among the
+  modules with tests); `installMapProbe` and the `window` global are as they were.
 
 - [ ] **Step 1: Write the tests.**
 
@@ -1292,6 +1315,10 @@ walk for each of its teams by number, from a list made before the pass, when `wa
     runner with no timings): `"the probe's teams"`: `units()` is `[{ number: 1, tile: HQ, movesLeft: 3 }]`;
     `hireable()` is `[]` at the cap and `[0]` without the player's team; `reachable(1)` equals `reachable(state.map,
     unit, TEAMS)`; `inView(boardTile(9))` is true and `inView(boardTile(20))` false; `hiddenRivalUnits()` is 1.
+    `"the probe's farthest tile and a team's sight"`: `farthest(1)` is the lowest-index tile among those of
+    `reachable(state.map, unit, TEAMS)` at the greatest `tileDistance` from the HQ, found by the test's own loop;
+    `sight(1)` holds 19 tiles (the HQ stands clear of the edge), each within 2 of it; with the team's `movesLeft` 0
+    `farthest(1)` is null; for team 2, which the player does not have, `farthest(2)` is null and `sight(2)` `[]`.
   - `mapTour.units.test.ts`: `"the orders step says a word on dev teams when they are on, none when off"`; `"still no
     turn or quarter"`.
 - [ ] **Step 2: Change `MAP_SECTIONS` in `src/ui/map/mapHelp.test.ts`** to `["The map", "Your home city", "Offices and
@@ -1333,16 +1360,23 @@ walk for each of its teams by number, from a list made before the pass, when `wa
 
 **What changes** (B17, C4, Departure 4, Decision 7).
 - `mapSceneFor`: `units` from `mapViewFor(state, 0).units`, grouped by tile in tile order; on each tile by seat, then
-  number, `slot` 0 to 3; a fifth team on a tile gets no mark. `reach`: a `Uint8Array` with 1 on the tiles given, else
-  `null`. `sameMapScene` compares both.
+  number, `slot` 0 to 3; a fifth team on a tile gets no mark. `reach`: a `Uint8Array` with 1 on the tiles given;
+  `null` when no list is given, or an empty one (the screen passes the focus's reach for every scene, and with no
+  team focused that is an empty list). `sameMapScene` compares both.
 - `UNIT_SLOTS`: four places in the front half of a tile (where `x + z > 0`), about 0.34 from its centre, clear of the
   city's piece (`CITY_RADIUS`) and of every banner's foot (radius 0.04 round each `OFFICE_SLOTS` point). The van:
   `bakeModel("map:unit", …)`, a small van or rover built white, at most `UNIT_TOP` tall, its footprint within 0.06 of
   its origin.
 - `HexMapSystem`: the mesh `map:units`, made when first needed and anew only to hold more (as the banners'), casting
-  shadows; one instance a mark at `tileCentre + UNIT_SLOTS[slot]` on `TILE_TOP`, in `companyColour(scene, seat)`. The
-  tiles' colour is `tileColour(ground, fog, tint, scene.reach?.[tile] === 1)`. The file's comments say eleven meshes
-  and 23 draw calls at most; `MAP_DRAW_CEILING` stays 100.
+  shadows; one instance a mark at `tileCentre + UNIT_SLOTS[slot]` on `TILE_TOP`, in `companyColour(scene, seat)`. A
+  scene with no mark sets the kept mesh's count to 0 and hides it, as the banners' is kept; `dispose` frees
+  `map:units` with the rest (its list of meshes is written by hand, `HexMapSystem.ts:148-158`). The tiles' colour is
+  `tileColour(ground, fog, tint, scene.reach?.[tile] === 1)`. The file's comments say eleven meshes and 23 draw
+  calls at most; `MAP_DRAW_CEILING` stays 100.
+- No browser check runs in this task (the side checkout runs none), and `scripts/map-check.mjs` is not touched here.
+  Its two revealed maps are the bots' play on `MAP_CAREER`, so once this task and Task 5 are in one tree they carry
+  vans and draw 19 at rest, 2 above its ceiling of 17: Task 9, the first to run the browser on that tree, moves the
+  ceiling (ruling U7).
 - `tileColour(…, reach = false)`: with `reach`, the colour as before mixed toward white by `REACH_LIFT`; an unexplored
   tile stays `STEEL`.
 - `handScene`: `units?: readonly { seat; tile }[]`, slots in the order given on each tile; `reach?: readonly number[]`.
@@ -1371,12 +1405,16 @@ walk for each of its teams by number, from a list made before the pass, when `wa
   - `HexMapSystem.units.test.ts`: `"no team, no mesh for them"`; `"a van for each mark, in its company's colour, at its
     slot"` (count, colour and translation of each instance); `"the vans cast shadows"`; `"the reach is drawn brighter
     through the tiles' own colours, at no extra draw call"` (the reached tiles' instance colours are `tileColour(…,
-    true)`, the others' as before; `meshCount` the same as with `reach` null); `"the mesh grows to hold more"`.
+    true)`, the others' as before; `meshCount` the same as with `reach` null); `"the mesh grows to hold more"`;
+    `"when the last van goes none is drawn, and the mesh count is as before the vans"` (a map with vans, then the
+    same map with none: `map:units` is kept with count 0 and not visible, and `meshCount()` is what it was before the
+    first van); `"dispose takes the vans' mesh down too"` (after a map with vans, `dispose` frees `map:units` once
+    and `root.children` is empty).
   - `mapScene.units.test.ts` (on `teamBoard()` with `withTeams`): `"your teams always, a rival's only on a tile in
     your view"`; **(Review Focus 2)** `"a rival's team out of view is not drawn"`; `"a van for each team, by seat then
     number on its tile, four at most"` (five teams on one tile in view: four marks, slots 0 to 3); `"the reach: 1 on
-    the tiles given, else none"`; `"sameMapScene tells scenes apart by their teams and their reach"`; `"no team, no
-    reach: the scene is as it was"` (`units` `[]`, `reach` null).
+    the tiles given, else none"`; `"an empty reach gives null"` (`reach: []`); `"sameMapScene tells scenes apart by
+    their teams and their reach"`; `"no team, no reach: the scene is as it was"` (`units` `[]`, `reach` null).
   - `mapLayout.units.test.ts`: `"four places, each in the front half, clear of the city and the banners' feet"`;
     `"every point of a van lies over its own tile as the ray leans, so the ground picker finds it"` (for every tile of
     a 36 × 25 layout, every slot, the footprint's corners at heights 0 and `UNIT_TOP`: `tileAtPoint(layout, { x: c.x +
@@ -1410,27 +1448,44 @@ walk for each of its teams by number, from a list made before the pass, when `wa
 **Files:**
 - Create: `src/ui/map/teamFocus.ts`, `src/ui/map/teamFocus.test.ts`, `src/state/mapStore.units.test.ts`
 - Modify: `src/ui/map/MapCareerScreen.tsx`, `src/ui/map/OrdersPanel.tsx`, `src/ui/map/CityPanel.tsx`,
-  `src/ui/map/MapYearLines.tsx`
+  `src/ui/map/MapYearLines.tsx`, `scripts/map-check.mjs` (`DRAW_CALLS_MOST`, its comment and `checkHigh`'s)
 
 **Interfaces:**
 - Consumes: Tasks 7 and 8; `reachable`, `unitsOf`; `createMapStore`, `memorySaveStore`, `parseMapSave`,
   `mainThreadRunner`, `replayMapCareer`, `startYear`, `MAP_SAVE_VERSION`; `withMap`.
-- Produces: `TeamFocus`, `teamFocus`; the panels' new parts; `OrdersPanel`'s `onShow`.
+- Produces: `TeamFocus`, `teamFocus`; the panels' new parts; `OrdersPanel`'s `onShow`; `map-check`'s ceiling at 19.
 
 **What changes.**
 - `teamFocus(state, tile, config)`: `unit` is the lowest-numbered of the player's teams on `tile` with moves left;
-  `reach` is `reachable(state.map, unit, config)`, or `[]`. Null state or tile: no unit, no reach.
+  `reach` is `reachable(state.map, unit, config)`, or `[]`. Null state or tile: no unit, no reach. With no team
+  focused it returns one shared frozen `{ unit: null, reach: [] }`, the same list every time: the scene's memo reads
+  `focus.reach`, and a new empty list for each selected tile would build a new scene and redraw every tile on every
+  click, where a selection only moves the ring today (`MapCareerScreen.tsx:258-261`; `HexMapSystem.show` redraws
+  for any new scene object).
 - `MapCareerScreen`: `focus = useMemo(() => teamFocus(planningNow ? state : null, tile, CONFIG), [planningNow, state,
   tile])`, with `planningNow` (`phase === "planning" && play === null`, declared today below the panels' views) moved
-  above the scene; the scene is `mapSceneFor({ state: shown, seed, career, reach: focus.reach })`. The condition is
-  not `phase === "planning"` alone: after End the store is back in "planning" within a few hundred ms, while the
-  rivals' strip is still on show and `planningState` is the board as the player pressed End (`play.from`), so last
-  year's reach would be drawn over the rivals' boards. With `planningNow`, nothing is reached until the strip is
-  gone. Task 10's run 8 pins this on the page (`sceneReach()`). `OrdersPanel` takes `onShow={pickTile}`.
+  above the scene; the scene is `mapSceneFor({ state: shown, seed, career, reach: focus.reach })`, its memo on
+  `shown`, `seed`, `career` and `focus.reach`. The condition is not `phase === "planning"` alone: after End the store
+  is back in "planning" within a few hundred ms, while the rivals' strip is still on show and `planningState` is the
+  board as the player pressed End (`play.from`), so last year's reach would be drawn over the rivals' boards. With
+  `planningNow`, nothing is reached until the strip is gone. Task 10's run 8 pins this on the page (`sceneReach()`).
+  `OrdersPanel` takes `onShow={pickTile}`.
 - `OrdersPanel`: a "Dev teams" group when `teams.summary` is not null: the summary, a row a team (its name, place,
   "× rate" and moves left, and a "Show" button that calls `onShow(row.tile)`), then `teams.here` as the other groups'
-  buttons. `CityPanel`: "Your dev teams here: 1, 2."; "Zipp has 1 dev team here."; the rate line. `MapYearLines`: the
-  teams' lines, the figures "Dev teams hired" and "Dev team upkeep" (when above 0), and the work line.
+  buttons. `CityPanel`: "Your dev teams here: 1, 2."; "Zipp has 1 dev team here."; the rate line. The three are
+  drawn under the city's block or the ground's name, on every tile, with a city or without: a walking team stands on
+  open ground most years, and today the panel draws everything but the ground's name and the users' line inside its
+  city branch (`CityPanel.tsx:24-45`). No team of yours, no first line; a rival with none, no line for it; a null
+  `rate`, no rate line. `MapYearLines`: the teams' lines, the figures "Dev teams hired" and "Dev team upkeep" (when
+  above 0), and the work line.
+- `scripts/map-check.mjs` (ruling U7): `DRAW_CALLS_MOST` 17 → 19, its comment "eleven meshes, and the eight that cast
+  drawn again in the shadow pass", and `checkHigh`'s comment "between 1 and 19", as the approved plan asks ("19 draw
+  calls at rest"). It moves here, in the first task that runs the browser with Tasks 5 and 8 in one tree. For its
+  two "revealed" runs `map-check` asks the lab for `years=10&reveal=1` (`scripts/map-check.mjs:78`): ten years of
+  the bots' play on `MAP_CAREER`, with every tile in the player's view (`src/lab/map/labMaps.ts`). The bots hire from
+  Task 5 and the scene marks every team in view from Task 8, so those maps, which draw exactly 17 today on both
+  sizes, draw the vans' mesh and the same once more in the shadow pass: 19. The start maps (`years=0`) have no team.
+  The hover points are as they were: the picker ignores vans (Decision 7).
 
 - [ ] **Step 1: Write the tests.**
 
@@ -1469,41 +1524,55 @@ walk for each of its teams by number, from a list made before the pass, when `wa
     `"after End, the record replays to the store's state"`.
   - `teamFocus.test.ts` **(Review Focus 5)**: `"your team on the selected tile, with moves left, is focused, with its
     reach"`; `"after its walk, the reach is the moves left's"`; `"no focus for a team with no moves left, a disbanded
-    team, a rival's team, an empty tile, no tile or no state"`; `"two of your teams on the tile: the lowest number with
-    moves left"`; `"once the year turns, the reach is a whole year's again"`.
+    team, a rival's team, an empty tile, no tile or no state"`; `"no focus gives the same empty list each time"`
+    (`toBe`, for two tiles with no team and for no state; the list is frozen); `"two of your teams on the tile: the
+    lowest number with moves left"`; `"once the year turns, the reach is a whole year's again"`.
 - [ ] **Step 2: Run them.** `npx vitest run src/ui/map/teamFocus.test.ts src/state/mapStore.units.test.ts`. Expected:
   FAIL (no module `./teamFocus`); the store's tests may already pass, since Tasks 1 to 5 built what they read: note
   which, as Phase 4 noted its characterization tests.
-- [ ] **Step 3: Implement** `teamFocus.ts` and the four components as above.
+- [ ] **Step 3: Implement** `teamFocus.ts` and the four components as above, and change `map-check.mjs`'s constant
+  and its two comments.
 - [ ] **Step 4: Run them, then the checks, the guard and the browser** (The checks; `map-career-check` before its run
-  8). Expected: PASS; every browser check exits 0.
+  8). Expected: PASS; every browser check exits 0. `map-check` reads 19 on both revealed maps, 2 more than before
+  Task 8, and on the start maps what it read before; say in the report what each read (17 on a revealed map would
+  mean no team is left standing after the lab's ten years: say that too). With the ceiling left at 17 it would fail
+  on "36x25 revealed: 19 draw calls, not 1 to 17", and the same for 128x80.
 - [ ] **Step 5: Commit.**
 
   ```bash
   git add src/ui/map/teamFocus.ts src/ui/map/teamFocus.test.ts src/state/mapStore.units.test.ts \
-    src/ui/map/MapCareerScreen.tsx src/ui/map/OrdersPanel.tsx src/ui/map/CityPanel.tsx src/ui/map/MapYearLines.tsx
-  git commit -m "ui: the map career's screen shows dev teams: the orders group, the city's teams, the year's lines, and the focused team's reach"
+    src/ui/map/MapCareerScreen.tsx src/ui/map/OrdersPanel.tsx src/ui/map/CityPanel.tsx src/ui/map/MapYearLines.tsx \
+    scripts/map-check.mjs
+  git commit -m "ui: the map career's screen shows dev teams: the orders group, the city's teams, the year's lines, and the focused team's reach; map-check at 19 draw calls at rest"
   ```
 
 ### Task 10: The browser checks
 
 **Files:**
-- Modify: `scripts/map-check.mjs` (`DRAW_CALLS_MOST` and its comment), `scripts/map-career-check.mjs` (run 8, `saveSays`,
-  the header), `README.md` (the check's row)
+- Modify: `scripts/map-career-check.mjs` (run 8, `saveSays`, `rewriteSave`, the header), `README.md` (the check's
+  row)
 
 **Interfaces:**
-- Consumes: the probe's `units`, `hireable`, `reachable`, `inView`, `hiddenRivalUnits`, `sceneUnits`, `sceneReach`,
-  `stats`, `cityTile`, `hq`, `ordersLeft`, `year`, `phase`; the check's own `freshPage`, `beginChoice`,
-  `chooseFromList`, `clickTile`, `giveOrder` (the hire only: it always answers "Do it", and a walk asks nothing),
-  `ordersPanel`, `endButton`, `strip`, `skipButton`, `endYear`, `saved`, `plantSave`, `consoleClean`.
-- Produces: `node scripts/map-career-check.mjs` with run 8, "Dev teams"; `map-check` at 19.
+- Consumes: the probe's `units`, `hireable`, `reachable`, `farthest`, `sight`, `inView`, `hiddenRivalUnits`,
+  `sceneUnits`, `sceneReach`, `stats`, `project`, `cityTile`, `hq`, `ordersLeft`, `year`, `phase`; the check's own
+  `freshPage`, `beginChoice`, `chooseFromList`, `clickTile`, `giveOrder` (the hire only: it always answers "Do it",
+  and a walk asks nothing), `ordersPanel`, `endButton`, `strip`, `skipButton`, `endYear`, `saved`, `plantSave` (its
+  flag and its store, for `rewriteSave`), `shot`, `DESKTOP`, `SMALL_DESKTOP`, `consoleClean`; `map-check` with the
+  ceiling Task 9 gave it.
+- Produces: `node scripts/map-career-check.mjs` with run 8, "Dev teams"; `map-check` confirmed at 19, not changed.
 
 **What changes.**
-- `map-check.mjs`: `DRAW_CALLS_MOST` 17 → 19, its comment "eleven meshes, and the eight that cast drawn again in the
-  shadow pass", as the approved plan asks ("19 draw calls at rest"). The lab's maps have no team, so its runs are as
-  they were and still draw 17 at most: what the vans cost is pinned in run 8, step 1.
+- `map-check.mjs` is not changed here: Task 9 moved `DRAW_CALLS_MOST` to 19 (ruling U7), and this task runs it
+  again and confirms it. The lab's revealed maps are ten years of the bots' play on `MAP_CAREER` with every tile in
+  view, so from Task 8 they carry vans and draw exactly 19 on both sizes; the start maps (`years=0`) have none. The
+  hover points are as they were: the picker ignores vans. What a van costs is pinned in run 8, step 1.
 - `saveSays` learns two wants: `{ kind: "unit", number, tile }` (the player's team stands there in the save) and
   `{ kind: "version", version }`.
+- `rewriteSave(page)`, a new helper that works wholly in the page (`saveSays` answers only with the movers' names,
+  so the script has no reader): it opens the save's store as `saveSays` does, gets the record, takes `units` out of
+  `state.map`, sets `version` to 1, puts the record back and sets the playing flag as `plantSave` does. The record
+  never leaves the page: it holds typed arrays, which cross `page.evaluate` only by the grace of the serializer in
+  the Playwright installed here.
 - Run 8, "Dev teams", on its own fresh pages, so `--only 8` works:
   1. **A hire on the canvas.** Career, seed 1, the first candidate. In 1990: the HQ's tile clicked on the canvas, and
      `stats().drawCalls` read once the page is quiet, with the pointer moved off the map so no hover ring is up. Then
@@ -1512,13 +1581,19 @@ walk for each of its teams by number, from a list made before the pass, when `wa
      still selected. Read the same way again, `stats().drawCalls` is at most 21 and exactly 2 more than before the
      hire while `stats().shadows` is true at both readings: the vans' mesh, and the same once more in the shadow pass
      (1 more with the shadows off). The count itself is not pinned here. The map draws a mesh for each city type the
-     player has seen, so a career in 1990 draws fewer than the 19 of a map with every type; and `map-check`'s lab has
-     no team, so its maps still draw 17 at most and its `<= 19` cannot see the vans' cost. This difference pins it.
-  2. **A walk.** The tile of `reachable(1)` farthest from the team (the lower index on a tie), clicked on the canvas;
-     then the button "Move Dev team 1 here" clicked directly, as the scout's is at
-     `scripts/map-career-check.mjs:719-721`, with no question, and the walk waited for through `units()`. `units()`
-     has the tile and the moves left; every tile within 2 of it is `inView`; with that tile still selected,
-     `sceneReach()` equals `reachable(1)`, or is null when the walk took every move.
+     player has seen, so a career in 1990 draws fewer than the 19 of a map with every type; and `map-check`'s 19 is
+     a ceiling on maps that already carry vans, which cannot say what a van costs. This difference pins it. Then the
+     two whole-map shots, the HQ selected and the reach on: `shot(page, "map-career-teams-1280x800.png")`,
+     `setViewportSize(SMALL_DESKTOP)`, `map-career-teams-1024x768.png`, and back to `DESKTOP`, with the waits run 2
+     takes round its own (`scripts/map-career-check.mjs:669-679`).
+  2. **A walk.** The tile `farthest(1)` (of `reachable(1)`, the farthest from the team, the lower index on a tie: the
+     probe works it out, the script having no hex arithmetic), clicked on the canvas; then the button "Move Dev team 1
+     here" clicked directly, as the scout's is at `scripts/map-career-check.mjs:719-721`, with no question, and the
+     walk waited for through `units()`. `units()` has the tile and the moves left; every tile of `sight(1)` is
+     `inView`; the City panel (`section[aria-label="Selected tile"]`) says "Your dev teams here: 1.", on a city or on
+     open ground; with that tile still selected, `sceneReach() ?? []` equals `reachable(1)`: the scene draws no reach
+     (null) both when the walk took every move and when a team with moves left has nowhere to go, and `reachable(1)`
+     is then `[]`.
   3. **A reload mid-year.** Once `saved(page, { kind: "unit", number: 1, tile })`, reload: the map career is back in
      1990; `units()` is as before; the Orders panel's "Dev teams" group says "1 of 1 dev team".
   4. **Rivals' teams only in view, and no stale reach.** The rivals' teams and the report are read after End 1990
@@ -1526,34 +1601,49 @@ walk for each of its teams by number, from a list made before the pass, when `wa
      upkeep". In 1991's planning every rival mark of `sceneUnits()` stands on a tile `inView`, and `hiddenRivalUnits()`
      is above 0: the Blitzscaler and the Incumbent hire in 1990 (should seed 1 have none hidden, the run uses the first
      of seeds 2 to 20 that has, and prints it). The team's tile clicked: `sceneReach()` equals `reachable(1)` and holds
-     a tile, a new year's moves. Then "End 1991" with that tile still selected: once `phase()` is "planning" again and
-     `year()` is 1992, with the rivals' strip still up and before Skip, `sceneReach()` is null (Review Focus 5). Then
-     Skip, and nothing more is read from this page. The step needs no year after that End, and must not: an idle
-     player ends 1991 with about $124K before teams (seeds 1 and 2, played through the store), and a team costs $25K
-     once and $50K a year, so with one that year closes within a few thousand dollars of $0, on numbers Task 11 tunes.
-     Closing 1991 below $0 is only a rescue; the failure after it would end the career.
-  5. **A save from before teams.** A fresh page; a new career, seed 1, the first candidate; its save read, `units`
-     taken out of `state.map`, `version` set to 1, and planted with `plantSave`; reload: the career resumes in 1990 with
-     no team; after one hire, `saved(page, { kind: "version", version: 3 })`.
+     a tile, a new year's moves. If `sceneUnits()` holds a rival's mark, one zoomed shot of it, taken here because no
+     later step of this page clicks the canvas: the pointer over the mark's tile (`project`), wheeled in as step 5
+     does, `map-career-teams-rival-1280x800.png`. Then "End 1991" with the team's tile still selected (a zoom moves
+     the camera, not the selection): once `phase()` is "planning" again and `year()` is 1992, with the rivals' strip
+     still up and before Skip, `sceneReach()` is null (Review Focus 5). Then Skip, and nothing more is read from this
+     page. The step needs no year after that End, and must not: an idle player ends 1991 with about $124K before
+     teams (seeds 1 and 2, played through the store), and a team costs $25K once and $50K a year, so with one that
+     year closes within a few thousand dollars of $0, on numbers Task 11 tunes. Closing 1991 below $0 is only a
+     rescue; the failure after it would end the career.
+  5. **A save from before teams.** A fresh page; a new career, seed 1, the first candidate; once the save holds the
+     home (`saved(page, { kind: "home", city })`), `rewriteSave(page)`, with no order given first; reload: the career
+     resumes in 1990 with no team; after one hire, `saved(page, { kind: "version", version: 3 })`. Then the two zoomed
+     shots, this page's last act, so the zoom disturbs no later click (the screen has no control that gives the
+     camera back): the pointer over the HQ's tile (`project`), `page.mouse.wheel(0, -240)` six times (the wheel
+     zooms in on negative travel, and one event is capped at 240 px: `src/world/interaction/Interaction.ts:34,
+     393-403`), about ten times nearer or the camera's limit; then `map-career-teams-zoom-1280x800.png`,
+     `setViewportSize(SMALL_DESKTOP)` and `map-career-teams-zoom-1024x768.png`. They show the van beside the HQ's
+     banner.
   6. The console stays clean on every page.
 - The header comment lists run 8. `README.md`'s row ends "…, and dev teams: a hire and a walk on the canvas, a reload,
   rivals' teams only in view, and a save from before teams."
 
-- [ ] **Step 1: Write run 8 and the two changes** as above.
+- [ ] **Step 1: Write run 8,** `rewriteSave`, `saveSays`'s two wants, the header and the README's row, as above.
 - [ ] **Step 2: Run them.** `npx vite build`, then `node scripts/map-check.mjs --no-build` and
-  `node scripts/map-career-check.mjs --no-build --only 8 --shots <a folder outside the repository>`. Expected: exit 0.
-  A failure is fixed in the module that causes it, with a node test where one can show it, staged by path in this
-  task's commit and named in the report.
-- [ ] **Step 3: Look at the screenshots** of run 8 at 1280 × 800 and 1024 × 768: the vans read at the front of their
-  tiles, in their companies' colours, clear of the banners; the reach reads brighter; the "Dev teams" group fits the
-  column. Say in the report anything that does not read.
+  `node scripts/map-career-check.mjs --no-build --only 8 --shots <a folder outside the repository>`. Expected: exit 0,
+  `map-check` reading 19 on both revealed maps as Task 9 left it. A failure is fixed in the module that causes it,
+  with a node test where one can show it, staged by path in this task's commit and named in the report.
+- [ ] **Step 3: Look at run 8's screenshots.** On the two zoomed shots (`map-career-teams-zoom-…`, and
+  `map-career-teams-rival-…` if the run took it): the van reads at the front of its tile, in its company's colour,
+  clear of the banners. On the two whole-map shots (`map-career-teams-1280x800.png`, `…-1024x768.png`): the reach
+  reads brighter, and the "Dev teams" group fits the column. Say in the report anything that does not read, and tell
+  the owner this: on the whole map a career opens on, a van is a dot of 2 to 3 px, smaller than a branch's flag
+  (the frame is 37 units wide and fills 0.85 of a canvas about 824 px wide at 1280 × 800 and 608 px at 1024 × 768,
+  19 and 14 px a unit; a van is 0.12 across and 0.14 tall). Do not enlarge it here: its size is held by Decision 7
+  (every point of a van over its own tile) and the approved plan's "small van … 4 places per tile", so a larger van
+  is the owner's call.
 - [ ] **Step 4: The whole browser run and the checks.** `node scripts/map-career-check.mjs --no-build` (8 runs),
   `career-check`, `world-check` and `office-check` (`--no-build`), each exit 0; then the checks and the guard.
 - [ ] **Step 5: Commit.**
 
   ```bash
-  git add scripts/map-check.mjs scripts/map-career-check.mjs README.md
-  git commit -m "scripts: map-check at 19 draw calls at rest; map-career-check run 8: a hire and a walk on the canvas, a reload, rivals' teams only in view, a save from before teams"
+  git add scripts/map-career-check.mjs README.md
+  git commit -m "scripts: map-career-check run 8: a hire and a walk on the canvas, a reload, rivals' teams only in view, a save from before teams"
   ```
 
 ### Task 11: Tune (Phase 2's Task 5, with teams in play)
@@ -1597,7 +1687,8 @@ a table is set an entry at a time, as `set=map.units.devTeam.talent.techValley=1
    **Then one full run with the pilots,** `npm run sim:map -- seed=1` (seven batches, about half an hour), before
    going on: a trial with `pilots=0` measures neither the sixth target, nor the seventh, nor a flag, and this lever
    moves the seventh target and the "Hires dev teams whenever it can" pilot directly. Log its sixth and seventh
-   lines and its loophole table.
+   lines and its loophole table. On 1,000 careers the seventh line and the flags are readings, not verdicts: both
+   are decided on the 5,000 careers (ruling U4).
 3. **The Incumbent:** `map.cpu.personalities.incumbent.expandWeight`, `map.cpu.personalities.incumbent.maxBranches`,
    `map.cpu.personalities.incumbent.campaignWeight`, and `map.homes.incumbentBranches` 2 → 1 (U2, above). Targets:
    no style wins more than 40%; the leader of 2010 wins in less than 60%.
@@ -1613,24 +1704,30 @@ career and the map with teams off (with Task 11's `set=`s) stay as The checks sa
 
 **Done when:**
 - `npm run sim:map -- strict=1 seed=<s>` exits 0 for each of seeds 1, 100001, 110001, 120001 and 130001, at 1,000
-  careers with the pilots (seven batches each), run as the final Done when gives them: four processes at once with
-  the 5,000-career run, nothing else running.
-- `npm run sim:map -- games=5000 seed=200001` flags no pilot, and the never-hires pilot holds the band (its line
-  reads PASS).
-- The tuning log holds every trial, the five batches' Targets blocks, and what the balance rests on.
+  careers with the pilots (seven batches each): each passes the six targets that count for `strict=1`. The seventh
+  line is printed in each and logged, PASS or FAIL, and is not held there (ruling U4). They are run as the final
+  Done when gives them: four processes at once, nothing else running.
+- The 5,000 careers from seed 200001 flag no pilot, and the never-hires pilot holds the band (the seventh line reads
+  PASS): the seventh target is held here, and only here. They are one run, `npm run sim:map -- games=5000
+  seed=200001`, or (ruling U5) four processes at once, each of 1,250 consecutive seeds (`seed=200001`, `201251`,
+  `202501` and `203751`, each with `games=1250`), provided the flags and the seventh target are then worked out by
+  the simulator's own functions on the union of those 5,000 careers, as the final Done when says.
+- The tuning log holds every trial, the five batches' Targets blocks, the 5,000 careers' loophole table and seventh
+  line, and what the balance rests on.
 - The checks, the guard, and every browser check pass.
 
 - [ ] **Step 1: Measure** (lever 1) and log it.
 - [ ] **Step 2: Tune levers 2 to 4 in order,** a trial at a time, each logged, with the full run after lever 2 and
   after lever 4; adopt into `MAP_CAREER.map` only.
-- [ ] **Step 3: Run Done when's batches** (about 3 hours: see the final Done when) and log their Targets blocks under
-  "The five batches".
+- [ ] **Step 3: Run Done when's batches** (about 3 hours, or under 2 with the 5,000 careers in four processes: see
+  the final Done when) and log their Targets blocks under "The five batches", with the 5,000 careers' loophole table
+  and seventh line after them.
 - [ ] **Step 4: Commit,** with each of the three existing test files only if this task changed it.
 
   ```bash
   git add src/config.ts docs/map-career-rules.md src/map/config.units.test.ts
   # and, only when changed: src/state/mapStore.fullCareer.test.ts src/ui/map/mapHelp.test.ts src/sim/mapReport.test.ts
-  git commit -m "config: the map career tuned with dev teams in play: every target passes on five seed batches, no pilot flagged"
+  git commit -m "config: the map career tuned with dev teams in play: six targets pass on five seed batches; on 5,000 careers the never-hires band holds and no pilot is flagged"
   ```
 
 ## Done when
@@ -1653,7 +1750,8 @@ node scripts/world-check.mjs --no-build
 node scripts/office-check.mjs --no-build
 # Last, with nothing else running (no browser check, no npm test, the side checkout idle): four processes at once on
 # this 4-core machine. The 5,000-career run and three strict runs start together; the other two strict runs follow
-# as cores come free. Each run writes its own file, and every exit code is kept.
+# as cores come free. Each run writes its own file, and every exit code is kept. (Under ruling U5 the 5,000 careers
+# may be four processes of 1,250 seeds instead: see below the block.)
 OUT=<a folder outside the repository>
 strict() { npm run -s sim:map -- strict=1 seed="$1" > "$OUT/sim-map-$1.txt"; echo "seed $1: exit $?" >> "$OUT/sim-map-exits.txt"; }
 ( npm run -s sim:map -- games=5000 seed=200001 > "$OUT/sim-map-5000.txt"; echo "5000 careers: exit $?" >> "$OUT/sim-map-exits.txt" ) &
@@ -1669,11 +1767,24 @@ for 100 in the saved Phase 4 baseline), so a strict run of seven batches takes a
 5,000-career run, one process of seven batches of 5,000, between two and three hours. One after the other they would
 take about five.
 
+**The 5,000 careers in four processes** (the controller's ruling U5). In place of that one process, the 5,000
+careers may be played by four processes at once, each of 1,250 consecutive seeds: `seed=200001`, `201251`, `202501`
+and `203751`, each with `games=1250`. They are the same 5,000 careers: a career depends on its seed alone
+(`runMapBatch`). No one report then covers them, so the flags and the seventh target are worked out by the
+simulator's own functions on the union of those 5,000 careers; a scratch script outside the repository that imports
+them is fine. Each process plays the seven batches on its seeds (`runMapBatch` with each pilot, as `scripts/sim.ts`
+does) and keeps its careers; a last step joins the four, batch by batch in seed order, and writes `formatMapReport`
+and `checkMapTargets` of the union to `sim-map-5000.txt`. No verdict is taken from a quarter's own report, nor from
+shares averaged by hand. Those four take the four cores, so the five strict runs go before or after them, four at
+a time: nine processes of about half an hour each, between an hour and a half and two hours in all.
+
 Expected: no type errors and no lint output; every test passes, both golden tests included; the guard lists
 `src/ui/map/mapHelp.test.ts` (one line; two if ruling U2's "3 hexes" moved) and nothing else but, under Departure 2,
 `src/state/mapStore.fullCareer.test.ts` and, under ruling U2, `src/sim/mapReport.test.ts` (one line); the three diffs
-print nothing; every browser check exits 0; `sim-map-exits.txt` holds six lines, each "exit 0"; the 5,000-career run
-flags no pilot and its seventh target reads PASS.
+print nothing; every browser check exits 0; `sim-map-exits.txt` holds six lines, each "exit 0" (with the 5,000
+careers in four processes, the five strict runs' lines and one for each of those processes and for the join). A
+strict run's exit 0 says its six targets passed: its seventh line is read and logged, and is not held there (ruling
+U4). The 5,000 careers flag no pilot and their seventh target reads PASS: the seventh is held there.
 
 Then the owner's own check, on the preview link (desktop, Career): **hire a dev team in 1990, walk it to a tech
 valley, and see its work in the year's report.**
