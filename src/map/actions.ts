@@ -1,7 +1,7 @@
-// The actions of a turn (docs/map-career-rules.md, B2 and B7): why one is blocked, and what it does at once. A poach
-// rolls from a stream keyed by the seed, the year and the company (ruling 21), so the same poach always rolls the same,
-// whatever the company did before it. An action is written into its mover's year book with its events; the year's
-// end (endYear) reads the book.
+// The actions of a turn (docs/map-career-rules.md, B2, B7 and B20): why one is blocked, and what it does at once. A
+// poach rolls from a stream keyed by the seed, the year and the company (ruling 21), so the same poach always rolls the
+// same, whatever the company did before it. An action is written into its mover's year book with its events; the
+// year's end (endYear) reads the book.
 
 import { MAP_CAREER } from "../config";
 import type { MapCareerConfig } from "../config";
@@ -12,8 +12,9 @@ import { nextFloat01, STREAM, streamSeed } from "../engine/rng";
 import type { Company, CompanyId } from "../engine/types";
 import { citySeen, refreshView, scoutBlocker, scouted } from "./fog";
 import { campaignCost, climateFor, offWork, openingCost } from "./money";
-import { citiesInRange, officesOf, sharedCities } from "./reach";
-import type { MapAction, MapCareerState, MapEvent, MapState, MapStep, YearBook } from "./types";
+import { branchesOf, citiesInRange, cityOf, officesOf, sharedCities } from "./reach";
+import type { MapAction, MapCareerState, MapEvent, MapState, MapStep, MapUnit, TileIndex, YearBook } from "./types";
+import { nextUnitNumber, unitCap, unitOf, unitPrice, unitsOf, walkCost } from "./units";
 
 /**
  * The seed of a company's action in a year: its own stream, then the action's index among the company's that year
@@ -24,8 +25,8 @@ export const actionSeed = (seed: number, turn: number, companyId: CompanyId, act
   streamSeed(streamSeed(seed, turn, STREAM.mapAction, companyId), actionIndex, STREAM.mapAction);
 
 /** The actions that take one of the year's orders. */
-type Order = Extract<MapAction, { readonly kind: "scout" | "openOffice" | "campaign" | "poach" }>;
-const ORDER_KINDS: readonly MapAction["kind"][] = ["scout", "openOffice", "campaign", "poach"];
+type Order = Extract<MapAction, { readonly kind: "scout" | "openOffice" | "campaign" | "poach" | "hireUnit" }>;
+const ORDER_KINDS: readonly MapAction["kind"][] = ["scout", "openOffice", "campaign", "poach", "hireUnit"];
 
 const dollars = (n: number): string => `$${n.toLocaleString("en-US")}`;
 
@@ -76,6 +77,35 @@ const closeReason = (map: MapState, companyId: CompanyId, cityId: number): strin
   return office.hq ? "The headquarters cannot close." : null;
 };
 
+/**
+ * Why a team cannot walk to a tile (ruling 32). A tile the company has not seen is refused as not seen before its
+ * ground is looked at, so the reason never tells what the fog hides.
+ */
+const walkReason = (
+  map: MapState,
+  companyId: CompanyId,
+  number: number,
+  tile: TileIndex,
+  config: MapCareerConfig,
+): string | null => {
+  const unit = unitOf(map, companyId, number);
+  if (unit === null) return "No such dev team.";
+  if (!Number.isInteger(tile) || tile < 0 || tile >= map.grid.width * map.grid.height) return "No such tile.";
+  if (unit.tile === tile) return `Dev team ${number} is already there.`;
+  if ((map.fog[companyId] as Uint8Array)[tile] === 0) return "That ground has not been seen.";
+  if (map.grid.terrain[tile] === 0) return "A dev team cannot walk on water.";
+  const cost = walkCost(map, companyId, unit.tile, tile, config);
+  if (cost === null) return "No way there over ground the company has seen.";
+  if (cost > unit.movesLeft) {
+    const moves = cost === 1 ? "move" : "moves";
+    return `Too far this year: it takes ${cost} ${moves} and Dev team ${number} has ${unit.movesLeft} left.`;
+  }
+  return null;
+};
+
+const disbandReason = (map: MapState, companyId: CompanyId, number: number): string | null =>
+  unitOf(map, companyId, number) === null ? "No such dev team." : null;
+
 const orderReason = (state: MapCareerState, company: Company, action: Order, config: MapCareerConfig): string | null => {
   const { map } = state;
   const id = company.id;
@@ -115,12 +145,24 @@ const orderReason = (state: MapCareerState, company: Company, action: Order, con
       if (target.headcount < poachFloor(rules)) return `${target.name} is too small to lose anyone.`;
       return null;
     }
+    case "hireUnit": {
+      if (config.map.units.cap.max === 0) return "Dev teams are not part of this game.";
+      if (!seenCity(map, id, action.cityId)) return "That city has not been seen.";
+      if (!hasOfficeIn(map, id, action.cityId)) return "A dev team is hired at one of the company's own offices.";
+      // A company that closed branches may hold more than its cap (ruling 31): it hires no more until it is under it.
+      const cap = unitCap(map, id, config);
+      if (unitsOf(map, id).length >= cap) {
+        const branches = branchesOf(map, id).length;
+        return `No room for another dev team: ${cap} at most with ${branches} ${branches === 1 ? "branch" : "branches"}.`;
+      }
+      return null;
+    }
   }
 };
 
 /**
- * What an action costs from cash in hand at once: an office, a campaign or a poach. Every other kind is listed as
- * free, so a new kind does not compile until it is given a cost.
+ * What an action costs from cash in hand at once: an office, a campaign, a poach or a dev team. Every other kind is
+ * listed as free, so a new kind does not compile until it is given a cost.
  */
 const costOf = (state: MapCareerState, companyId: CompanyId, action: MapAction, config: MapCareerConfig): number => {
   switch (action.kind) {
@@ -130,11 +172,15 @@ const costOf = (state: MapCareerState, companyId: CompanyId, action: MapAction, 
       return campaignCost(state, config);
     case "poach":
       return rulesForTurn(config, state.turn).poach.cost;
+    case "hireUnit":
+      return unitPrice(state, config);
     case "settings":
     case "raise":
     case "goPublic":
     case "scout":
     case "closeOffice":
+    case "moveUnit":
+    case "disbandUnit":
     case "endTurn":
       return 0;
   }
@@ -172,6 +218,12 @@ export const actionBlocker = (
       break;
     case "closeOffice":
       reason = closeReason(map, companyId, action.cityId);
+      break;
+    case "moveUnit":
+      reason = walkReason(map, companyId, action.unit, action.tile, config);
+      break;
+    case "disbandUnit":
+      reason = disbandReason(map, companyId, action.unit);
       break;
     default:
       reason = orderReason(state, company, action, config);
@@ -309,6 +361,43 @@ const effectOf = (
       return {
         state: { ...lost, map: withBook(lost.map, targetId, (book) => ({ ...book, poachedOut: book.poachedOut + 1 })) },
         events: [event],
+      };
+    }
+    case "hireUnit": {
+      const { cityId } = action;
+      const cost = costOf(state, companyId, action, config);
+      // The price has no line in the book's `paid`: the year's end reads it from this event (ruling 34).
+      const paid = withCompany(state, companyId, { cash: company.cash - cost });
+      const unit: MapUnit = {
+        kind: action.unitKind,
+        companyId,
+        number: nextUnitNumber(map, companyId),
+        tile: cityOf(map, cityId).tile,
+        hiredTurn: turn,
+        movesLeft: config.map.units.moves,
+      };
+      const units = [...map.units, unit].sort((a, b) => a.companyId - b.companyId || a.number - b.number);
+      return {
+        state: { ...paid, map: refreshView({ ...paid.map, units }, companyId, config) },
+        events: [{ kind: "unitHired", companyId, unit: unit.number, unitKind: unit.kind, cityId, cost }],
+      };
+    }
+    case "moveUnit": {
+      const unit = unitOf(map, companyId, action.unit) as MapUnit;
+      const moves = walkCost(map, companyId, unit.tile, action.tile, config) as number;
+      const walked: MapUnit = { ...unit, tile: action.tile, movesLeft: unit.movesLeft - moves };
+      const units = map.units.map((other) => (other === unit ? walked : other));
+      return {
+        state: { ...state, map: refreshView({ ...map, units }, companyId, config) },
+        events: [{ kind: "unitMoved", companyId, unit: unit.number, from: unit.tile, to: action.tile, moves }],
+      };
+    }
+    case "disbandUnit": {
+      const unit = unitOf(map, companyId, action.unit) as MapUnit;
+      const units = map.units.filter((other) => other !== unit);
+      return {
+        state: { ...state, map: refreshView({ ...map, units }, companyId, config) },
+        events: [{ kind: "unitDisbanded", companyId, unit: unit.number, tile: unit.tile }],
       };
     }
     case "endTurn":

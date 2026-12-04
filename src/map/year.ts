@@ -64,8 +64,8 @@ export const turnOrderOf = (state: MapCareerState, seed: number): CompanyId[] =>
 
 /**
  * The year opened: the movers in order, the first to move, each company's orders (none for one that is out), no
- * action taken, no campaign or poach yet, and every year book empty with the company as it stands. Throws for a game
- * that is over or a year already open.
+ * action taken, no campaign or poach yet, every year book empty with the company as it stands, and every dev team's
+ * moves set again (ruling 32). Throws for a game that is over or a year already open.
  */
 export const startYear = (state: MapCareerState, seed: number, config: MapCareerConfig = MAP_CAREER): MapStep => {
   if (state.outcome !== null) throw new Error("The game is over.");
@@ -84,6 +84,7 @@ export const startYear = (state: MapCareerState, seed: number, config: MapCareer
         campaigns: [],
         poached: [],
         books: state.companies.map(emptyBook),
+        units: map.units.map((unit) => ({ ...unit, movesLeft: config.map.units.moves })),
       },
     },
     events: [],
