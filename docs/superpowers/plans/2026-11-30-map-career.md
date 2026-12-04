@@ -545,9 +545,9 @@ The career's rules apply unchanged (C7, C10).
 - **The map:** `src/world/map/HexMapSystem.ts`, a `WorldSystem` beside `MarketSystem` and `OfficeSystem`.
   - One `InstancedMesh` per terrain type, and cities as low-poly instanced pieces, one look per type.
   - Offices as markers in each company's colour.
-  - Dev teams (B20) as small vans in their company's colour, at the front of their tile: one for each company's teams
-    on a tile, four places a tile, in one more instanced mesh. Selecting a tile that holds one of your teams with
-    moves left draws the tiles it can reach this year brighter, through the tiles' own colours.
+  - Dev teams (B20) as small vans in their company's colour, at the front of their tile: one for each team, four
+    places a tile, in one more instanced mesh. Selecting a tile that holds one of your teams with moves left draws
+    the tiles it can reach this year brighter, through the tiles' own colours.
   - Each tile in view tinted for the company with the most users on it; fog drawn as per-instance colour.
   - Hover by casting a ray to the ground plane and converting the hit to a hex (`hexPicking.ts`), never by raycasting
     each tile.
@@ -1062,7 +1062,7 @@ first. It comes ahead of Phase 2's Task 5, which becomes its Task 11.
 - [ ] **Task 5: The bots' unit step** (`src/ai/map/unitLayer.ts`).
 - [ ] **Task 6: The simulator.** Two pilots, the seventh target and the report's block on teams.
 - [ ] **Task 7: The panels' words.** Orders, the city, the year's report, the rivals' moves, How to play and the tour.
-- [ ] **Task 8: The 3D map.** A van for each company's teams on a tile, and the reach drawn brighter.
+- [ ] **Task 8: The 3D map.** A van for each team, four places a tile, and the reach drawn brighter.
 - [ ] **Task 9: The screen.** The focused team and its reach, the panels' new lines, and a store test.
 - [ ] **Task 10: The browser checks.** `map-check` at 19 draw calls at rest; `map-career-check` gains a run on teams.
 - [ ] **Task 11: Tune** (Phase 2's Task 5, with teams in play). Numbers only, each change logged.

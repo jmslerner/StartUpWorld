@@ -11,8 +11,11 @@ career to its targets (Phase 2's Task 5).
 **Architecture:** **Rules:** a pure `src/map/units.ts` (walk costs by a bucket queue, reach, sight, talent, crowding,
 the cap and the prices), used by `actions.ts` (three new actions), `fog.ts` (a team's sight in view), `year.ts` and
 `project.ts` (work, upkeep and price). One switch, `map.units.cap.max`, is 0 in `MAP_DESIGN` and 4 in `MAP_CAREER`:
-every existing rule, bot and pilot test plays with no team and passes unedited, and `set=map.units.cap.max=0` plays
-the game as it was before teams. **Bots:** `src/ai/map/unitLayer.ts`, three passes inside `botTurn`, with no draw.
+every existing test on `MAP_DESIGN`'s numbers plays with no team and passes unedited, and `set=map.units.cap.max=0`
+plays the game as it was before teams. The existing tests that play the shipped `MAP_CAREER`
+(`src/sim/runMap.test.ts`, `src/sim/mapReport.test.ts`, the store, worker, rivals-runner and lab tests) play with teams
+from Task 5; none pins an outcome but `src/state/mapStore.fullCareer.test.ts` (Departure 2). **Bots:**
+`src/ai/map/unitLayer.ts`, three passes inside `botTurn`, with no draw.
 **Simulator:** two pilots, a seventh target and a report block. **Save:** a new version; a version 1 save is migrated.
 **Screens:** view models in `src/ui/map`, a van for each team in one more instanced mesh, and the focused team's
 reach drawn brighter through the tiles' own colours.
@@ -47,9 +50,12 @@ for the patterns this plan follows.
 - **Config parity.** Every key of `MAP_CAREER.map` is in `MAP_DESIGN` and the other way round
   (`src/map/config.test.ts`, "the design and the shipped config have the same keys"). `MAP_DESIGN` keeps the starting
   values; only the tuning (Task 11) moves `MAP_CAREER.map`, and only its numbers.
-- **Existing test files.** The only one edited is `src/ui/map/mapHelp.test.ts`: its `MAP_SECTIONS` constant gains
-  "Dev teams" (Task 7). Under Departure 2 only, the two seed constants of `src/state/mapStore.fullCareer.test.ts` may
-  change too. New behaviour gets new test files, named `<module>.units.test.ts` beside the module. Guard:
+- **Existing test files.** One is always edited: `src/ui/map/mapHelp.test.ts`, whose `MAP_SECTIONS` constant gains
+  "Dev teams" (Task 7). Two more edits are allowed, each only as said. Under Departure 2, the two seed constants of
+  `src/state/mapStore.fullCareer.test.ts` and their comments (Tasks 5 and 11). Under the controller's ruling U2, in
+  Task 11 only: the one expectation that pins a shipped number in words in `src/ui/map/mapHelp.test.ts` (line 38,
+  "3 hexes") or in `src/sim/mapReport.test.ts` (line 31, "starts with 2 branches"), and only if the tuning moves that
+  number. New behaviour gets new test files, named `<module>.units.test.ts` beside the module. Guard:
   `git diff --stat --diff-filter=a adc1d46 -- ':(glob)src/**/*.test.ts'` (The checks).
 - **`src/map/` and `src/ai/map/` stay pure** (`src/map/boundary.test.ts`): no React, DOM, worker globals, three or
   zustand, and nothing from the screens, the store, the world or the scene. Outside test files none of these strings
@@ -79,6 +85,19 @@ for the patterns this plan follows.
   `noUnusedParameters`; ESLint with `--max-warnings=0`.
 - **Browsers.** Playwright's Chromium is installed (`createRequire(import.meta.url)("playwright")`); never install
   browsers. Kill every server you start.
+- **Two checkouts.** The build runs in two at once, as the ledger schedules it: `/home/user/StartUpWorld` (branch
+  `map-career`: Tasks 1 to 5, then 9 and 10) and `/home/user/suw-side` (branch `units-side`, local only: Task 8 after
+  Task 1, Task 7 after Task 4, then Task 6 and the tuning's trials). The controller moves commits between them. The
+  side checkout's `node_modules` is a link to the main one's, and a commit there runs the main checkout's hooks.
+  - After each move of commits between checkouts, run the three checks and the guard on the receiving checkout before
+    the next task starts there. Task 8 is tested on Task 1's tree and Task 7 on Tasks 1 to 4's: nobody has run the
+    union until then.
+  - Never start a simulator run or `npm test` in one checkout while the other runs a browser check: the browser checks
+    time each rival's turn against 200 ms, and time frames.
+  - Browser checks run in the main checkout only. Their ports are fixed and strict (4179, 4180, 4181, 4183, 4184), so
+    the same check started in both fails in the second.
+  - The ledger is written at `/home/user/StartUpWorld/.superpowers/sdd/2026-12-04-map-career-units/progress.md` from
+    either checkout.
 
 ### The checks
 
@@ -116,7 +135,7 @@ the line "Changed for this run only: map.units.cap.max = 0", and the footer, whi
 design's starting values: 2" with `map.homes.tries 50 -> 400` and `map.units.cap.max 0 -> 4` (and, from Task 11, each
 tuned number). Until Task 5 no bot hires, so the same diff without `set=` also prints nothing; check that too in
 Tasks 1 to 4. From Task 11 on, add to the command a `set=` for every number Task 11 changed outside `map.units`, back to
-its starting value (the tuning log lists them). A batch of 100 careers takes about 30 s here.
+its starting value (the tuning log lists them). This check plays five batches of 100 careers, about 2 minutes here.
 
 **The guard on existing tests** (every task):
 
@@ -124,8 +143,10 @@ its starting value (the tuning log lists them). A batch of 100 careers takes abo
 git diff --stat --diff-filter=a adc1d46 -- ':(glob)src/**/*.test.ts'
 ```
 
-Expected: nothing before Task 7; from Task 7 on, `src/ui/map/mapHelp.test.ts` alone, one line changed (and, under
-Departure 2, `src/state/mapStore.fullCareer.test.ts`, its two seed constants).
+Expected: nothing before Task 5. From Task 5, `src/state/mapStore.fullCareer.test.ts` if Departure 2's step changed it
+(its two seed constants and their comments). From Task 7, `src/ui/map/mapHelp.test.ts` too, one line changed. From Task
+11, under ruling U2 and only if the tuning moved `reach.hqRadius` or `homes.incumbentBranches`: one more line of
+`src/ui/map/mapHelp.test.ts`, or one line of `src/sim/mapReport.test.ts`. Never anything else.
 
 **The browser** (Tasks 9 and 10, and Done when): `npx vite build`, then `node scripts/map-check.mjs --no-build`,
 `node scripts/map-career-check.mjs --no-build --shots <a folder outside the repository>`,
@@ -140,7 +161,9 @@ names the test that pins it, in the task that owns the code.
 1. **The reach drawn and the walks allowed disagree.** Around hills, water and the edge of the fog, at the edge of a
    year's moves, and after a walk that spent some of them: every tile drawn brighter can be walked to, and every other
    tile's walk is refused with its reason. Pinned in Task 3 (`"a walk is allowed exactly to the tiles reachable
-   gives, before and after a walk"`) and Task 9 (`"after its walk, the reach is the moves left's"`).
+   gives: before a walk, after one, and at the fog's edge"`, whose third pass stands the team where unexplored ground
+   lies within its moves), Task 9 (`"after its walk, the reach is the moves left's"`) and Task 10, run 8
+   (`sceneReach()` against `reachable(1)` on the page).
 2. **Fog leaks through teams.** A walk toward unexplored ground must not tell whether it is water or hills; a city the
    player has seen but has not in view must list no rival team; a rival's hire or walk out of view must give no line
    and draw no van; the bots must choose the same whatever they cannot see. Pinned in Task 3 (`"an unexplored tile is
@@ -158,7 +181,9 @@ names the test that pins it, in the task that owns the code.
    go"`) and Task 4 (`"a company rescued keeps its teams"`, `"a company that goes out pays the year's upkeep and loses
    its teams; a newcomer in its seat starts with none"`).
 5. **The focused team's reach goes stale.** After the team walks, is disbanded, has no moves left, or the year turns,
-   the map must not keep drawing an old reach. Pinned in Task 9 (`teamFocus.test.ts`).
+   and while the rivals' moves are on show after End, the map must not keep drawing an old reach. Pinned in Task 9
+   (`teamFocus.test.ts`, the pure function) and Task 10, run 8 (`sceneReach()`, the reach the page draws: a new year's
+   in 1991, and none while the rivals' strip is up).
 
 ## Departures from the approved plan and the design, for the owner
 
@@ -175,7 +200,8 @@ Prefer none; these four are needed. Each says how to undo it.
    careers by seed: seed 4 lasts to 2038, seed 1 ends early. Decision 10 puts teams in `MAP_CAREER`, so once the bots
    hire (Task 5), and again after the tuning (Task 11), those careers play differently. If the test then fails only on
    those expectations, `TO_THE_LAST_YEAR` and `OUT_EARLY` move to the lowest seeds that play as it says, their comments
-   with them, and nothing else in the file changes. The Phase 4 ledger already noted that these seeds depend on
+   with them (a comment is rewritten too when its seed still passes but no longer ends as the comment says), and
+   nothing else in the file changes. The Phase 4 ledger already noted that these seeds depend on
    today's rules. It cannot be undone without switching teams off in `MAP_CAREER`, which decision 10 rules out.
 3. **The bots' walk counts a city reached this year as worked this year** (differs from the design file only). The
    design file counts the years on the way as `ceil(cost ÷ moves)`; this plan counts `ceil(cost ÷ moves) − 1`, the
@@ -184,14 +210,20 @@ Prefer none; these four are needed. Each says how to undo it.
    over the years left". Ruling 37 is written so. To undo: drop the `− 1` in `walkChoice` and in ruling 37.
 4. **A van for each team** (follows the approved plan, "a small van per team … 4 places per tile"; differs from the
    design file, which draws one mark for each company's teams on a tile, with a count). Two of one company's teams on a
-   tile show as two vans. A tile shows four vans at most, by seat, then number; the City panel counts any more. To
-   undo: `mapSceneFor` makes one mark for each seat on a tile.
+   tile show as two vans. A tile shows four vans at most, by seat, then number; the City panel counts any more. The
+   build plan's B17 and its C3 line for Task 8 had been written from the design file ("one for each company's teams on
+   a tile"); they were corrected with this plan's review to "one for each team, four places a tile". To undo:
+   `mapSceneFor` makes one mark for each seat on a tile, and those two sentences go back.
 
 ## Decisions the spec leaves open
 
 1. **Two test configs.** `TEAMS` is `MAP_TEST` with the switch on, for rule tests on hand maps; `TEAMS_DESIGN` is
-   `MAP_CAREER_DESIGN` with the switch on, for careers the bots play. No new test pins `MAP_CAREER`'s play, so the
-   tuning cannot break one; the store test and the browser check play `MAP_CAREER` without pinning its outcomes.
+   `MAP_CAREER_DESIGN` with the switch on, for careers the bots play. No new test pins `MAP_CAREER`'s play or its
+   numbers, so the tuning cannot break one: a new test that reads a number in words sets that number itself (Task 7's
+   `mapHelp.units.test.ts`). Existing tests on `MAP_DESIGN`'s numbers play with no team. The existing tests that play
+   the shipped `MAP_CAREER` (`src/sim/runMap.test.ts`, `src/sim/mapReport.test.ts`, the store, worker, rivals-runner
+   and lab tests) and the browser check play with teams from Task 5; none pins an outcome but
+   `src/state/mapStore.fullCareer.test.ts` (Departure 2), so a failure in one of them after Task 5 is this phase's.
 2. **The hire's price has no line in the year book's `paid`.** The year's end and the projection read it from the
    year's `unitHired` events (`hiresPaid`), so `YearBook` keeps the shape its tests pin
    (`src/map/setup.test.ts:128`; `src/map/actions.test.ts:391,439,457,525`).
@@ -215,7 +247,13 @@ Prefer none; these four are needed. Each says how to undo it.
    year is in last year's costs, so a disband does not lift ruling 24's runway. The hire's gate (1 to 3 years) sits well
    above the line (0.5 years), so a bot does not hire straight back.
 10. **The seventh target is a check like the sixth.** It counts for `strict=1`, its line follows the sixth, and it is
-    printed only when the never-hires pilot ran. Its bounds are inclusive, as the career's ranges are.
+    printed only when the never-hires pilot ran. Its bounds are inclusive, as the career's ranges are. This follows the
+    approved plan's "`strict=1` passes every target … pilots on, and `games=5000` … holds the never-hires band": both
+    are asked, and Done when runs both. **Open, for the owner before Task 6:** ruling 38 ends "Like a flag, it is
+    decided on 5,000 careers", and a flag does not count for `strict=1`, so the ruling can be read against this
+    decision. Either the ruling's sentence is reworded to say both (it counts for `strict=1` as the sixth does, and
+    the 5,000-career run must hold it too), or the seventh check is left out of the exit code and Task 6 and Task 11's
+    first Done-when bullet say six. Until the owner rules, Task 6 leaves ruling 38's text as it is.
 11. **What the player hears of a rival's teams:** a hire only when its city's tile is in the player's view; a walk only
     when it ends in view ("Zipp moved a dev team to Larkfield." onto a city the player has seen, else "Zipp moved a dev
     team into your view."); a disband never.
@@ -235,6 +273,7 @@ src/map/units.ts                      the teams' arithmetic (new, Task 2); hires
 src/map/actions.ts, fog.ts            hire, walk and disband; a team's sight in view                        (Task 3)
 src/map/year.ts                       startYear's moves (Task 3); endYear's work, upkeep, price, going out (Task 4)
 src/map/project.ts                    MapProjection.units; the teams in the projection                      (Task 4)
+src/map/unitsFuzzKit.ts               fuzzedCareer: the fuzz's driver, a test helper as testKit.ts is (new, Task 4)
 src/ai/map/mapLayer.ts                orderRunway counts the upkeep of teams hired this year                (Task 4)
 docs/map-career-rules.md              the order of a year (Task 4); the simulator (Task 6); the tuning log (Task 11)
 src/ai/map/unitLayer.ts               UnitPolicy, unitPolicyOf, disbandChoice, hireChoice, walkChoice (new, Task 5)
@@ -242,7 +281,7 @@ src/ai/map/takeTurn.ts                botTurn's unit step                       
 src/sim/mapPilots.ts, runMap.ts, mapReport.ts, scripts/sim.ts   pilots, facts, seventh target, block    (Task 6)
 src/ui/map/mapOrders.ts, mapCity.ts, mapYear.ts, rivalBeats.ts, mapHelp.ts, mapTour.ts, mapProbe.ts     (Task 7)
 src/world/types/map.ts, src/scene/mapScene.ts, src/world/map/mapLayout.ts, mapPieces.ts, mapLook.ts,
-  HexMapSystem.ts, testKit.ts; src/ui/map/mapProbe.ts (sceneUnits)                                     (Task 8)
+  HexMapSystem.ts, testKit.ts; src/ui/map/mapProbe.ts (sceneUnits, sceneReach)                         (Task 8)
 src/ui/map/teamFocus.ts               TeamFocus, teamFocus (new)                                             (Task 9)
 src/ui/map/MapCareerScreen.tsx, OrdersPanel.tsx, CityPanel.tsx, MapYearLines.tsx                       (Task 9)
 scripts/map-check.mjs, scripts/map-career-check.mjs, README.md                                         (Task 10)
@@ -254,14 +293,16 @@ New test files: `src/map/config.units.test.ts`, `view.units.test.ts`, `units.tes
 `units.replay.test.ts`; `src/state/mapSave.units.test.ts`, `mapStore.units.test.ts`; `src/ai/map/mapLayer.units.test.ts`,
 `unitLayer.test.ts`, `takeTurn.units.test.ts`; `src/sim/mapPilots.units.test.ts`, `runMap.units.test.ts`,
 `mapReport.units.test.ts`; `src/ui/map/mapOrders.units.test.ts`, `mapCity.units.test.ts`, `mapYear.units.test.ts`,
-`rivalBeats.units.test.ts`, `mapHelp.units.test.ts`, `mapTour.units.test.ts`, `teamFocus.test.ts`;
+`rivalBeats.units.test.ts`, `mapHelp.units.test.ts`, `mapTour.units.test.ts`, `mapProbe.units.test.ts` (Tasks 7 and
+8), `teamFocus.test.ts`;
 `src/scene/mapScene.units.test.ts`; `src/world/map/mapLayout.units.test.ts`, `mapPieces.units.test.ts`,
 `mapLook.units.test.ts`, `HexMapSystem.units.test.ts`.
 
 ## Shared contract
 
 Names that cross tasks. Each task uses them exactly as written; `config` defaults to `MAP_CAREER` wherever it is
-optional, as in `money.ts`.
+optional, as in `money.ts`, but in `src/map/testKit.ts`, whose helpers default to a test config as the file's other
+helpers do: the default is written beside each.
 
 ```ts
 // ── src/config.ts ──────────────────────────────────────────────────────────────────────── Task 1
@@ -317,10 +358,14 @@ export interface MapUnit {
 export const TEAMS: MapCareerConfig;          // withMap({ units: { cap: { base: 1, perBranch: 1, max: 4 } } })
 export const TEAMS_DESIGN: MapCareerConfig;   // the same patch on MAP_CAREER_DESIGN
 export interface TeamSpec { readonly companyId: CompanyId; readonly number: number; readonly tile: TileIndex;
-  readonly movesLeft?: number; readonly hiredTurn?: number }   // defaults: config's moves; the state's turn
+  readonly movesLeft?: number; readonly hiredTurn?: number }
+// TeamSpec's defaults: the moves of withTeams's config (TEAMS's unless one is given); the state's turn.
 /** The teams added to map.units, kept sorted; the fog left as it is. For tests only. */
-export const withTeams: (state: MapCareerState, teams: readonly TeamSpec[], config?: MapCareerConfig) => MapCareerState;
-/** The panels' board (src/ui/map/testBoard.ts) with ground to walk on; the year not opened yet (for playYear). */
+export const withTeams: (state: MapCareerState, teams: readonly TeamSpec[],
+  config?: MapCareerConfig) => MapCareerState;                                                     // TEAMS
+/** A board like the panels' (src/ui/map/testBoard.ts), built here by handMap and not imported (src/map/testKit.ts
+ *  imports nothing from src/ui): the same homes and finance hub, the tech valley moved to column 13, water at
+ *  (4, 12) and hills at (8, 12); the year not opened yet (for playYear). */
 export const teamMap: (config?: MapCareerConfig, incumbentBranch?: boolean) => MapCareerState;     // TEAMS, true
 /** teamMap opened: the player to move. */
 export const teamBoard: (config?: MapCareerConfig, incumbentBranch?: boolean) => MapCareerState;   // TEAMS, true
@@ -328,7 +373,7 @@ export const boardTile: (col: number, row?: number) => TileIndex;   // row 12 un
 /** A 10 × 1 map, opened (Task 2): column 0 a consumer metro, the player's HQ; column 9 a tech valley, the Incumbent's
  *  HQ; the player's fog 1 everywhere but on `unexplored`. On one row a tile's neighbours are left and right only. */
 export const teamStrip: (spec?: { readonly water?: readonly number[]; readonly hills?: readonly number[];
-  readonly unexplored?: readonly number[] }, config?: MapCareerConfig) => MapCareerState;
+  readonly unexplored?: readonly number[] }, config?: MapCareerConfig) => MapCareerState;          // {}, TEAMS
 
 // ── src/map/units.ts ───────────────────────────────────────────────────────────────────── Task 2 (hiresPaid: Task 4)
 export const unitPrice: (state: MapCareerState, config?: MapCareerConfig) => number;    // whole dollars
@@ -413,7 +458,9 @@ export interface YearTeams {
 export interface TeamFocus { readonly unit: MapUnit | null; readonly reach: readonly TileIndex[] }
 export const teamFocus: (state: MapCareerState | null, tile: TileIndex | null, config?: MapCareerConfig) => TeamFocus;  // Task 9
 // mapProbe.ts, MapCareerProbe gains: units(), hireable(), reachable(n), inView(tile), hiddenRivalUnits() (Task 7);
-//   sceneUnits() (Task 8).
+//   sceneUnits() and sceneReach(): readonly number[] | null (Task 8): the tiles the shown scene draws as reached (its
+//   `reach` is 1), ascending; null when it draws none, or with no scene.
+// mapProbe.ts exports createMapProbe (it is private today), for src/ui/map/mapProbe.units.test.ts (Tasks 7 and 8).
 
 // ── src/world/types/map.ts, src/scene/mapScene.ts, src/world/map ───────────────────────── Task 8
 export interface MapUnitMark { readonly seat: number; readonly tile: number; readonly slot: number }   // slot 0 to 3
@@ -455,12 +502,18 @@ teams' numbers in `docs/map-career-rules.md`. This plan is Task 0's last part; t
 - `MAP_CAREER.map` and `MAP_DESIGN` gain the numbers of the Shared contract, the same in both but `units.cap.max`.
 - `buildMapState` starts `units` as `[]`. `mapViewFor` adds `units: map.units.filter((unit) => unit.companyId ===
   companyId || fog[unit.tile] === 2)`.
+- `withTeams(state, teams, config = TEAMS)`: each spec becomes a `devTeam` with `movesLeft ??
+  config.map.units.moves` and `hiredTurn ?? state.turn`, added to `map.units`, which stays sorted. The default is
+  `TEAMS`, as every helper of `testKit.ts` defaults to a test config: a team placed on a `TEAMS` board must not take the
+  game's moves, which the tuning may move.
 - `teamMap(config = TEAMS, incumbentBranch = true)`: `handMap` 36 × 25, all land but water at (4, 12) and hills at
   (8, 12) (column, row); city 0 a consumer metro at (6, 12), the player's HQ; city 1 a tech valley at (13, 12), which the
   player has not seen; city 2 a consumer metro at (30, 12), the Incumbent's HQ (seat 3); city 3 a finance hub at (9, 12),
   the Incumbent's branch unless `incumbentBranch` is false. The player sees columns 2 to 10 of row 12 and has 3 to 9
-  in view, as on `src/ui/map/testBoard.ts`'s board. `teamBoard` is `opened(teamMap(…), 1, config)`, the player to
-  move. `boardTile(col, row = 12)` is `row * 36 + col`.
+  in view, as on `src/ui/map/testBoard.ts`'s board. It is laid out as that board is but built here: `src/map/testKit.ts`
+  imports nothing from `src/ui` (`src/map/boundary.test.ts` closes that folder to every file under `src/map`, test
+  helpers included), and that board's tech valley stands on column 20, not 13. `teamBoard` is `opened(teamMap(…), 1,
+  config)`, the player to move. `boardTile(col, row = 12)` is `row * 36 + col`.
 - `parseMapSave` first migrates: a record with `version === 1` whose `state` and `state.map` are records becomes
   `{ ...value, version: MAP_SAVE_VERSION, state: { ...state, map: { ...map, units: [] } } }`; any other value goes on
   as it is. Then the usual checks, plus the teams': `map.units` is an array whose every entry has `kind === "devTeam"`,
@@ -588,6 +641,13 @@ as the lowest-index neighbour of `t` whose cost is `cost[t] − stepCost(t)`. On
   offices: [the player's HQ in city 0, the Incumbent's in city 1], water, hills }, config)`, opened, with the player's
   fog set to 1 on every tile but those in `unexplored`, which are 0. Every walk below starts at column 0.
 
+  The fixtures hold three of the six city types and at most one branch for a company, so the talent, work and cap
+  tests use the test file's own `typesMap(branches = 0, config = TEAMS)`: `handMap` 36 × 25, all land, with one city of
+  each type on row 12 (a consumer metro, a tech valley, a finance hub, a university town, a power town and an offshore
+  hub on columns 3, 8, 13, 18, 23 and 28: cities 0 to 5), the player's HQ in city 0 and its branches in cities 1 to
+  `branches`, and the Incumbent's HQ in city 5. A hand map must give the Incumbent an office: it has users, and
+  `buildMapState` throws "Nimbus has users but reaches no tile with demand." without one.
+
   ```ts
   it("a walk's costs: land 1, hills 2, never water, never unexplored ground, within the budget", () => {
     const costs = (spec = {}, budget = Infinity) => [...walkCosts(teamStrip(spec).map, 0, 0, budget, TEAMS).cost];
@@ -613,19 +673,21 @@ as the lowest-index neighbour of `t` whose cost is `cost[t] − stepCost(t)`. On
     3]`; with hills at 2: `[1, 2]`; with 0 moves: `[]`.
   - `"sight: every tile within 2 of a team"`: a team at `boardTile(15, 10)`: 19 ones, all within 2 of it; two teams:
     the union; no team: all 0; a team at tile 0 (a corner): only tiles of the grid.
-  - `"talent by city type, open ground off a city"`: on each city's tile its type's talent; hills and land with no
-    city `devTeam.openGround` (0.5).
+  - `"talent by city type, open ground off a city"`: on `typesMap()`, on each of the six cities' tiles its type's
+    talent; land with no city `devTeam.openGround` (0.5), and so the hills at (8, 12) of `teamBoard()`.
   - `"crowding: 1, 0.75, 0.6, 0.5, and the last for more"`: `crowdingOf` of 1 to 4, then 5 and 9 give 0.5.
-  - `"a team's work: two in a tech valley each do a university town's work"`: `teamWorkAt` on the tech valley with
-    crowd 1 is 2, with crowd 2 is 1.5, which equals the university town's with crowd 1; open ground with crowd 1 is 0.5.
+  - `"a team's work: two in a tech valley each do a university town's work"`: on `typesMap()`, `teamWorkAt` on the
+    tech valley with crowd 1 is 2, with crowd 2 is 1.5, which equals the university town's with crowd 1; open ground
+    with crowd 1 is 0.5.
   - `"a company's work counts every company's teams on each of its tiles"`: the player's teams 1 and 2 and the
     Incumbent's team 1 on the tech valley's tile: `unitWork(map, 0, TEAMS)` is 2 × 0.6 × 2 = 2.4 and the Incumbent's
     1.2. Given the player's fog with that tile set to 2 by hand, still 2.4; with it set to 1, 3 (the Incumbent's team
     not counted: 2 × 0.75 × 2).
   - `"teamsOn with a viewer counts others only in its view"`: the Incumbent's team on a tile the player has only seen:
     `teamsOn` 1, with the player as viewer 0.
-  - `"the cap: one, one more for each branch, at most four; none with the switch off"`: 0, 2 and 5 branches on
-    `TEAMS` give 1, 3 and 4; on `MAP_TEST` 0.
+  - `"the cap: one, one more for each branch, at most four; none with the switch off"`: the player's `unitCap` on
+    `typesMap(0)`, `typesMap(2)` and `typesMap(5)` is 1, 3 and 4 on `TEAMS`; on `typesMap(5, MAP_TEST)` with `MAP_TEST`
+    it is 0.
   - `"the price and the upkeep: shares of the year's salary, whole dollars"`: `unitPrice` is `Math.round(0.5 × salary)`
     and `unitUpkeep` `Math.round(1 × salary)` for `rulesForTurn(TEAMS, state.turn).salary`.
   - `"numbers: the lowest free one from 1"`: none 1; [1, 2] 3; [2] 1; [1, 3] 2; another company's numbers do not count.
@@ -650,8 +712,8 @@ as the lowest-index neighbour of `t` whose cost is `cost[t] − stepCost(t)`. On
 
 **Interfaces:**
 - Consumes: Task 2's `unitPrice`, `unitCap`, `unitsOf`, `unitOf`, `nextUnitNumber`, `walkCost`, `reachable`,
-  `walkCosts`, `unitSight`; `citySeen`, `refreshView`; Task 1's fixtures; `act`, `opened`, `endTurns`, `playYear`,
-  `withMapCompany` (testKit).
+  `walkCosts`, `unitSight`; `citySeen`, `refreshView`; `tilesWithin` (`hex.ts`); Task 1's fixtures; `act`, `opened`,
+  `endTurns`, `playYear`, `withMapCompany` (testKit).
 - Produces: the three `MapAction` kinds, their reasons, effects and events; the sight in view; moves set again as the
   year opens.
 
@@ -692,11 +754,21 @@ as the lowest-index neighbour of `t` whose cost is `cost[t] − stepCost(t)`. On
     expect(step.state.map.books[0]?.paid).toEqual({ offices: 0, campaigns: 0, poaching: 0 });
   });
 
-  it("a walk is allowed exactly to the tiles reachable gives, before and after a walk", () => {
-    // (Review Focus 1) hills at (8, 12), water at (4, 12), the fog's edge round columns 2 to 10.
-    let state = act(teamBoard(), 0, hire(0), 1, TEAMS);
-    for (const spent of [0, 2]) {
-      if (spent > 0) state = act(state, 0, move(1, boardTile(7, 11)), 1, TEAMS);   // costs 2
+  it("a walk is allowed exactly to the tiles reachable gives: before a walk, after one, and at the fog's edge", () => {
+    // (Review Focus 1) The first two passes have the hills at (8, 12) and the water at (4, 12) within the team's moves,
+    // but no unexplored tile: the HQ's fog reaches 4 hexes and the team 3, then 1. The third pass stands the team on
+    // seen ground at the fog's edge, column 10, with all its moves (on this board 21 unexplored tiles lie within 3
+    // hexes of it, and its reach is 14 tiles).
+    const hired = act(teamBoard(), 0, hire(0), 1, TEAMS);
+    const walked = act(hired, 0, move(1, boardTile(7, 11)), 1, TEAMS);   // costs 2: 1 move left
+    const edge = withTeams(teamBoard(), [{ companyId: 0, number: 1, tile: boardTile(10) }]);
+    const fog = edge.map.fog[0] as Uint8Array;
+    const hidden = tilesWithin(boardTile(10), 3, 36, 25).filter((tile) => fog[tile] === 0);
+    expect(hidden.length).toBeGreaterThan(0);
+    for (const tile of hidden) {
+      expect(actionBlocker(edge, 0, move(1, tile), TEAMS)).toBe("That ground has not been seen.");
+    }
+    for (const state of [hired, walked, edge]) {
       const unit = unitOf(state.map, 0, 1) as MapUnit;
       const allowed = new Set(reachable(state.map, unit, TEAMS));
       for (let tile = 0; tile < 36 * 25; tile++) {
@@ -716,8 +788,8 @@ as the lowest-index neighbour of `t` whose cost is `cost[t] − stepCost(t)`. On
     tile: "Dev team 1 is already there."; `boardTile(20)`: "That ground has not been seen."; `boardTile(4)`: "A dev team
     cannot walk on water."; `boardTile(20)` seen by hand with its neighbours unexplored: "No way there over ground the
     company has seen."; `boardTile(9)`: "Too far this year: it takes 4 moves and Dev team 1 has 3 left." (the straight
-    way crosses the hills; every other way is longer); after walks spending 2 then 1, a walk to a land neighbour: "Too
-    far this year: it takes 1 move and Dev team 1 has 0 left."
+    way crosses the hills, 1 + 2 + 1; the way round by row 11 is four land steps: 4 either way); after walks spending
+    2 then 1, a walk to a land neighbour: "Too far this year: it takes 1 move and Dev team 1 has 0 left."
   - **(Review Focus 2)** `"an unexplored tile is refused as not seen, whatever its ground, and the walk's costs do not
     change with it"`: `boardTile(20)` as water, land and hills in turn: the reason is "That ground has not been seen."
     each time, and `walkCosts(map, 0, HQ, Infinity, TEAMS)` is the same each time.
@@ -763,15 +835,17 @@ as the lowest-index neighbour of `t` whose cost is `cost[t] − stepCost(t)`. On
 ### Task 4: The year and the projection
 
 **Files:**
-- Create: `src/map/year.units.test.ts`, `src/map/project.units.test.ts`, `src/map/units.fuzz.test.ts`,
-  `src/map/units.replay.test.ts`, `src/ai/map/mapLayer.units.test.ts`
+- Create: `src/map/year.units.test.ts`, `src/map/project.units.test.ts`, `src/map/unitsFuzzKit.ts`,
+  `src/map/units.fuzz.test.ts`, `src/map/units.replay.test.ts`, `src/ai/map/mapLayer.units.test.ts`
 - Modify: `src/map/types.ts` (`MapLog.units`), `src/map/units.ts` (`hiresPaid`), `src/map/index.ts`, `src/map/year.ts`,
   `src/map/project.ts`, `src/ai/map/mapLayer.ts` (`orderRunway`), `docs/map-career-rules.md` (the order of a year)
 
 **Interfaces:**
 - Consumes: Tasks 1 to 3; `playYear`, `withMapCompany`, `newMapCareer` (testKit); `replayMapCareer`, `resolveYear`,
-  `endYear`; `takeBaselineTurn`, `takeRivalTurn`; `departmentWork`, `effectiveWork` (`src/engine/formulas`).
-- Produces: `MapLog.units`, `MapProjection.units`, `hiresPaid`; teams in `endYear`, `projectYear` and `orderRunway`.
+  `endYear`; `freshFog`; `takeBaselineTurn`, `takeRivalTurn`; `departmentWork`, `effectiveWork`, `qualityGain`
+  (`src/engine/formulas`); `rulesForTurn`.
+- Produces: `MapLog.units`, `MapProjection.units`, `hiresPaid`; teams in `endYear`, `projectYear` and `orderRunway`;
+  `fuzzedCareer` (`src/map/unitsFuzzKit.ts`, for this task's two fuzz files only).
 
 **The rules** (rulings 33, 34, 36 and 40):
 - `endYear` works out each company's `unitWork(state.map, id, config)` once, keeps it by company, and hands it to
@@ -781,7 +855,10 @@ as the lowest-index neighbour of `t` whose cost is `cost[t] − stepCost(t)`. On
   book); this `hired` is the price, not the `hired` parameter of `closeAccounts`, which counts people. The total gains
   both; the cash pays `costs.total − orders − paid.poaching − hired`. `closeBooks` also takes `hired` out of last
   year's costs; the upkeep stays.
-- The closed map keeps `units.filter((unit) => closed[unit.companyId]?.out === null)`.
+- The teams of companies that go out are taken off before step 14: `units = map.units.filter((unit) =>
+  closed[unit.companyId]?.out === null)`, worked out beside `offices`, and both `housed` (the map a newcomer's
+  `freshFog` reads) and the closed map hold that list. A newcomer seated as the year its predecessor went out closes
+  (`replacement.afterYears` 1; it is 2 today) must not start with the lost teams' sight.
 - `MapLog.units` is `{ work, upkeep, hired }` by company id (0 for a company with no desk), present only when
   `map.units.length > 0` as the year ends or a book holds a `unitHired` event. `emptyMapLog` is unchanged.
 - `projectYear`: `work.product` gains `unitWork(state.map, companyId, config, state.map.fog[companyId])`; the total gains
@@ -809,6 +886,19 @@ as the lowest-index neighbour of `t` whose cost is `cost[t] − stepCost(t)`. On
   ```
 
   And these, in `year.units.test.ts`:
+  - `"a team's work builds the product"`: the quality gain is worked out apart from the reported work
+    (`src/map/year.ts`, `doWork`), so it is pinned apart. In the two years of the test above, the player's
+    `report.quality.gain` equals `qualityGain(report.quality.start, report.work.product, 1, rulesForTurn(TEAMS, 1))`,
+    and the gain with the team is above the gain without it.
+  - `"the catch-up multiplier applies to a team's work"` (B20). A startup's multiplier is 1, so this is the
+    Incumbent's year: the player set ahead by hand (`withMapCompany(teamMap(), 0, { quality: 60, launched: true })`),
+    with and without the Incumbent's team 1 on its HQ's tile, `boardTile(30)`. With the team, the Incumbent's
+    `report.quality.catchUp` is true, its `work.product` is the other year's plus `unitWork(placed.map, 3, TEAMS)`, and
+    its `quality.gain` equals `qualityGain(report.quality.start, report.work.product,
+    rules.archetypes.incumbent.catchUpMultiplier, rules)` for `rules = rulesForTurn(TEAMS, 1)`.
+  - `"a team is not a person"` (B20, ruling 33): in the first test's two years the player's `report.headcount`,
+    `report.costs.salaries`, `report.costs.hiring` and `report.costs.moving`, and the company's `headcount` and
+    `career.office` after the year, are the same with the team and without it.
   - `"crowding counts every company's teams on the tile as the year ends"`: the player's teams 1 and 2 and the
     Incumbent's team 1 on `boardTile(13)`: `units.work` is 2.4 for the player and 1.2 for the Incumbent.
   - `"upkeep for every team held as the year ends, none for one disbanded during it"`: two teams placed, one disbanded
@@ -823,7 +913,10 @@ as the lowest-index neighbour of `t` whose cost is `cost[t] − stepCost(t)`. On
   - **(Review Focus 4)** `"a company that goes out pays the year's upkeep and loses its teams; a newcomer in its seat
     starts with none"`: seat 1 with a team, its rescue spent and its cash far below $0 (as `year.parity.test.ts`'s
     `doomed`): its upkeep is in the log, its team is gone after the year, and in the year a newcomer takes the seat
-    (`log.career.entrants`), seat 1 holds no team and its first hire is Dev team 1.
+    (`log.career.entrants`), seat 1 holds no team and its first hire is Dev team 1. Then the same on the test's own
+    config with `career.replacement.afterYears` 1, the lost team standing far from every city: the newcomer takes the
+    seat as that same year closes, its fog equals `freshFog(after.map, 1, config)`, and the tile the lost team stood
+    on is not in its view.
   - **(Review Focus 4)** `"a company rescued keeps its teams"`: the same with the rescue not spent: rescued, team kept.
   - `"two companies may each have a Dev team 1"`.
 
@@ -839,6 +932,12 @@ as the lowest-index neighbour of `t` whose cost is `cost[t] − stepCost(t)`. On
   (`orderRunway(state, 0, unitPrice, unitUpkeep, TEAMS)` equals `orderRunway(after the hire, 0, 0, 0, TEAMS)`);
   `"teams held from an earlier year add nothing to the burn: their upkeep is in last year's costs"`.
 
+  `src/map/unitsFuzzKit.ts`: the fuzz's driver, `fuzzedCareer(seed)`, which gives each year's actions, states and
+  logs. `fuzz.test.ts`'s own driver is private to that file, and a test file that imports another runs its tests again,
+  so the driver lives in this helper, which both files below use. It is a test helper as `testKit.ts` is, not a test
+  file to the boundary check: it draws from seeded streams as `fuzz.test.ts` does, and holds none of the forbidden
+  strings.
+
   `src/map/units.fuzz.test.ts`: as `fuzz.test.ts`, on `TEAMS_DESIGN`, 8 careers; each mover first tries random
   actions, a hire, walk or disband among them (a walk to a random tile within 4 of one of its teams, the walk's numbers
   from its teams). After every year: `resolveYear` from the opening equals the stepped year; users conserved; no NaN;
@@ -851,8 +950,12 @@ as the lowest-index neighbour of `t` whose cost is `cost[t] − stepCost(t)`. On
   after any mover, cloned and resumed with the recorded actions, ends identically"` (years 1, 5 and 10 of each career:
   the movers' recorded actions up to the stop, `structuredClone`, then the rest, `endYear`: equal state and log).
 - [ ] **Step 2: Run them.** `npx vitest run src/map/year.units.test.ts src/map/project.units.test.ts
-  src/map/units.fuzz.test.ts src/map/units.replay.test.ts src/ai/map/mapLayer.units.test.ts`. Expected: FAIL (no team
-  work, upkeep, price or block).
+  src/map/units.fuzz.test.ts src/map/units.replay.test.ts src/ai/map/mapLayer.units.test.ts`. Expected: FAIL in
+  `year.units` (no team work, upkeep, price or block), `project.units` (its first case), `units.fuzz` and
+  `mapLayer.units` (its first case). Some cases pass already on Task 3's code; they are guards, not failures to look
+  for: among them `"no team, no units block"`, `"with no team the projection is as it was"`, `"teams held from an
+  earlier year add nothing to the burn"`, and both `units.replay` cases (recorded actions replay whatever the year
+  does with them).
 - [ ] **Step 3: Implement** as above, and the rules doc's lines.
 - [ ] **Step 4: Run them, then the checks, the race and the career, the map with teams off (with and without `set=`)
   and the guard.** Expected: PASS; `year.parity.test.ts` and every `project.test.ts` case pass unedited; empty diffs.
@@ -860,8 +963,8 @@ as the lowest-index neighbour of `t` whose cost is `cost[t] − stepCost(t)`. On
 
   ```bash
   git add src/map/types.ts src/map/units.ts src/map/index.ts src/map/year.ts src/map/project.ts src/ai/map/mapLayer.ts \
-    docs/map-career-rules.md src/map/year.units.test.ts src/map/project.units.test.ts src/map/units.fuzz.test.ts \
-    src/map/units.replay.test.ts src/ai/map/mapLayer.units.test.ts
+    docs/map-career-rules.md src/map/year.units.test.ts src/map/project.units.test.ts src/map/unitsFuzzKit.ts \
+    src/map/units.fuzz.test.ts src/map/units.replay.test.ts src/ai/map/mapLayer.units.test.ts
   git commit -m "map: dev teams in the year: their work where they stand, upkeep and price in the costs, gone with their company; the projection and the runway count them"
   ```
 
@@ -869,7 +972,8 @@ as the lowest-index neighbour of `t` whose cost is `cost[t] − stepCost(t)`. On
 
 **Files:**
 - Create: `src/ai/map/unitLayer.ts`, `src/ai/map/unitLayer.test.ts`, `src/ai/map/takeTurn.units.test.ts`
-- Modify: `src/ai/map/takeTurn.ts`; under Departure 2 only, `src/state/mapStore.fullCareer.test.ts` (two constants)
+- Modify: `src/ai/map/takeTurn.ts`; under Departure 2 only, `src/state/mapStore.fullCareer.test.ts` (two constants and
+  their comments)
 
 **Interfaces:**
 - Consumes: Tasks 1 to 4; `orderRunway`, `leavesRunway` (`mapLayer.ts`); `actionBlocker`; `mapViewFor`; `officesOf`,
@@ -928,10 +1032,17 @@ walk for each of its teams by number, from a list made before the pass, when `wa
     and opens a branch in city 1, the tech valley; `hireChoice` gives a hire in city 1 (× 2 against the HQ's × 1).
     With three of the Incumbent's teams placed on the tech valley (a crowd of 4: 2 × 0.5 = 1, as the consumer metro's
     1 alone), it gives city 0, the lower id.
-  - `"no hire past its most or its cap, nor one that leaves less than its runway; none asked, it hires anyway"`.
-  - `"short of runway, every team goes, the highest number first"`: two teams and the cash cut so that
-    `orderRunway(…, 0, 0, TEAMS)` is under 0.5: `disbandChoice` gives team 2, then team 1, then null; with the runway at
-    0.5 or more, or `disbandBelow` null: null.
+  - `"no hire past its most or its cap, nor one that leaves less than its runway; none asked, it hires anyway"`. The
+    runway's fixture is pinned, because on `TEAMS` a startup's first hire leaves exactly 3 years ((500,000 − 20,000) ÷
+    (120,000 + 40,000)), the Bootstrapper's gate, and `leavesRunway` is `>=`: with the cash at $200,000 a hire leaves
+    1.125 years ((200,000 − 20,000) ÷ 160,000), so it is refused at `runway: 1.5`, taken at `runway: 1` and taken with
+    `runway: null`.
+  - `"short of runway, every team goes, the highest number first"`: two teams placed with `hiredTurn: 0` (held from an
+    earlier year, so their upkeep is not in ruling 24's burn) and the cash at $50,000: `orderRunway(…, 0, 0, TEAMS)` is
+    50,000 ÷ 120,000, under 0.5 before and after each disband, and `disbandChoice` gives team 2, then team 1, then
+    null. With the runway at 0.5 or more, or `disbandBelow` null: null. (Teams placed without `hiredTurn` count as
+    hired this year: their upkeep is in the burn, a disband lifts the runway, and the pass can stop at one team.
+    Decision 9 holds for teams held from an earlier year.)
   - `"a walk toward the seen city with the most work over the years left, as far as this year's moves reach"`: on
     `teamBoard()` with the player's fog set to 1 everywhere, a team at the HQ in turn 1 walks toward city 1, the tech
     valley; the move's tile is the last tile of cost 3 or less on the `prev` path back from the tech valley's tile.
@@ -965,15 +1076,23 @@ walk for each of its teams by number, from a list made before the pass, when `wa
   FAIL (no module `./unitLayer`).
 - [ ] **Step 3: Implement** `unitLayer.ts` (its file comment: three passes, no draw, a pure function of the state) and
   `botTurn`'s step.
-- [ ] **Step 4: Run them, then the checks, the race and the career, the map with teams off (`set=` only, from now on)
-  and the guard.** Expected: PASS; the existing `takeTurn.test.ts` and `mapLayer.test.ts` pass unedited (their seed 8
-  pins and the action whitelist play on the design's numbers, with no team); empty diffs.
+- [ ] **Step 4: Run the two new test files, then `npx tsc -b` and `npx eslint . --max-warnings=0`.** Expected: PASS,
+  and no output. `npm test` waits for Step 6: the store's full-career test is expected to fail until Step 5.
 - [ ] **Step 5: The full-career store test (Departure 2).** Run `npx vitest run src/state/mapStore.fullCareer.test.ts`.
-  If it fails only because seed 4 no longer lasts to 2038 or seed 1 no longer ends early, find the lowest seeds that
-  do with a temporary test file that plays the store's loop of that test for seeds 1 to 40 and prints each career's
-  end (deleted before the commit). Set `TO_THE_LAST_YEAR` and `OUT_EARLY`, and their comments' years, to them; change
-  nothing else. Say so in the task's report. If it passes, leave the file alone.
-- [ ] **Step 6: Commit** (and `src/state/mapStore.fullCareer.test.ts` only if Step 5 changed it).
+  Expect `"to its last year"` to fail on seed 4: the bots hire now, so the shipped careers play differently (a build
+  of Tasks 1 to 5 made for this plan's review had the player fired in 1995 there, "expected 6 to be 49"). Whether it
+  fails or not, play seeds 1 to 40 with a temporary test file that runs that test's store loop and prints each
+  career's end, the year and how it ends (deleted before the commit). Set `TO_THE_LAST_YEAR` to the lowest seed whose
+  career reaches 2038 with the player in the game (12 in the review's build: a cross-check, not a number to copy).
+  Keep `OUT_EARLY` if its career still ends early, else move it to the lowest seed that does. Rewrite each constant's
+  one-line comment to what the scan shows for its seed, the year and how the career ends: seed 1's "is fired in 2004"
+  may no longer be true while its test still passes. Change nothing else in the file, and say what changed in the
+  task's report. If both tests pass and both comments still hold, leave the file alone.
+- [ ] **Step 6: Run the checks (`npm test` now), the race and the career, the map with teams off (`set=` only, from
+  now on) and the guard.** Expected: PASS; the existing `takeTurn.test.ts` and `mapLayer.test.ts` pass unedited (their
+  seed 8 pins and the action whitelist play on the design's numbers, with no team); empty diffs; the guard prints
+  `src/state/mapStore.fullCareer.test.ts` alone if Step 5 changed it, else nothing.
+- [ ] **Step 7: Commit** (and `src/state/mapStore.fullCareer.test.ts` only if Step 5 changed it).
 
   ```bash
   git add src/ai/map/unitLayer.ts src/ai/map/takeTurn.ts src/ai/map/unitLayer.test.ts src/ai/map/takeTurn.units.test.ts
@@ -1012,8 +1131,10 @@ walk for each of its teams by number, from a list made before the pass, when `wa
   among the loopholes, both only when the run's `config.map.units.cap.max > 0`; the seventh check from
   `pilots?.neverHires`; `Seeds … , ${batchWords(times.length)}, …`. With the switch off a run is Phase 4's, line for
   line.
-- The rules doc's simulator section: the two pilots, the seventh target, and seven batches (about thirteen minutes on
-  a machine that is not busy).
+- The rules doc's simulator section: the two pilots, the seventh target, and seven batches (about four minutes a
+  batch of 1,000 on the build machine, so about half an hour: the saved Phase 4 baseline gives 24.2 s for a batch of
+  100). Its sentence on `strict=1` follows Decision 10 as the owner rules on it; ruling 38's own text is not edited
+  in this task.
 
 - [ ] **Step 1: Write the tests.**
 
@@ -1068,6 +1189,8 @@ walk for each of its teams by number, from a list made before the pass, when `wa
 **Files:**
 - Create: `src/ui/map/mapOrders.units.test.ts`, `mapCity.units.test.ts`, `mapYear.units.test.ts`,
   `rivalBeats.units.test.ts`, `mapHelp.units.test.ts`, `mapTour.units.test.ts` (all in `src/ui/map/`)
+- Create or modify: `src/ui/map/mapProbe.units.test.ts` (Tasks 7 and 8 share it: whichever is built first creates it
+  and exports `createMapProbe`; the other adds its cases)
 - Modify: `src/ui/map/mapOrders.ts`, `mapCity.ts`, `mapYear.ts`, `rivalBeats.ts`, `mapHelp.ts`, `mapTour.ts`,
   `mapProbe.ts`; `src/ui/map/mapHelp.test.ts` (`MAP_SECTIONS` only)
 
@@ -1076,13 +1199,15 @@ walk for each of its teams by number, from a list made before the pass, when `wa
   `teamsOn`, `crowdingOf`, `actionBlocker`, `mapViewFor`, from `src/map`'s index); `seenCityOn`, `cityTypeName`,
   `money`; `teamBoard`, `boardTile`, `withTeams`, `act`, `TEAMS`; `board`, `tileAt`, `cityName` (`testBoard.ts`).
 - Produces: `TeamRow`, `TeamsView`, `OrdersView.teams`; `TileTeams`, `TileView.teams`; `YearTeams`,
-  `MapYearView.teams`; the beats' new lines; the help's section and the tour's sentence; five probe methods.
+  `MapYearView.teams`; the beats' new lines; the help's section and the tour's sentence; five probe methods, and
+  `createMapProbe` exported.
 
 **The words** (Decisions 5, 6 and 11; every number from the config):
 - Summary: `${held} of ${cap} dev ${cap === 1 ? "team" : "teams"} · ${money(held × upkeep)} a year`; null with the
   switch off, and then `rows` and `here` are empty.
 - A row: `name` "Dev team 1"; `place` a city's name (`seenCityOn`) or the ground's ("Open land", "Hills"); `rate`
-  `teamWorkAt(…, teamsOn(…, { companyId: 0, fog }), …) ÷ devTeam.work`.
+  `talentAt(map, tile, config) × crowdingOf(teamsOn(map, tile, { companyId: 0, fog }), config)`, as the Shared
+  contract has it (not `teamWorkAt ÷ devTeam.work`, which can differ in the last bit once `work` is tuned off 1).
 - `here`: `hire:${cityId}`, "Hire a dev team here", detail `${money(price)} now, then ${money(upkeep)} a year. A team
   here works at × ${talent}.`, question `Hire a dev team in ${name} for ${money(price)}? It costs ${money(upkeep)} a year
   to keep. It cannot be undone.`; `move:${n}:${tile}`, `Move Dev team ${n} here (${k} of ${m} moves)` (without the
@@ -1112,7 +1237,9 @@ walk for each of its teams by number, from a list made before the pass, when `wa
   have an office, walks the map and builds your product faster."
 - `mapProbe`: `units()` (`{ number, tile, movesLeft }` of the player's), `hireable()` (the player's office cities whose
   hire is not blocked), `reachable(n)`, `inView(tile)`, `hiddenRivalUnits()` (rivals' teams on tiles the player does not
-  have in view). Task 10 drives them.
+  have in view). Task 10 drives them. `createMapProbe` is exported so that a node test can make a probe from a
+  hand-made link (the approved plan lists the probe among the modules with tests); `installMapProbe` and the
+  `window` global are as they were.
 
 - [ ] **Step 1: Write the tests.**
 
@@ -1152,10 +1279,19 @@ walk for each of its teams by number, from a list made before the pass, when `wa
     `"a rival's hire in a city out of view gives no line"` (city 3 with the player's fog there set to 1); `"a walk is
     told only where it ends in view"` (onto city 3's tile: "Zipp moved a dev team to …"; onto `tileAt(8)`: "Zipp moved
     a dev team into your view."; onto `tileAt(20)`: no line); `"a disband is never told"`.
-  - `mapHelp.units.test.ts`: `"a Dev teams section after Campaigns and poaching, with the config's numbers"` (on
-    `MAP_CAREER`: "4 at most", "3 hexes a year", "× 2"; `withMap({ units: { moves: 4 } }, MAP_CAREER)`: "4 hexes a
-    year"); `"none with the switch off"`; `"Orders names a hire among the orders that take one"`; `"the section says no
-    turn, quarter or sound"`.
+  - `mapHelp.units.test.ts`: `"a Dev teams section after Campaigns and poaching, with the config's numbers"`, on
+    numbers the test sets itself, since Task 11 tunes the shipped ones (Decision 1): `withMap({ units: { cap: { base: 1,
+    perBranch: 1, max: 4 }, moves: 3, devTeam: { ...MAP_CAREER.map.units.devTeam, talent: {
+    ...MAP_CAREER.map.units.devTeam.talent, techValley: 2 } } } }, MAP_CAREER)` gives "4 at most", "3 hexes a year"
+    and "× 2"; the same with `moves: 4` and `techValley: 3` gives "4 hexes a year" and "× 3". `"none with the switch
+    off"` (the first config with `max: 0`); `"Orders names a hire among the orders that take one"`; `"the section says
+    no turn, quarter or sound"`.
+  - `mapProbe.units.test.ts`, a probe made by `createMapProbe` from a hand-made link (`game` a planning game on
+    `teamBoard()` with the player's team 1 on its HQ's tile and two of the Incumbent's placed by `withTeams`, one on
+    `boardTile(9)`, in the player's view, and one on `boardTile(20)`, out of it; `config` `TEAMS`; no view, no scene, a
+    runner with no timings): `"the probe's teams"`: `units()` is `[{ number: 1, tile: HQ, movesLeft: 3 }]`;
+    `hireable()` is `[]` at the cap and `[0]` without the player's team; `reachable(1)` equals `reachable(state.map,
+    unit, TEAMS)`; `inView(boardTile(9))` is true and `inView(boardTile(20))` false; `hiddenRivalUnits()` is 1.
   - `mapTour.units.test.ts`: `"the orders step says a word on dev teams when they are on, none when off"`; `"still no
     turn or quarter"`.
 - [ ] **Step 2: Change `MAP_SECTIONS` in `src/ui/map/mapHelp.test.ts`** to `["The map", "Your home city", "Offices and
@@ -1171,7 +1307,8 @@ walk for each of its teams by number, from a list made before the pass, when `wa
   git add src/ui/map/mapOrders.ts src/ui/map/mapCity.ts src/ui/map/mapYear.ts src/ui/map/rivalBeats.ts \
     src/ui/map/mapHelp.ts src/ui/map/mapTour.ts src/ui/map/mapProbe.ts src/ui/map/mapHelp.test.ts \
     src/ui/map/mapOrders.units.test.ts src/ui/map/mapCity.units.test.ts src/ui/map/mapYear.units.test.ts \
-    src/ui/map/rivalBeats.units.test.ts src/ui/map/mapHelp.units.test.ts src/ui/map/mapTour.units.test.ts
+    src/ui/map/rivalBeats.units.test.ts src/ui/map/mapHelp.units.test.ts src/ui/map/mapTour.units.test.ts \
+    src/ui/map/mapProbe.units.test.ts
   git commit -m "ui: dev teams in the map career's words: orders with the rules' reasons, the city, the year's report, rivals' moves in view, How to play and the tour"
   ```
 
@@ -1181,15 +1318,18 @@ walk for each of its teams by number, from a list made before the pass, when `wa
 - Create: `src/scene/mapScene.units.test.ts`, `src/world/map/mapLayout.units.test.ts`,
   `src/world/map/mapPieces.units.test.ts`, `src/world/map/mapLook.units.test.ts`,
   `src/world/map/HexMapSystem.units.test.ts`
+- Create or modify: `src/ui/map/mapProbe.units.test.ts` (shared with Task 7: whichever is built first creates it and
+  exports `createMapProbe`; the other adds its cases)
 - Modify: `src/world/types/map.ts`, `src/scene/mapScene.ts`, `src/world/map/mapLayout.ts`, `mapPieces.ts`, `mapLook.ts`,
-  `HexMapSystem.ts`, `testKit.ts` (all in `src/world/map/` but the first two), `src/ui/map/mapProbe.ts` (`sceneUnits`)
+  `HexMapSystem.ts`, `testKit.ts` (all in `src/world/map/` but the first two), `src/ui/map/mapProbe.ts` (`sceneUnits`,
+  `sceneReach`)
 
 **Interfaces:**
 - Consumes: `mapViewFor` (its `units`), `withTeams`, `teamBoard`, `boardTile`, `TEAMS`; `tileAtPoint`, `tileCentre`,
   `mapLayout`, `CITY_RADIUS`, `OFFICE_SLOTS`, `TILE_TOP`, `ISO_LEAN`; `bakeModel`; `colourOf`, `PLAYER_COLOUR`.
 - Produces: `MapUnitMark`, `MapScene.units` and `reach`, `MapSceneInput.reach`, `UNIT_TOP`, `UNIT_SLOTS`,
   `unitGeometry`, `REACH_LIFT`, `tileColour`'s `reach`, the mesh `map:units`, `handScene`'s `units` and `reach`,
-  the probe's `sceneUnits()`.
+  the probe's `sceneUnits()` and `sceneReach()`.
 
 **What changes** (B17, C4, Departure 4, Decision 7).
 - `mapSceneFor`: `units` from `mapViewFor(state, 0).units`, grouped by tile in tile order; on each tile by seat, then
@@ -1207,7 +1347,9 @@ walk for each of its teams by number, from a list made before the pass, when `wa
   tile stays `STEEL`.
 - `handScene`: `units?: readonly { seat; tile }[]`, slots in the order given on each tile; `reach?: readonly number[]`.
   Defaults: `[]` and `null`.
-- `mapProbe`: `sceneUnits()`: the shown scene's marks as `{ seat, tile }`, or null.
+- `mapProbe`: `sceneUnits()`: the shown scene's marks as `{ seat, tile }`, or null. `sceneReach()`: the tiles the
+  shown scene draws as reached (its `reach` is 1), ascending; null when it draws none, or with no scene. Task 10
+  reads from it the reach the page draws (Review Focus 5). `createMapProbe` is exported, if Task 7 has not done it.
 
 - [ ] **Step 1: Write the tests.**
 
@@ -1243,7 +1385,13 @@ walk for each of its teams by number, from a list made before the pass, when `wa
     white, so its instance colour is its company's"`.
   - `mapLook.units.test.ts`: `"the reach brightens every ground, fog and tint"` (each channel at least as high, their
     sum higher); `"an unexplored tile stays steel"`; `"without the reach the colour is as before"`.
-- [ ] **Step 2: Run them.** `npx vitest run src/scene src/world/map`. Expected: FAIL.
+  - `src/ui/map/mapProbe.units.test.ts`, a probe made by `createMapProbe` from a hand-made link whose `scene` gives
+    `mapSceneFor({ state, seed: 1, career: 1, reach })` for `teamBoard()` with the player's team on its HQ's tile:
+    `"the probe's scene: its marks and its reach"` (`sceneUnits()` is `[{ seat: 0, tile: HQ }]`; with `reach:
+    [boardTile(7), boardTile(5)]`, `sceneReach()` is those two tiles, ascending; with no reach given, and with no
+    scene, `sceneReach()` is null; with no scene `sceneUnits()` is null). It uses nothing later than Task 1, as the
+    rest of this task.
+- [ ] **Step 2: Run them.** `npx vitest run src/scene src/world/map src/ui/map/mapProbe.units.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement** as above.
 - [ ] **Step 4: Run them, then the checks and the guard.** Expected: PASS; `HexMapSystem.test.ts`, `hexPicking.test.ts`,
   `mapScene.test.ts` and the world's fence pass unedited.
@@ -1253,7 +1401,7 @@ walk for each of its teams by number, from a list made before the pass, when `wa
   git add src/world/types/map.ts src/scene/mapScene.ts src/world/map/mapLayout.ts src/world/map/mapPieces.ts \
     src/world/map/mapLook.ts src/world/map/HexMapSystem.ts src/world/map/testKit.ts src/ui/map/mapProbe.ts \
     src/scene/mapScene.units.test.ts src/world/map/mapLayout.units.test.ts src/world/map/mapPieces.units.test.ts \
-    src/world/map/mapLook.units.test.ts src/world/map/HexMapSystem.units.test.ts
+    src/world/map/mapLook.units.test.ts src/world/map/HexMapSystem.units.test.ts src/ui/map/mapProbe.units.test.ts
   git commit -m "world: dev teams on the 3D map: a van for each team in its company's colour, and the focused team's reach drawn brighter"
   ```
 
@@ -1272,9 +1420,13 @@ walk for each of its teams by number, from a list made before the pass, when `wa
 **What changes.**
 - `teamFocus(state, tile, config)`: `unit` is the lowest-numbered of the player's teams on `tile` with moves left;
   `reach` is `reachable(state.map, unit, config)`, or `[]`. Null state or tile: no unit, no reach.
-- `MapCareerScreen`: `focus = teamFocus(phase === "planning" ? planningState : null, tile, CONFIG)`; the scene is
-  `mapSceneFor({ state: shown, seed, career, reach: focus.reach })`, so while the rivals move nothing is reached.
-  `OrdersPanel` takes `onShow={pickTile}`.
+- `MapCareerScreen`: `focus = useMemo(() => teamFocus(planningNow ? state : null, tile, CONFIG), [planningNow, state,
+  tile])`, with `planningNow` (`phase === "planning" && play === null`, declared today below the panels' views) moved
+  above the scene; the scene is `mapSceneFor({ state: shown, seed, career, reach: focus.reach })`. The condition is
+  not `phase === "planning"` alone: after End the store is back in "planning" within a few hundred ms, while the
+  rivals' strip is still on show and `planningState` is the board as the player pressed End (`play.from`), so last
+  year's reach would be drawn over the rivals' boards. With `planningNow`, nothing is reached until the strip is
+  gone. Task 10's run 8 pins this on the page (`sceneReach()`). `OrdersPanel` takes `onShow={pickTile}`.
 - `OrdersPanel`: a "Dev teams" group when `teams.summary` is not null: the summary, a row a team (its name, place,
   "× rate" and moves left, and a "Show" button that calls `onShow(row.tile)`), then `teams.here` as the other groups'
   buttons. `CityPanel`: "Your dev teams here: 1, 2."; "Zipp has 1 dev team here."; the rate line. `MapYearLines`: the
@@ -1340,30 +1492,46 @@ walk for each of its teams by number, from a list made before the pass, when `wa
   the header), `README.md` (the check's row)
 
 **Interfaces:**
-- Consumes: the probe's `units`, `hireable`, `reachable`, `inView`, `hiddenRivalUnits`, `sceneUnits`, `stats`, `cityTile`,
-  `hq`, `ordersLeft`, `year`; the check's own `freshPage`, `beginChoice`, `chooseFromList`, `clickTile`, `giveOrder`,
-  `endYear`, `saved`, `plantSave`, `consoleClean`.
+- Consumes: the probe's `units`, `hireable`, `reachable`, `inView`, `hiddenRivalUnits`, `sceneUnits`, `sceneReach`,
+  `stats`, `cityTile`, `hq`, `ordersLeft`, `year`, `phase`; the check's own `freshPage`, `beginChoice`,
+  `chooseFromList`, `clickTile`, `giveOrder` (the hire only: it always answers "Do it", and a walk asks nothing),
+  `ordersPanel`, `endButton`, `strip`, `skipButton`, `endYear`, `saved`, `plantSave`, `consoleClean`.
 - Produces: `node scripts/map-career-check.mjs` with run 8, "Dev teams"; `map-check` at 19.
 
 **What changes.**
 - `map-check.mjs`: `DRAW_CALLS_MOST` 17 → 19, its comment "eleven meshes, and the eight that cast drawn again in the
-  shadow pass". The lab's maps have no team, so its runs are as they were.
+  shadow pass", as the approved plan asks ("19 draw calls at rest"). The lab's maps have no team, so its runs are as
+  they were and still draw 17 at most: what the vans cost is pinned in run 8, step 1.
 - `saveSays` learns two wants: `{ kind: "unit", number, tile }` (the player's team stands there in the save) and
   `{ kind: "version", version }`.
 - Run 8, "Dev teams", on its own fresh pages, so `--only 8` works:
-  1. **A hire on the canvas.** Career, seed 1, the first candidate. In 1990: the HQ's tile clicked on the canvas;
-     "Hire a dev team here", "Do it". Then `units()` is Dev team 1 on the HQ's tile with 3 moves; `ordersLeft()` one
-     less; `sceneUnits()` holds a seat-0 mark there; once the page is quiet, `stats().drawCalls` is at most 21 (19 at
-     rest, and the selected tile's ring's 2), read with the pointer moved off the map so no hover ring is up.
+  1. **A hire on the canvas.** Career, seed 1, the first candidate. In 1990: the HQ's tile clicked on the canvas, and
+     `stats().drawCalls` read once the page is quiet, with the pointer moved off the map so no hover ring is up. Then
+     "Hire a dev team here", "Do it" (`giveOrder`). `units()` is Dev team 1 on the HQ's tile with 3 moves;
+     `ordersLeft()` one less; `sceneUnits()` holds a seat-0 mark there; `sceneReach()` equals `reachable(1)`, the HQ
+     still selected. Read the same way again, `stats().drawCalls` is at most 21 and exactly 2 more than before the
+     hire while `stats().shadows` is true at both readings: the vans' mesh, and the same once more in the shadow pass
+     (1 more with the shadows off). The count itself is not pinned here. The map draws a mesh for each city type the
+     player has seen, so a career in 1990 draws fewer than the 19 of a map with every type; and `map-check`'s lab has
+     no team, so its maps still draw 17 at most and its `<= 19` cannot see the vans' cost. This difference pins it.
   2. **A walk.** The tile of `reachable(1)` farthest from the team (the lower index on a tie), clicked on the canvas;
-     "Move Dev team 1 here", no question. `units()` has the tile and the moves left; every tile within 2 of it is
-     `inView`.
+     then the button "Move Dev team 1 here" clicked directly, as the scout's is at
+     `scripts/map-career-check.mjs:719-721`, with no question, and the walk waited for through `units()`. `units()`
+     has the tile and the moves left; every tile within 2 of it is `inView`; with that tile still selected,
+     `sceneReach()` equals `reachable(1)`, or is null when the walk took every move.
   3. **A reload mid-year.** Once `saved(page, { kind: "unit", number: 1, tile })`, reload: the map career is back in
      1990; `units()` is as before; the Orders panel's "Dev teams" group says "1 of 1 dev team".
-  4. **Rivals' teams only in view.** End 1990, 1991 and 1992, skipping the strip and closing the report: each time
-     every rival mark of `sceneUnits()` stands on a tile `inView`; by 1993 `hiddenRivalUnits()` is above 0 (should
-     seed 1 have none, the run uses the first of seeds 2 to 20 that has, and prints it); the report shows "Dev team
-     upkeep".
+  4. **Rivals' teams only in view, and no stale reach.** The rivals' teams and the report are read after End 1990
+     alone. End 1990, skipping the strip: its report, before it is closed, shows "Dev teams hired" and "Dev team
+     upkeep". In 1991's planning every rival mark of `sceneUnits()` stands on a tile `inView`, and `hiddenRivalUnits()`
+     is above 0: the Blitzscaler and the Incumbent hire in 1990 (should seed 1 have none hidden, the run uses the first
+     of seeds 2 to 20 that has, and prints it). The team's tile clicked: `sceneReach()` equals `reachable(1)` and holds
+     a tile, a new year's moves. Then "End 1991" with that tile still selected: once `phase()` is "planning" again and
+     `year()` is 1992, with the rivals' strip still up and before Skip, `sceneReach()` is null (Review Focus 5). Then
+     Skip, and nothing more is read from this page. The step needs no year after that End, and must not: an idle
+     player ends 1991 with about $124K before teams (seeds 1 and 2, played through the store), and a team costs $25K
+     once and $50K a year, so with one that year closes within a few thousand dollars of $0, on numbers Task 11 tunes.
+     Closing 1991 below $0 is only a rescue; the failure after it would end the career.
   5. **A save from before teams.** A fresh page; a new career, seed 1, the first candidate; its save read, `units`
      taken out of `state.map`, `version` set to 1, and planted with `plantSave`; reload: the career resumes in 1990 with
      no team; after one hire, `saved(page, { kind: "version", version: 3 })`.
@@ -1393,57 +1561,75 @@ walk for each of its teams by number, from a list made before the pass, when `wa
 **Files:**
 - Modify: `src/config.ts` (`MAP_CAREER.map` only), `docs/map-career-rules.md` (the tuning log),
   `src/map/config.units.test.ts` (its list of changed `units` numbers); under Departure 2 only,
-  `src/state/mapStore.fullCareer.test.ts` (two constants)
+  `src/state/mapStore.fullCareer.test.ts` (two constants and their comments); under ruling U2 only,
+  `src/ui/map/mapHelp.test.ts` (line 38, "3 hexes") and `src/sim/mapReport.test.ts` (line 31, "starts with 2
+  branches"), each only if the tuning moves the number it pins
 
 **Interfaces:**
 - Consumes: `npm run sim:map` with `games=`, `seed=`, `pilots=`, `set=` and `strict=1`.
 - Produces: the tuned `MAP_CAREER.map`, and the log of every trial.
 
 **The rules of the tuning.** Numbers only, in `MAP_CAREER.map`: `MAP_CAREER` without `map` must still equal `CAREER`,
-and `MAP_DESIGN` does not move. A rule changes only with the owner (A1). **Stop and ask the owner** before any of:
-- a target that numbers alone do not reach (say which, with the runs that show it);
-- a rival style at 0 `maxTeams` (the calls of decision 10);
-- `reach.hqRadius` or `homes.incumbentBranches`: each is fenced by an existing test on the game's numbers
-  (`src/ui/map/mapHelp.test.ts` expects "3 hexes" in "Offices and reach"; `src/sim/mapReport.test.ts` expects "The
-  Incumbent starts with 2 branches"), so taking one means editing that line. Trials with them are fine; adopting one
-  waits for the owner.
+and `MAP_DESIGN` does not move. A rule changes only with the owner (A1). **Stop and ask the owner** before either of:
+- a target that numbers alone do not reach. The bound: a target still fails after eight logged trials on its lever
+  group. Stop there, and say which target, with those runs;
+- a rival style at 0 `maxTeams` (the calls of decision 10).
+
+**Two numbers pinned in words** (the controller's ruling U2). `reach.hqRadius` and `homes.incumbentBranches` are
+levers like the rest. Each is pinned by one expectation of an existing test on the game's numbers:
+`src/ui/map/mapHelp.test.ts:38` expects "3 hexes" in "Offices and reach", and `src/sim/mapReport.test.ts:31` "The
+Incumbent starts with 2 branches". Moving one of the two numbers changes that one expectation to the new number, and
+nothing else in the file; the tuning log names the edit.
 
 **Each trial:** `npm run sim:map -- games=1000 pilots=0 seed=1 set=<path>=<value> …`, one or two numbers at a time,
-the batch run alone (about three to five minutes here). Its Targets block and the numbers it set go in the tuning log:
-an adopted change under "Numbers changed" (start, now, why), a rejected one under "What was tried and did not work".
+the batch run alone (about four minutes here). Its Targets block and the numbers it set go in the tuning log: an
+adopted change under "Numbers changed" (start, now, why), a rejected one under "What was tried and did not work".
+`set=` takes the whole path from the config's root, `map.` first, and one value at a path (`src/sim/overrides.ts`):
+a table is set an entry at a time, as `set=map.units.devTeam.talent.techValley=1.5` or
+`set=map.units.devTeam.crowding.1=0.8`.
 
 **The levers, in order:**
 1. **Measure what teams do.** Seed 1, 1,000 careers, `pilots=0`, with teams on and with `set=map.units.cap.max=0`.
    Log both Targets blocks, the bot's early-end share and its most common rescue years, and the teams' block.
 2. **The teams' own numbers, against "the bot's career ends early"** (88% before teams, mostly in 1992 and 1993):
-   `units.devTeam.upkeepSalaryYears`, `priceSalaryYears`, `work`, `talent`; `baseline.teamRunway`;
-   `cpu.teamDisbandRunway`.
-3. **The Incumbent:** `cpu.personalities.incumbent.expandWeight`, `maxBranches`, `campaignWeight` (and
-   `homes.incumbentBranches` 2 → 1 only with the owner). Targets: no style wins more than 40%; the leader of 2010
-   wins in less than 60%.
-4. **The startups' reach and market:** `reach.branchRadius` (`reach.hqRadius` only with the owner),
-   `offices.openSalaryYears`, `offices.rentSalaryYears`, `market.newUsersScale`. Targets: the bot wins 15 to 35%, goes
-   public in 40 to 80%, ends early in 10 to 30%.
+   `map.units.devTeam.upkeepSalaryYears`, `map.units.devTeam.priceSalaryYears`, `map.units.devTeam.work`,
+   `map.units.devTeam.talent.<city type>`; `map.baseline.teamRunway`; `map.cpu.teamDisbandRunway`.
+   **Then one full run with the pilots,** `npm run sim:map -- seed=1` (seven batches, about half an hour), before
+   going on: a trial with `pilots=0` measures neither the sixth target, nor the seventh, nor a flag, and this lever
+   moves the seventh target and the "Hires dev teams whenever it can" pilot directly. Log its sixth and seventh
+   lines and its loophole table.
+3. **The Incumbent:** `map.cpu.personalities.incumbent.expandWeight`, `map.cpu.personalities.incumbent.maxBranches`,
+   `map.cpu.personalities.incumbent.campaignWeight`, and `map.homes.incumbentBranches` 2 → 1 (U2, above). Targets:
+   no style wins more than 40%; the leader of 2010 wins in less than 60%.
+4. **The startups' reach and market:** `map.reach.branchRadius`, `map.reach.hqRadius` (U2, above),
+   `map.offices.openSalaryYears`, `map.offices.rentSalaryYears`, `map.market.newUsersScale`. Targets: the bot wins 15
+   to 35%, goes public in 40 to 80%, ends early in 10 to 30%.
+   **Then one more full run with the pilots,** as after lever 2, logged the same way, before Done when's batches.
 
 After each adopted change, run the checks: `src/map/config.units.test.ts`'s list of changed `units` numbers gains a
-line for each tuned one, and Departure 2's step is taken again if `src/state/mapStore.fullCareer.test.ts` fails on its
-seeds. The race, the career and the map with teams off (with Task 11's `set=`s) stay as The checks say.
+line for each tuned one; Task 5's Step 5 is taken again (the scan, the two constants, their comments) if
+`src/state/mapStore.fullCareer.test.ts` fails on its seeds; and U2's expectation follows its number. The race, the
+career and the map with teams off (with Task 11's `set=`s) stay as The checks say.
 
 **Done when:**
 - `npm run sim:map -- strict=1 seed=<s>` exits 0 for each of seeds 1, 100001, 110001, 120001 and 130001, at 1,000
-  careers with the pilots (seven batches each; run them side by side, one process each).
+  careers with the pilots (seven batches each), run as the final Done when gives them: four processes at once with
+  the 5,000-career run, nothing else running.
 - `npm run sim:map -- games=5000 seed=200001` flags no pilot, and the never-hires pilot holds the band (its line
   reads PASS).
 - The tuning log holds every trial, the five batches' Targets blocks, and what the balance rests on.
 - The checks, the guard, and every browser check pass.
 
 - [ ] **Step 1: Measure** (lever 1) and log it.
-- [ ] **Step 2: Tune levers 2 to 4 in order,** a trial at a time, each logged; adopt into `MAP_CAREER.map` only.
-- [ ] **Step 3: Run Done when's batches** and log their Targets blocks under "The five batches".
-- [ ] **Step 4: Commit.**
+- [ ] **Step 2: Tune levers 2 to 4 in order,** a trial at a time, each logged, with the full run after lever 2 and
+  after lever 4; adopt into `MAP_CAREER.map` only.
+- [ ] **Step 3: Run Done when's batches** (about 3 hours: see the final Done when) and log their Targets blocks under
+  "The five batches".
+- [ ] **Step 4: Commit,** with each of the three existing test files only if this task changed it.
 
   ```bash
   git add src/config.ts docs/map-career-rules.md src/map/config.units.test.ts
+  # and, only when changed: src/state/mapStore.fullCareer.test.ts src/ui/map/mapHelp.test.ts src/sim/mapReport.test.ts
   git commit -m "config: the map career tuned with dev teams in play: every target passes on five seed batches, no pilot flagged"
   ```
 
@@ -1465,15 +1651,29 @@ node scripts/map-career-check.mjs --no-build --shots <a folder outside the repos
 node scripts/career-check.mjs --no-build
 node scripts/world-check.mjs --no-build
 node scripts/office-check.mjs --no-build
+# Last, with nothing else running (no browser check, no npm test, the side checkout idle): four processes at once on
+# this 4-core machine. The 5,000-career run and three strict runs start together; the other two strict runs follow
+# as cores come free. Each run writes its own file, and every exit code is kept.
 OUT=<a folder outside the repository>
-for s in 1 100001 110001 120001 130001; do npm run -s sim:map -- strict=1 seed=$s > "$OUT/sim-map-$s.txt" || echo "seed $s failed"; done
-npm run -s sim:map -- games=5000 seed=200001 > "$OUT/sim-map-5000.txt"
+strict() { npm run -s sim:map -- strict=1 seed="$1" > "$OUT/sim-map-$1.txt"; echo "seed $1: exit $?" >> "$OUT/sim-map-exits.txt"; }
+( npm run -s sim:map -- games=5000 seed=200001 > "$OUT/sim-map-5000.txt"; echo "5000 careers: exit $?" >> "$OUT/sim-map-exits.txt" ) &
+( strict 1; strict 120001 ) &
+( strict 100001; strict 130001 ) &
+( strict 110001 ) &
+wait
+cat "$OUT/sim-map-exits.txt"
 ```
 
+Budget about 3 hours for the six simulator runs. A batch of 1,000 map careers takes about four minutes here (24.2 s
+for 100 in the saved Phase 4 baseline), so a strict run of seven batches takes about half an hour, and the
+5,000-career run, one process of seven batches of 5,000, between two and three hours. One after the other they would
+take about five.
+
 Expected: no type errors and no lint output; every test passes, both golden tests included; the guard lists
-`src/ui/map/mapHelp.test.ts` alone (and, under Departure 2, `src/state/mapStore.fullCareer.test.ts`); the three diffs
-print nothing; every browser check exits 0; no strict run fails; the last run flags no pilot and its seventh target
-reads PASS.
+`src/ui/map/mapHelp.test.ts` (one line; two if ruling U2's "3 hexes" moved) and nothing else but, under Departure 2,
+`src/state/mapStore.fullCareer.test.ts` and, under ruling U2, `src/sim/mapReport.test.ts` (one line); the three diffs
+print nothing; every browser check exits 0; `sim-map-exits.txt` holds six lines, each "exit 0"; the 5,000-career run
+flags no pilot and its seventh target reads PASS.
 
 Then the owner's own check, on the preview link (desktop, Career): **hire a dev team in 1990, walk it to a tech
 valley, and see its work in the year's report.**
