@@ -79,12 +79,12 @@ const sweep = (): Year[][] => {
 
 const allTurns = (): Turn[] => sweep().flatMap((career) => career.flatMap((year) => year.turns));
 
-/** Each action of a turn with the state it was taken in. */
-const replayed = (turn: Turn, config: MapCareerConfig = TEAMS_DESIGN): { action: MapAction; before: MapCareerState }[] => {
+/** Each action of a turn of the sweep with the state it was taken in. */
+const replayed = (turn: Turn): { action: MapAction; before: MapCareerState }[] => {
   let now = turn.before;
   return turn.actions.map((action) => {
     const before = now;
-    now = applyAction(now, turn.id, action, turn.seed, config).state;
+    now = applyAction(now, turn.id, action, turn.seed, TEAMS_DESIGN).state;
     return { action, before };
   });
 };
@@ -363,10 +363,10 @@ describe("a bot's turn with dev teams", () => {
         TEAMS,
       );
       for (let seed = 1; seed <= 10; seed++) {
-        const with0 = playCareer(seed, 15, none);
+        const noTeams = playCareer(seed, 15, none);
         const today = playCareer(seed, 15, MAP_TEST);
-        expect(with0.length, `seed ${seed}`).toBe(today.length);
-        with0.forEach((year, at) => {
+        expect(noTeams.length, `seed ${seed}`).toBe(today.length);
+        noTeams.forEach((year, at) => {
           const same = today[at] as Year;
           expect(year.state, `seed ${seed}, year ${at + 1}`).toEqual(same.state);
           expect(year.log, `seed ${seed}, year ${at + 1}`).toEqual(same.log);

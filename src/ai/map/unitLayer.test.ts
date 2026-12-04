@@ -11,6 +11,7 @@ import type { TeamSpec } from "../../map/testKit";
 import type { CityType, MapAction, MapCareerState, TileIndex } from "../../map/types";
 import { unitOf, unitPrice, unitsOf, unitUpkeep, walkCosts } from "../../map/units";
 import { orderRunway } from "./mapLayer";
+import { takeBaselineTurn } from "./takeTurn";
 import { disbandChoice, hireChoice, unitPolicyOf, walkChoice } from "./unitLayer";
 import type { UnitPolicy } from "./unitLayer";
 
@@ -386,9 +387,10 @@ describe("a bot and the fog", () => {
     );
     expect((seen.map.fog[PLAYER] as Uint8Array)[VALLEY]).toBe(1);
     expect((seen.map.fog[PLAYER] as Uint8Array)[boardTile(30)]).toBe(0);
-    // Hidden from it: three of the Incumbent's teams on the tech valley, hired this year; and the Incumbent's HQ city,
-    // which it has never seen, a tech valley too.
-    const hidden = retyped(withTeams(seen, crowd(INCUMBENT, VALLEY, 3)), 2, "techValley");
+    // Hidden from it: three of the Incumbent's teams on the tech valley and a fourth at the Incumbent's HQ, all hired
+    // this year; and that HQ's city, which it has never seen, a tech valley too.
+    const rivals = [...crowd(INCUMBENT, VALLEY, 3), { companyId: INCUMBENT, number: 4, tile: boardTile(30) }];
+    const hidden = retyped(withTeams(seen, rivals), 2, "techValley");
 
     // The walk: toward the tech valley, 47 × 2 + 2 × 0.5 against 49 for staying. Counting the teams there would make
     // it 47 × 1 + 1, and the team would stay.
@@ -397,7 +399,7 @@ describe("a bot and the fog", () => {
     expect(walkChoice(hidden, PLAYER, 1, TEAMS)).toEqual(walk);
     // The hire and the disband, for a runway of 1 year and a line at 1 or at 2 years. The hire leaves (250,000 −
     // 20,000) ÷ (120,000 + 20,000 of rent + 40,000) = 1.28 years, and no order 250,000 ÷ 140,000 = 1.79. With the
-    // upkeep of the three teams out of sight in the burn they would be 0.77 and 0.96.
+    // upkeep of the four teams out of sight in the burn they would be 0.68 and 0.83.
     const careful: UnitPolicy = { most: 2, runway: 1, disbandBelow: 1 };
     expect(hireChoice(seen, PLAYER, careful, TEAMS)).toEqual(hire(3));
     expect(hireChoice(hidden, PLAYER, careful, TEAMS)).toEqual(hire(3));
@@ -405,6 +407,10 @@ describe("a bot and the fog", () => {
     expect(disbandChoice(hidden, PLAYER, careful, TEAMS)).toBeNull();
     expect(disbandChoice(seen, PLAYER, { ...careful, disbandBelow: 2 }, TEAMS)).toEqual(disband(1));
     expect(disbandChoice(hidden, PLAYER, { ...careful, disbandBelow: 2 }, TEAMS)).toEqual(disband(1));
+    // So the baseline bot's whole turn is the same, action for action: its team's walk, then its orders.
+    const turn = takeBaselineTurn(seen, PLAYER, 1, TEAMS);
+    expect(turn.actions[0]).toEqual(walk);
+    expect(takeBaselineTurn(hidden, PLAYER, 1, TEAMS).actions).toEqual(turn.actions);
 
     // The same teams on a tile it has in view do change its choices, so the lines above could have failed: with the
     // tech valley in view the team stays, and with them on the finance hub the hire goes to the HQ (1 × 0.75 against
