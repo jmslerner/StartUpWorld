@@ -29,9 +29,9 @@ const storage = () => {
 
 const MOST_YEARS = MAP_CAREER.game.maxTurns;
 
-/** Seed 4: the baseline's plan lasts to the last year, which ends the career by the turn limit. */
-const TO_THE_LAST_YEAR = 4;
-/** Seed 1: the baseline's plan is fired in 2004. */
+/** Seed 12: the baseline's plan lasts to 2038, the last year, which ends the career by the turn limit. */
+const TO_THE_LAST_YEAR = 12;
+/** Seed 1: the baseline's plan goes bankrupt in 1992. */
 const OUT_EARLY = 1;
 
 /** Plays the career on `seed` to its end and checks it ended cleanly; returns the years played and the end's state. */

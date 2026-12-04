@@ -1,8 +1,9 @@
-// A map bot's whole turn (docs/map-career-rules.md, B14 and ruling 25): the company layer asks the career's planner
-// once, on the state as the move begins; the plan's raise or listing goes first, if the rules allow it; then, for a
-// computer seat, the plan's poach, if the rules allow it and it leaves the style's runway (ruling 28); then the map
-// layer's orders, one at a time until it has none; then the settings, their split fitted to the people left; then
-// endTurn. Every action goes through `applyAction`, so a bot plays by the player's rules.
+// A map bot's whole turn (docs/map-career-rules.md, B14 and rulings 25 and 37): the company layer asks the career's
+// planner once, on the state as the move begins; the plan's raise or listing goes first, if the rules allow it; then,
+// for a computer seat, the plan's poach, if the rules allow it and it leaves the style's runway (ruling 28); then the
+// unit layer's step for its dev teams: its disbands, its hires, and a walk for each team; then the map layer's
+// orders, one at a time until it has none; then the settings, their split fitted to the people left; then endTurn.
+// Every action goes through `applyAction`, so a bot plays by the player's rules.
 
 import { MAP_CAREER } from "../../config";
 import type { MapCareerConfig } from "../../config";
@@ -10,8 +11,11 @@ import { isCpuKind, rulesForTurn } from "../../engine/career";
 import type { Company, CompanyId } from "../../engine/types";
 import { actionBlocker, applyAction } from "../../map/actions";
 import type { MapAction, MapCareerState, MapEvent } from "../../map/types";
+import { unitsOf } from "../../map/units";
 import { companyActions, fittedSettings } from "./companyLayer";
 import { expandChoice, leavesRunway, orderRunway, rivalOrder, scoutChoice } from "./mapLayer";
+import { disbandChoice, hireChoice, unitPolicyOf, walkChoice } from "./unitLayer";
+import type { UnitPolicy } from "./unitLayer";
 
 /** A bot's turn: the state after its endTurn, and every action it took with their events, in order. */
 export interface MapTurn {
@@ -23,13 +27,17 @@ export interface MapTurn {
 const controllerOf = (state: MapCareerState, companyId: CompanyId): Company["controller"] =>
   (state.companies[companyId] as Company).controller;
 
-/** A bot's whole turn with the orders `nextOrder` gives: funding, the plan's poach for a computer seat, orders, settings, endTurn. */
+/**
+ * A bot's whole turn with the orders `nextOrder` gives: funding, the plan's poach for a computer seat, the unit step,
+ * orders, settings, endTurn. The unit step keeps dev teams by `units`: the seat's own policy unless one is given.
+ */
 export const botTurn = (
   state: MapCareerState,
   companyId: CompanyId,
   seed: number,
   config: MapCareerConfig,
   nextOrder: (now: MapCareerState) => MapAction | null,
+  units: UnitPolicy = unitPolicyOf(state, companyId, config),
 ): MapTurn => {
   const { funding, poach, settings } = companyActions(state, companyId, seed, config);
   let now = state;
@@ -47,6 +55,13 @@ export const botTurn = (
   if (poach !== null && isCpuKind(controller) && actionBlocker(now, companyId, poach, config) === null) {
     const runway = orderRunway(now, companyId, rulesForTurn(config, now.turn).poach.cost, 0, config);
     if (leavesRunway(runway, config.map.cpu.personalities[controller].minRunway)) take(poach);
+  }
+  // The unit step (ruling 37): every disband, then every hire, then a walk for each team it then holds, by number.
+  for (let gone = disbandChoice(now, companyId, units, config); gone !== null; gone = disbandChoice(now, companyId, units, config)) take(gone);
+  for (let hire = hireChoice(now, companyId, units, config); hire !== null; hire = hireChoice(now, companyId, units, config)) take(hire);
+  for (const { number } of unitsOf(now.map, companyId)) {
+    const walk = walkChoice(now, companyId, number, config);
+    if (walk !== null) take(walk);
   }
   for (let order = nextOrder(now); order !== null; order = nextOrder(now)) take(order);
   take(fittedSettings(now, companyId, settings, config));
