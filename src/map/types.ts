@@ -32,6 +32,18 @@ export interface Office {
   readonly openedTurn: number;
 }
 
+export type UnitKind = "devTeam";
+
+/** A unit that walks the map (rulings 31 to 36): a dev team, which adds Product work where it stands. */
+export interface MapUnit {
+  readonly kind: UnitKind;
+  readonly companyId: CompanyId;
+  readonly number: number; // the company's lowest free number from 1: "Dev team 2"
+  readonly tile: TileIndex;
+  readonly hiredTurn: number;
+  readonly movesLeft: number; // this year's
+}
+
 /** What the generator measured when it drew the map: how uneven the homes' reach is, how many draws it took. */
 export interface Generated {
   readonly spread: number;
@@ -43,6 +55,7 @@ export interface MapState {
   readonly grid: MapGrid; // fixed for the game
   readonly cities: readonly City[];
   readonly offices: readonly Office[];
+  readonly units: readonly MapUnit[]; // by company id, then number
   readonly tileUsers: readonly Uint32Array[]; // by company id
   readonly tileCarry: Uint32Array; // users waiting to join each tile's next pool
   readonly fog: readonly Uint8Array[]; // by company id
@@ -141,6 +154,7 @@ export interface MapCompanyView {
   readonly fog: Uint8Array;
   readonly cities: readonly City[]; // seen cities only
   readonly offices: readonly Office[]; // offices in seen cities only
+  readonly units: readonly MapUnit[]; // its own, and others' on tiles in its view; by company id, then number
   readonly tileUsers: readonly Uint32Array[]; // by company id; zero on tiles out of view
   readonly ordersLeft: number;
 }

@@ -5,7 +5,7 @@
 
 import { MAP_CAREER } from "../config";
 import type { MapCareerConfig, MapRules } from "../config";
-import { CAREER_DESIGN, MAP_DESIGN } from "../config.design";
+import { CAREER_DESIGN, MAP_CAREER_DESIGN, MAP_DESIGN } from "../config.design";
 import { CAREER_RULES, CAREER_TEST } from "../engine/careerKit";
 import { newGameSetup } from "../ai/names";
 import { CAREER_PITCHES } from "../engine/cast";
@@ -16,7 +16,7 @@ import { applyAction } from "./actions";
 import { CITY_NAMES } from "./cityNames";
 import { demandFor } from "./generate";
 import { buildMapState, createMapCareer } from "./setup";
-import type { City, CityType, MapAction, MapCareerState, MapGrid, MapYearLog, Office, TileIndex } from "./types";
+import type { City, CityType, MapAction, MapCareerState, MapGrid, MapUnit, MapYearLog, Office, TileIndex } from "./types";
 import { resolveYear, startYear } from "./year";
 
 /** The race's design numbers played as a career on the map, with the map's starting values and no random card. */
@@ -138,3 +138,83 @@ export const opening = (): MapCareerState => {
   const state = startYear(createMapCareer(newGameSetup(1, "Check Co", "human", CAREER_PITCHES), 1, MAP_CAREER), 1, MAP_CAREER).state;
   return applyAction(state, state.map.turnOrder[0] as CompanyId, { kind: "endTurn" }, 1, MAP_CAREER).state;
 };
+
+// ── Dev teams ──
+// The design holds `units.cap.max` at 0, which switches dev teams off, so MAP_TEST plays without them. The tests of the
+// teams' rules run on TEAMS, and the careers the bots play with teams on TEAMS_DESIGN: never on MAP_CAREER, whose
+// numbers the tuning moves.
+
+const TEAMS_ON: MapPatch = { units: { cap: { base: 1, perBranch: 1, max: 4 } } };
+
+/** MAP_TEST with dev teams switched on, and nothing else changed. */
+export const TEAMS: MapCareerConfig = withMap(TEAMS_ON);
+
+/** MAP_CAREER_DESIGN with dev teams switched on, and nothing else changed. */
+export const TEAMS_DESIGN: MapCareerConfig = withMap(TEAMS_ON, MAP_CAREER_DESIGN);
+
+/** A dev team to stand on a map: whose it is, its number and its tile. */
+export interface TeamSpec {
+  readonly companyId: CompanyId;
+  readonly number: number;
+  readonly tile: TileIndex;
+  /** Unless given: the `units.moves` of withTeams's config. */
+  readonly movesLeft?: number;
+  /** Unless given: the state's turn. */
+  readonly hiredTurn?: number;
+}
+
+/** The teams added to map.units, kept sorted; the fog left as it is. For tests only. */
+export const withTeams = (state: MapCareerState, teams: readonly TeamSpec[], config: MapCareerConfig = TEAMS): MapCareerState => {
+  const added: MapUnit[] = teams.map(({ companyId, number, tile, movesLeft, hiredTurn }) => ({
+    kind: "devTeam",
+    companyId,
+    number,
+    tile,
+    hiredTurn: hiredTurn ?? state.turn,
+    movesLeft: movesLeft ?? config.map.units.moves,
+  }));
+  const units = [...state.map.units, ...added].sort((a, b) => a.companyId - b.companyId || a.number - b.number);
+  return { ...state, map: { ...state.map, units } };
+};
+
+const BOARD_WIDTH = 36;
+const BOARD_ROW = 12;
+
+/** The tile of teamMap's board at this column, on its cities' row (12) unless another is given. */
+export const boardTile = (col: number, row = BOARD_ROW): TileIndex => row * BOARD_WIDTH + col;
+
+/**
+ * A board like the panels' (src/ui/map/testBoard.ts), built here by handMap and not taken from there (nothing under
+ * src/map may read src/ui): the same homes and finance hub, the tech valley moved to column 13, water at (4, 12) and
+ * hills at (8, 12), by column and row; the year not opened yet (for playYear).
+ *
+ * On row 12 of a 36 × 25 map: city 0 is a consumer metro on column 6, the player's HQ; city 1 a tech valley on column
+ * 13, which the player has not seen; city 2 a consumer metro on column 30, the Incumbent's HQ (seat 3); and city 3 a
+ * finance hub on column 9, the Incumbent's branch unless `incumbentBranch` is false. The player sees columns 2 to 10
+ * of the row and has 3 to 9 in view.
+ */
+export const teamMap = (config: MapCareerConfig = TEAMS, incumbentBranch = true): MapCareerState =>
+  handMap(
+    {
+      width: BOARD_WIDTH,
+      height: 25,
+      cities: [
+        { type: "consumerMetro", col: 6, row: BOARD_ROW },
+        { type: "techValley", col: 13, row: BOARD_ROW },
+        { type: "consumerMetro", col: 30, row: BOARD_ROW },
+        { type: "financeHub", col: 9, row: BOARD_ROW },
+      ],
+      offices: [
+        { companyId: 0, cityId: 0, hq: true },
+        { companyId: 3, cityId: 2, hq: true },
+        ...(incumbentBranch ? [{ companyId: 3, cityId: 3, hq: false }] : []),
+      ],
+      water: [boardTile(4)],
+      hills: [boardTile(8)],
+    },
+    config,
+  );
+
+/** teamMap opened: the player to move. */
+export const teamBoard = (config: MapCareerConfig = TEAMS, incumbentBranch = true): MapCareerState =>
+  opened(teamMap(config, incumbentBranch), 1, config);

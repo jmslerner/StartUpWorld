@@ -1377,15 +1377,48 @@ export interface MapCpuPersonality {
   readonly campaignWeight: number;
   readonly buys: boolean;
   readonly favours: readonly CityType[];
+  /** The most dev teams the style keeps, under the rules' cap too (ruling 37). */
+  readonly maxTeams: number;
 }
 
 export interface MapTargets extends CareerTargets {
   /** The never-expands pilot must win less than this share of the baseline bot's win share. */
   readonly neverExpandsBelow: number;
+  /** The never-hires pilot's win share, as a share of the baseline bot's: from the first to the second (ruling 38). */
+  readonly neverHiresShare: readonly [number, number];
 }
 
 export interface MapSimConfig extends CareerSimConfig {
   readonly targets: MapTargets;
+}
+
+/** A dev team's numbers (docs/map-career-rules.md, rulings 31 to 34). */
+export interface DevTeamRules {
+  /** The price, paid at once: this share of the year's salary. */
+  readonly priceSalaryYears: number;
+  /** The upkeep a year of each team held as the year ends. */
+  readonly upkeepSalaryYears: number;
+  /** Product work a team adds in a year, before its place and its crowd. */
+  readonly work: number;
+  /** Multiplies the work on a city's tile, by the city's type. */
+  readonly talent: Readonly<Record<CityType, number>>;
+  /** Multiplies the work on a tile with no city. */
+  readonly openGround: number;
+  /** Multiplies the work for 1, 2, 3 … teams of any company on the tile; the last entry for more. */
+  readonly crowding: readonly number[];
+}
+
+/** The units that walk the map (rulings 31 to 36): dev teams. */
+export interface UnitRules {
+  /** The most teams a company holds: `base` + `perBranch` × its branches, never more than `max`. `max` 0: no teams. */
+  readonly cap: { readonly base: number; readonly perBranch: number; readonly max: number };
+  /** A team's moves a year; a whole number. */
+  readonly moves: number;
+  /** What entering hills costs; land costs 1. A whole number, 1 to `moves`. */
+  readonly hillsCost: number;
+  /** The hexes round a team in its company's view. */
+  readonly sight: number;
+  readonly devTeam: DevTeamRules;
 }
 
 /** Every number of the map career's own rules. */
@@ -1407,6 +1440,7 @@ export interface MapRules {
     readonly rentSalaryYears: number; readonly staff: number };
   readonly orders: { readonly base: number; readonly perBranch: number; readonly max: number };
   readonly campaign: { readonly salaryYears: number; readonly pull: number };
+  readonly units: UnitRules;
   readonly market: { readonly newUsersScale: number };
   readonly compute: { readonly firstYear: number; readonly shareByEra: Readonly<Record<string, number>> };
   readonly cpu: { readonly rentYears: number; readonly favour: number;
@@ -1414,9 +1448,13 @@ export interface MapRules {
     readonly campaignGain: number;
     /** A rival scouts while fewer seen cities than this are open to it (ruling 26). */
     readonly scoutBelowCities: number;
+    /** A rival disbands its dev teams while its runway with no order is under this many years (ruling 37). */
+    readonly teamDisbandRunway: number;
     readonly personalities: Readonly<Record<CpuKind, MapCpuPersonality>> };
   readonly baseline: { readonly minRunway: number; readonly minWorkers: number; readonly scouts: boolean;
-    readonly campaigns: boolean; readonly poaches: boolean; readonly buys: boolean };
+    readonly campaigns: boolean; readonly poaches: boolean; readonly buys: boolean;
+    /** The most dev teams the baseline bot keeps, and the fewest years of runway a hire may leave it (ruling 37). */
+    readonly maxTeams: number; readonly teamRunway: number };
   readonly sim: MapSimConfig;
 }
 
@@ -1459,6 +1497,20 @@ export const MAP_CAREER: MapCareerConfig = {
     offices: { expansionRange: 10, openSalaryYears: 1, openGrowth: 0.5, rentSalaryYears: 0.5, staff: 1 },
     orders: { base: 3, perBranch: 1, max: 8 },
     campaign: { salaryYears: 0.5, pull: 1.5 },
+    units: {
+      cap: { base: 1, perBranch: 1, max: 4 }, // four at most; MAP_DESIGN holds 0, which switches dev teams off
+      moves: 3,
+      hillsCost: 2,
+      sight: 2,
+      devTeam: {
+        priceSalaryYears: 0.5,
+        upkeepSalaryYears: 1,
+        work: 1,
+        talent: { consumerMetro: 1, techValley: 2, financeHub: 1, universityTown: 1.5, powerTown: 0.75, offshoreHub: 1.25 },
+        openGround: 0.5,
+        crowding: [1, 0.75, 0.6, 0.5],
+      },
+    },
     market: { newUsersScale: 1 },
     compute: { firstYear: 2022, shareByEra: { "winter-ai": 0.2, agents: 0.35, ambient: 0.25 } },
     cpu: {
@@ -1466,13 +1518,14 @@ export const MAP_CAREER: MapCareerConfig = {
       favour: 0.25,
       campaignGain: 0.5,
       scoutBelowCities: 2,
+      teamDisbandRunway: 0.5,
       personalities: {
-        blitzscaler: { expandWeight: 1.5, minRunway: 1, maxBranches: 13, campaignWeight: 0.5, buys: false, favours: ["consumerMetro"] },
-        bootstrapper: { expandWeight: 0.6, minRunway: 3, maxBranches: 3, campaignWeight: 0.5, buys: false, favours: ["universityTown", "powerTown"] },
-        incumbent: { expandWeight: 1, minRunway: 1.5, maxBranches: 13, campaignWeight: 1.5, buys: true, favours: ["financeHub", "techValley"] },
+        blitzscaler: { expandWeight: 1.5, minRunway: 1, maxBranches: 13, campaignWeight: 0.5, buys: false, favours: ["consumerMetro"], maxTeams: 2 },
+        bootstrapper: { expandWeight: 0.6, minRunway: 3, maxBranches: 3, campaignWeight: 0.5, buys: false, favours: ["universityTown", "powerTown"], maxTeams: 2 },
+        incumbent: { expandWeight: 1, minRunway: 1.5, maxBranches: 13, campaignWeight: 1.5, buys: true, favours: ["financeHub", "techValley"], maxTeams: 1 },
       },
     },
-    baseline: { minRunway: 3, minWorkers: 3, scouts: true, campaigns: false, poaches: false, buys: false },
+    baseline: { minRunway: 3, minWorkers: 3, scouts: true, campaigns: false, poaches: false, buys: false, maxTeams: 2, teamRunway: 1.5 },
     sim: {
       careers: 1_000,
       firstSeed: 1,
@@ -1487,6 +1540,7 @@ export const MAP_CAREER: MapCareerConfig = {
         baselineListedShare: [0.4, 0.8],
         leaderHoldsBelow: 0.6,
         neverExpandsBelow: 0.5,
+        neverHiresShare: [0.4, 0.8],
       },
     },
   },

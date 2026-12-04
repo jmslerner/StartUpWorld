@@ -15,6 +15,7 @@ export const mapViewFor = (state: MapCareerState, companyId: CompanyId): MapComp
     fog: fog.slice(),
     cities: map.cities.filter((city) => seen.has(city.id)),
     offices: map.offices.filter((office) => office.companyId === companyId || seen.has(office.cityId)),
+    units: map.units.filter((unit) => unit.companyId === companyId || fog[unit.tile] === 2),
     tileUsers: map.tileUsers.map((row, id) => {
       const shown = row.slice();
       if (id !== companyId) {

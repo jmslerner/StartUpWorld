@@ -57,6 +57,7 @@ export const buildMapState = (
     grid: layout.grid,
     cities: layout.cities.slice(),
     offices: layout.offices.slice(),
+    units: [],
     tileUsers: game.companies.map(() => new Uint32Array(tiles)),
     tileCarry: new Uint32Array(tiles),
     fog: game.companies.map(() => new Uint8Array(tiles)),

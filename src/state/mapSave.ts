@@ -2,9 +2,10 @@
 //
 // The map's state holds typed arrays (terrain, demand, fog, each company's users by tile), which IndexedDB keeps as
 // they are in a structured clone and JSON cannot; so this save has its own store, its own version and its own shape
-// check. A save this build cannot use is refused (null), as the other saves are. Writes go one at a time, in the order
-// they were asked, and a save waiting behind one in flight is replaced by a newer one. Only types come from the map:
-// this module is in the first screen's bundle and must not pull in the map's rules.
+// check. A save this build cannot use is refused (null), as the other saves are; one from before dev teams is migrated
+// as it is read. Writes go one at a time, in the order they were asked, and a save waiting behind one in flight is
+// replaced by a newer one. Only types come from the map: this module is in the first screen's bundle and must not pull
+// in the map's rules.
 
 import { MAP_CAREER, type MapCareerConfig } from "../config";
 import type { GameSetup, Plan } from "../engine/types";
@@ -13,8 +14,15 @@ import { isCareerRecord, type CareerRecord } from "./careerRecord";
 import { PLAYER_ID } from "./player";
 import { isGame, isPlan, isRecord, isTurnLog } from "./shape";
 
-/** Bump whenever the map career's save changes shape, so an older save is refused instead of breaking this build. */
-export const MAP_SAVE_VERSION = 1;
+/**
+ * Bump whenever the map career's save changes shape, so an older save is refused instead of breaking this build.
+ * Version 3 is the first with dev teams; a version 1 save, from before them, is migrated as it is read (ruling 39).
+ * Version 2 is skipped and was never written: two older tests (src/state/mapStore.test.ts, src/state/mapPlay.test.ts)
+ * use it as their save from another version, and it has to stay one.
+ */
+export const MAP_SAVE_VERSION = 3;
+/** The version of the saves made before dev teams: the only other one this build reads. */
+const BEFORE_TEAMS_VERSION = 1;
 export const MAP_DB = "startupworld";
 export const MAP_DB_STORE = "mapCareer";
 export const MAP_SAVE_ID = "current";
@@ -139,7 +147,32 @@ export const indexedDbSaveStore = (factory: IDBFactory | null = typeof indexedDB
 
 const wholeNumber = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value);
 
-/** The map's arrays: the grid's terrain and demand, and per company a fog and a users-by-tile row, all of width × height. */
+/**
+ * The map's dev teams (ruling 39): a list in which each is a dev team of one of the game's companies, with a whole
+ * number of 1 or more that no other team of its company has, on a tile of the grid that is not water, hired in a whole
+ * turn, and with a whole number of moves left, 0 or more.
+ */
+const unitsOk = (units: unknown, companies: number, terrain: Uint8Array): boolean => {
+  if (!Array.isArray(units)) return false;
+  const taken = new Set<string>();
+  for (const unit of units as readonly unknown[]) {
+    if (!isRecord(unit) || unit.kind !== "devTeam") return false;
+    const { companyId, number, tile, hiredTurn, movesLeft } = unit;
+    if (!wholeNumber(companyId) || companyId < 0 || companyId >= companies) return false;
+    if (!wholeNumber(number) || number < 1) return false;
+    const name = `${companyId}:${number}`;
+    if (taken.has(name)) return false;
+    taken.add(name);
+    if (!wholeNumber(tile) || tile < 0 || tile >= terrain.length || terrain[tile] === 0) return false;
+    if (!wholeNumber(hiredTurn) || !wholeNumber(movesLeft) || movesLeft < 0) return false;
+  }
+  return true;
+};
+
+/**
+ * The map's arrays: the grid's terrain and demand, and per company a fog and a users-by-tile row, all of width × height.
+ * Then its dev teams.
+ */
 const mapShapeOk = (map: unknown, companies: number): boolean => {
   if (!isRecord(map) || !isRecord(map.grid)) return false;
   const { width, height, terrain, demand } = map.grid;
@@ -149,11 +182,23 @@ const mapShapeOk = (map: unknown, companies: number): boolean => {
   if (!(demand instanceof Float64Array) || demand.length !== tiles) return false;
   const rows = (value: unknown, type: typeof Uint8Array | typeof Uint32Array): boolean =>
     Array.isArray(value) && value.length === companies && value.every((row) => row instanceof type && row.length === tiles);
-  return rows(map.fog, Uint8Array) && rows(map.tileUsers, Uint32Array);
+  return rows(map.fog, Uint8Array) && rows(map.tileUsers, Uint32Array) && unitsOk(map.units, companies, terrain);
 };
 
-/** The save, or null for another version or a shape this build cannot play. */
-export const parseMapSave = (value: unknown, config: MapCareerConfig = MAP_CAREER): MapSave | null => {
+/**
+ * A save from before dev teams as one of this build's (ruling 39): no team, this build's version, the rest as it was.
+ * Anything else goes on as it is, for the checks to refuse or accept.
+ */
+const migrated = (value: unknown): unknown => {
+  if (!isRecord(value) || value.version !== BEFORE_TEAMS_VERSION) return value;
+  const { state } = value;
+  if (!isRecord(state) || !isRecord(state.map)) return value;
+  return { ...value, version: MAP_SAVE_VERSION, state: { ...state, map: { ...state.map, units: [] } } };
+};
+
+/** The save, or null for another version or a shape this build cannot play. A save from before dev teams is migrated first. */
+export const parseMapSave = (read: unknown, config: MapCareerConfig = MAP_CAREER): MapSave | null => {
+  const value = migrated(read);
   if (!isRecord(value) || value.version !== MAP_SAVE_VERSION) return null;
   if (!wholeNumber(value.seed) || !wholeNumber(value.home)) return null;
   const { setup, state, actions, draft, milestones } = value;

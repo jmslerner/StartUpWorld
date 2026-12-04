@@ -1354,6 +1354,20 @@ export const MAP_DESIGN: MapRules = {
   offices: { expansionRange: 10, openSalaryYears: 1, openGrowth: 0.5, rentSalaryYears: 0.5, staff: 1 },
   orders: { base: 3, perBranch: 1, max: 8 },
   campaign: { salaryYears: 0.5, pull: 1.5 },
+  units: {
+    cap: { base: 1, perBranch: 1, max: 0 }, // 0: no dev teams, so every test on the design's numbers plays without them; the game holds 4
+    moves: 3,
+    hillsCost: 2,
+    sight: 2,
+    devTeam: {
+      priceSalaryYears: 0.5,
+      upkeepSalaryYears: 1,
+      work: 1,
+      talent: { consumerMetro: 1, techValley: 2, financeHub: 1, universityTown: 1.5, powerTown: 0.75, offshoreHub: 1.25 },
+      openGround: 0.5,
+      crowding: [1, 0.75, 0.6, 0.5],
+    },
+  },
   market: { newUsersScale: 1 },
   compute: { firstYear: 2022, shareByEra: { "winter-ai": 0.2, agents: 0.35, ambient: 0.25 } },
   cpu: {
@@ -1361,13 +1375,14 @@ export const MAP_DESIGN: MapRules = {
     favour: 0.25,
     campaignGain: 0.5,
     scoutBelowCities: 2,
+    teamDisbandRunway: 0.5,
     personalities: {
-      blitzscaler: { expandWeight: 1.5, minRunway: 1, maxBranches: 13, campaignWeight: 0.5, buys: false, favours: ["consumerMetro"] },
-      bootstrapper: { expandWeight: 0.6, minRunway: 3, maxBranches: 3, campaignWeight: 0.5, buys: false, favours: ["universityTown", "powerTown"] },
-      incumbent: { expandWeight: 1, minRunway: 1.5, maxBranches: 13, campaignWeight: 1.5, buys: true, favours: ["financeHub", "techValley"] },
+      blitzscaler: { expandWeight: 1.5, minRunway: 1, maxBranches: 13, campaignWeight: 0.5, buys: false, favours: ["consumerMetro"], maxTeams: 2 },
+      bootstrapper: { expandWeight: 0.6, minRunway: 3, maxBranches: 3, campaignWeight: 0.5, buys: false, favours: ["universityTown", "powerTown"], maxTeams: 2 },
+      incumbent: { expandWeight: 1, minRunway: 1.5, maxBranches: 13, campaignWeight: 1.5, buys: true, favours: ["financeHub", "techValley"], maxTeams: 1 },
     },
   },
-  baseline: { minRunway: 3, minWorkers: 3, scouts: true, campaigns: false, poaches: false, buys: false },
+  baseline: { minRunway: 3, minWorkers: 3, scouts: true, campaigns: false, poaches: false, buys: false, maxTeams: 2, teamRunway: 1.5 },
   sim: {
     careers: 1_000,
     firstSeed: 1,
@@ -1382,6 +1397,7 @@ export const MAP_DESIGN: MapRules = {
       baselineListedShare: [0.4, 0.8],
       leaderHoldsBelow: 0.6,
       neverExpandsBelow: 0.5,
+      neverHiresShare: [0.4, 0.8],
     },
   },
 };

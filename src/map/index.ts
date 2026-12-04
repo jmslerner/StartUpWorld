@@ -18,10 +18,12 @@ export type {
   MapSettings,
   MapState,
   MapStep,
+  MapUnit,
   MapYearLog,
   Office,
   Terrain,
   TileIndex,
+  UnitKind,
   YearBook,
 } from "./types";
 export { demandFor, drawMap, generateMap, incumbentBranchCities } from "./generate";
