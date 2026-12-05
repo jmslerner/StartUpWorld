@@ -134,6 +134,9 @@ career was built the same way.
 | 10.2 | **A team's job is product work**: it builds the product faster, and does nothing else | 4 Dec 2026 |
 | 10.3 | **The rivals hire and move teams too, from 1990** | 4 Dec 2026 |
 | 10.4 | **Units first, then tuning**: Phase 2's tuning (its Task 5) runs once, with teams in play, as the last task of Phase 4b (C3) | 4 Dec 2026 |
+| 11 | **Dev teams take ground** (B8, B20). A team becomes "a small office on wheels": it gives its company presence on its own tile and the six round it, even where the company has no office, and adds to an office's presence. It keeps its Product work. This reverses decision 10.2's "and does nothing else": the simulator showed that a team keeps a company alive (it goes under in 24% of careers with teams, 36% without) but does not help it win, and that what wins is ground | 5 Dec 2026 |
+| 12 | **Buyouts are built now** (B11), ahead of the rest of Phase 5. Open question D1.3 is answered: rivals may not buy the player's company in this version, so A2 #8 stands | 5 Dec 2026 |
+| 13 | **Harden what is live**: the full tuning on the full set of runs, the whole-branch review that was skipped, and polish (a van you can see; a team's upkeep shown exactly). New features are built with checks only and no reviewer on each task; one review of the whole branch, once, in the hardening. For this build that reverses the reviewer on each task that "Which way to run it" recommends | 5 Dec 2026 |
 
 **The calls approved with decision 10** (4 Dec 2026):
 
@@ -147,6 +150,27 @@ career was built the same way.
   are not a must.
 - The off switch: `map.units.cap.max` is 0 in `MAP_DESIGN` and 4 in `MAP_CAREER`. Every test on the design's numbers
   plays with no team, and `set=map.units.cap.max=0` replays the game as it was before teams.
+
+**The calls told to the owner with decisions 11 to 13** (5 Dec 2026). Each is reversible in a number or a few lines;
+the owner was asked to say if any should change. The last one was added as the build plan was written, and is still
+the owner's to confirm.
+
+- A takeover is answered at once and carried out as the year closes; no bid is made in the last year (B11).
+- A bought rival's dev teams become the buyer's, up to the buyer's cap counted with its new branches; the rest
+  disband.
+- A rival's "runway under a year" is shown as "short of cash", though its cash stays private.
+- One bid a company a year; the first accepted bid holds, and nobody outbids.
+- A company cannot be bought before it has closed a year. Rivals' bids are told to the player wherever they happen.
+  The buyer does not inherit the bought company's view of the map.
+- A team's presence counts for winning users only: scouting, where a branch may open, where a company may poach,
+  private candidates and a city's bonus still need an office.
+- The map's nearest zoom becomes about 8 times, so that a van reads as a van.
+- Three more off switches, as decision 10's: `map.reach.teamPresence`, `map.cpu.teamGround` and
+  `map.buyout.perYear` are 0 in `MAP_DESIGN`. With the three at 0 the map simulator prints the baseline saved on
+  5 Dec 2026, line for line.
+- A buyout's price is never less than a year of the bought company's payroll (B11): a company with no users is worth
+  $0 by the career's valuation, and would otherwise cost nothing. `map.buyout.floorSalaryYears` at 0 gives B11's
+  price as first written.
 
 ### A2. Assumptions this plan makes
 
@@ -175,7 +199,8 @@ These are flagged for the owner. The agent builds on them unless the owner says 
    companies, and its agent stories fit only from 2027. Before 2022, the career's era decks and dated cards serve every
    company, as now.
 8. **The pack's cast appear by name in the event text only.** Executive seats as a game mechanic stay open (question
-   2). In v1, rivals do not bid for the player's company (question 3).
+   2). In v1, rivals do not bid for the player's company (question 3). *Decided 5 Dec 2026 (A1, decision 12): this
+   stands.*
 
 ---
 
@@ -196,7 +221,8 @@ recorded in `docs/career-rules.md`. "Salary" means the year's salary per person.
    - From 2022 a story event may come to the player (B13, Phase 5).
 2. **The player's turn.** Actions take effect at once, in the order given (B7). `endTurn` passes the move.
 3. **Each rival's turn**, in order. A rival sees the board as it stands, including the player's actions, through the
-   same fog and public facts (B5), and acts under the same rules.
+   same fog and public facts (B5), and acts under the same rules. A rival that has agreed to be bought this year gives
+   no order (B11).
 4. **The year resolves** (`endYear`) through the career's fourteen steps, with these changes:
 
    | Step | In the map career |
@@ -204,11 +230,11 @@ recorded in `docs/career-rules.md`. "Salary" means the year's salary per person.
    | 1. Plans checked | The settings are checked as the career checks a plan, with branch staff (B6) taken off the people available. Marketing is cut to the cash in hand when the company ended its turn, rounded down to the marketing step: the career's ruling 23, read at End Turn. |
    | 3. Raise | Nothing closes here. A raise or a listing closed when it was taken (B7). |
    | 4. Work | A tech valley office adds its bonus (B4). Each dev team then adds its work where it stands (B20). |
-   | 6. Market | Split tile by tile (B8). |
+   | 6. Market | Split tile by tile (B8). A company's presence on a tile is its offices' plus its dev teams' (decision 11). |
    | 7. Poaching | None at this step. Each poach resolved when it was ordered. |
    | 8. Hiring | Private candidates first, then the shared pool as in the career (B9). |
    | 9. Revenue and costs | Rent, compute and the dev teams' upkeep are added (B10). The year's costs include the one-off costs paid during the turn, a dev team's price among them. |
-   | 12. Going out | A company that goes out leaves the map: its offices close, its dev teams go, and its users return to their tiles' pools. |
+   | 12. Going out | A company that goes out leaves the map: its offices close, its dev teams go, and its users return to their tiles' pools. A company that agreed to be bought this year goes out here as acquired, and its buyout closes once the books have: its users, people, cash, offices and dev teams move to the buyer (B11). |
    | 14. Next year | A newcomer taking a seat gets a new home (B6) and no dev team. From Phase 5, research meters fill and callbacks fall due. |
 
 ### B2. The engine contract
@@ -295,7 +321,8 @@ for each office.
 - **Staff.** Each branch takes one person off work, as a raise does. People available for work = headcount − layoffs −
   1 in a year the company raised − branches.
 - **Reach.** The HQ reaches 3 hexes and a branch 2. Presence at distance d is 0.7^d. A company's presence on a tile is
-  the highest over its offices.
+  the highest over its offices. In the market a dev team's presence is added to it (B8, decision 11); everything else
+  that reads reach reads the offices alone.
 - **Closing a branch** is free and refunds nothing. Its person goes back to work next year. Its users stay with the
   company and churn as usual.
 - **Going out.** A company that goes out loses all its offices.
@@ -317,7 +344,7 @@ for each office.
 | `hireUnit` | 1 | 0.5 × salary | a seen city where the company has an office, under its cap (B20) | a dev team stands on the city's tile with the year's moves |
 | `moveUnit` | 0 | none | a seen tile of land or hills, reached over seen ground within the team's moves left (B20) | the team walks there; its sight is in view from now |
 | `disbandUnit` | 0 | none | one of the company's teams | the team goes, and pays no upkeep this year |
-| `buyout` (Phase 5) | 1 | the price (B11) | as B11 says | the board's answer, rolled now |
+| `buyout` | 1 | the price (B11), paid only on a yes | a weakened rival that a computer plays; one bid a year; none in the last year (B11) | the board's answer, rolled now. On a yes the price is paid at once, and the merger is carried out as the year closes |
 | `choose` (Phase 5) | 0 | depends on the choice | a story event is open | its effects, at once |
 | `research` (Phase 5) | 0 | none | a draw is waiting | the card's effect from now on |
 | `endTurn` | 0 | none | always | passes the move |
@@ -340,6 +367,13 @@ lower index.
    and join those tiles' pools.
 4. **The split.** Each tile's pool goes to the launched companies that reach the tile, in proportion to pull ×
    presence. Pull is the race's formula on the year's numbers, × 1.5 on a campaign's tiles.
+   - **Presence is the offices' plus the teams'** (decision 11). A company's presence on a tile is its offices'
+     presence there (B6) plus its dev teams': a team gives 0.5 on the tile it stands on and 0.5 × 0.7 on the six
+     round it, and over a company's teams the highest counts. Nothing caps the sum. A company reaches a tile where
+     that presence is above 0, so a team wins users where its company has no office.
+   - A campaign multiplies the whole presence on the tiles its office reaches, and nothing beyond them.
+   - Users a team won stay with the company when the team walks on, and churn as usual, as B6 has it for a closed
+     branch.
 5. **Unserved users.** A tile that no launched company reaches signs nobody up. Its pool leaves the market, and the
    report counts it as unserved.
 6. **Other moves.** Any other rule that moves users, such as a card or a buyout, moves them on the tiles in proportion.
@@ -372,14 +406,20 @@ lower index.
 ### B11. Poaching and buyouts
 
 - **Poaching** stays (decision 4.3). It is now an order (B7), and it needs a city where both companies have offices.
-- **Buyouts** (Phase 5):
-  - **Who can be bought.** A rival is weakened when any of these holds:
-    - its valuation is at most 0.5 × the buyer's
-    - its runway is under a year
+- **Buyouts** (built in Phase 4c: A1, decision 12):
+  - **Who can be bought.** Only a company a computer plays: nobody can buy the player's company (D1.3). A rival is
+    weakened when any of these holds:
+    - its closing valuation last year is at most 0.5 × the buyer's (and the buyer's is above $0)
+    - its runway is under a year (the bots' runway with no order). Its cash stays private: the panel says it is
+      "short of cash"
     - it has been rescued
-  - **The price** is the target's closing valuation from last year × 1.3, paid from cash in hand.
+  - **Not before it has closed a year,** and not in the game's last year.
+  - **The price** is the target's closing valuation from last year × 1.3, paid from cash in hand, and never less
+    than a year of the target's payroll (1.0 × its head count × the year's salary).
+  - **One bid a company a year.** The first accepted bid holds: nobody else may bid for a company that has said yes.
   - **The board answers at once.** The chance it accepts is 0.5 plus the reasons below, clamped to 0.1 to 0.9. The
-    panel lists the reasons for the player.
+    panel lists the reasons for the player. The roll is keyed by the seed, the year, the buyer and the target, so a
+    reload cannot change it.
 
     | Reason | Change |
     |---|---|
@@ -389,13 +429,19 @@ lower index.
     | a Bootstrapper, unless its runway is under a year | −0.3 |
     | public | −0.2 |
 
-  - **On acceptance** the target goes out, with a new `OutReason`, `"acquired"`:
+  - **On acceptance** the buyer pays the price at once, and the target gives no more orders that year. **The merger
+    is carried out as the year closes:** the target's year is played like any other, then it goes out, with a new
+    `OutReason`, `"acquired"`, and no failure test:
     - its users move to the buyer tile by tile
     - its offices become the buyer's in cities where the buyer has none (its HQ becomes a branch), and the rest close
     - its people join the buyer up to the campus cap, and the rest are freed
     - its cash, if above $0, goes to the buyer
+    - its dev teams become the buyer's up to the buyer's cap, counted with its new branches; the rest disband
+    - the buyer sees its new branches' reach, and takes nothing else of what the target had seen
+  - **A buyer that is itself out as the year closes** takes nothing: the target's users wait on their tiles.
   - **A refused offer** costs the order only.
   - **The seat** is refilled two years later, as in the career.
+  - **Bids are public news:** every company is told of every bid and its answer, wherever it happens.
 
 ### B12. Research (Phase 5)
 
@@ -494,6 +540,10 @@ within these bounds:
   3. **Walk.** Each team with all its moves walks toward the seen city where it would do the most work over the years
      left.
   The baseline bot plays the same step: it holds at most 2 teams, and hires while 1.5 years of runway stay.
+  From decision 11 a place's worth, in the hire and in the walk, is the team's work there plus `cpu.teamGround` (25)
+  × the share of the year's new users its presence would win there, from one market estimate a move. A rival's
+  teams count in it only where the company's own offices reach, so the sight of a rival's team does not turn a team
+  round. At 0 the bots weigh work alone.
 
 | Order | Score |
 |---|---|
@@ -510,9 +560,12 @@ within these bounds:
 | Most branches | 13 | 3 | 13 |
 | Campaign weight | 0.5 | 0.5 | 1.5 |
 | Most dev teams | 2 | 2 | 1 |
-| Buys out (Phase 5) | no | no | yes |
+| Buys out | no | no | yes |
 | Favours | consumer metros | university towns, power towns | finance hubs, tech valleys |
 
+- **The Incumbent's bid** (decision 12). A style that buys lists a bid for each rival the rules let it bid for
+  (B11) whose chance is 0.5 or more and whose price leaves its least runway; the score is the table's. The baseline
+  bot never bids. A rival that has agreed to be bought ends its turn with no order.
 - **Where it runs.** `takeRivalTurn` plays a rival's whole turn: choose, apply, repeat, end turn. The browser runs it in
   a Web Worker (`src/ai/map/worker.ts`). The simulator calls it directly.
 
@@ -534,7 +587,9 @@ The career's rules apply unchanged (C7, C10).
 - **Versions.** A record from another version is not loaded, and the new-game screen says why, as `careerSave.ts`
   does. A record from before dev teams (version 1) is migrated instead (decision 10): it gets an empty list of teams,
   and the career plays on under the new rules, so its rivals may hire teams from its current year. The years it
-  recorded hold no team, and replay as they were.
+  recorded hold no team, and replay as they were. A record from before buyouts (version 3) is migrated too
+  (decision 12): it gains last year's closing valuations, from its last report, and its rivals may bid from its
+  current year.
 - **Mid-turn saves.** A game saved during the rivals' turns resumes at the next mover. The rivals still to move are
   pure functions of the state and the seed, so the year ends the same way (Review Focus 4).
 
@@ -553,23 +608,29 @@ The career's rules apply unchanged (C7, C10).
     each tile.
   - City labels through `labelFollow.ts`, only for cities on screen.
   - Drawing only when something changes, through `FrameLoop`.
-  - The career's isometric `CameraRig`, allowed to zoom further out for a strategic view, and the career's low-poly
-    palette.
+  - The career's isometric `CameraRig`, allowed to zoom further out for a strategic view and, on the map, in to
+    about 8 times, so that a van reads as a van (decision 13), and the career's low-poly palette.
 - **Panels:**
   - **Resource bar:** the career's.
   - **Planning panel:** the career's plan, the orders list with the orders left, and the projected cash at the year's
     end, with a warning below $0. A "Dev teams" group in the orders: how many you hold of how many you may, and their
     upkeep; a row for each team (where it stands, what it works at there, its moves left, and a button that shows it);
     and, for the selected tile, hiring a team, walking each team there, or disbanding one. A blocked button gives the
-    rules' reason; hiring and disbanding ask first.
+    rules' reason; hiring and disbanding ask first. A team's price and upkeep are shown to the half thousand. A "Buy
+    out a rival" group (B11): for each rival, the price, the chance and the reasons that move it, the rules' reason
+    when it cannot be bought, and a question first.
   - **City panel:** type, bonus, demand, private candidates, who is there and your share; the dev teams on the tile
-    (yours, and rivals' you have in view), and what a team works at there ("A dev team here works at × 2").
-  - **Rivals panel:** each rival's public facts and the offices you can see.
+    (yours, and rivals' you have in view), and what a team works at there ("A dev team here works at × 2"); where
+    one of your teams gives you presence, a line that says so.
+  - **Rivals panel:** each rival's public facts and the offices you can see. A bought rival is said to be bought,
+    and by whom.
   - **Year's report:** the career's, plus offices opened and closed, users by city, unserved users, private hires,
-    rent and compute; dev teams hired and disbanded, their upkeep and price, and their share of your Product work.
+    rent and compute; dev teams hired and disbanded, their upkeep and price, their share of your Product work and
+    the users they won you; a buyout's takeover, line by line.
   - **Rivals' moves:** a rival's hire is told only when the city is in your view, and a rival's walk only when it ends
-    in your view.
-  - **Help and tour:** How to play has a "Dev teams" section, and the tour's orders step one sentence on them.
+    in your view. Every bid and its answer is told, wherever it happens.
+  - **Help and tour:** How to play has a "Dev teams" section, which says what ground a team takes, and a "Buying a
+    rival" section; the tour's orders step has one sentence on teams.
   - **Phase 5:** the choice card and the research pick.
 - **Rivals' turns** animate together and can be skipped: offices opening, campaigns pulsing, a poached person leaving.
   The screens stay usable meanwhile, and reduced motion is respected, as in the career.
@@ -579,8 +640,9 @@ The career's rules apply unchanged (C7, C10).
 ### B18. The `MAP_CAREER` config
 
 `MAP_CAREER` is the career's tuned numbers (`CAREER`) plus a `map` block. Tuning the map career changes only its own
-values, never `CAREER`. `MAP_CAREER_DESIGN` freezes the starting values. One of them differs on purpose:
-`units.cap.max` is 0 in `MAP_DESIGN`, the off switch of decision 10, and 4 in `MAP_CAREER`.
+values, never `CAREER`. `MAP_CAREER_DESIGN` freezes the starting values. Four of them differ on purpose, each an
+off switch: `units.cap.max` is 0 in `MAP_DESIGN` and 4 in `MAP_CAREER` (decision 10); `reach.teamPresence` is 0 and
+0.5, and `cpu.teamGround` 0 and 25 (decision 11); `buyout.perYear` is 0 and 1 (decision 12).
 
 ```text
 map.grid         width 36 · height 25 · waterShare 0.25 · hillsShare 0.15 · hillsDemand 0.5
@@ -595,6 +657,7 @@ map.homes        incumbentBranches 2 · minHomeSpacing 6 · fairnessRange 10 · 
                  maxSpread 0.10 · tries 50
 map.fog          startRadius 4 · scoutRange 8 · scoutRadius 3
 map.reach        hqRadius 3 · branchRadius 2 · presenceFalloff 0.7
+                 teamPresence 0.5 (MAP_DESIGN: 0, a team takes no ground) · teamRadius 1 (B8, B20)
 map.offices      expansionRange 10 · openSalaryYears 1.0 · openGrowth 0.5 · rentSalaryYears 0.5 · staff 1
 map.orders       base 3 · perBranch 1 · max 8
 map.campaign     salaryYears 0.5 · pull 1.5
@@ -606,10 +669,12 @@ map.units        cap base 1 · perBranch 1 · max 4 (MAP_DESIGN: max 0, no teams
                           talent consumerMetro 1 · techValley 2 · financeHub 1 · universityTown 1.5 · powerTown 0.75
                                  · offshoreHub 1.25
 map.cpu          for each personality: expandWeight · minRunway · maxBranches · campaignWeight · buys · favours ·
-                 maxTeams (B14) · teamDisbandRunway 0.5
+                 maxTeams (B14) · teamDisbandRunway 0.5 · teamGround 25 (MAP_DESIGN: 0, the bots weigh work alone)
 map.baseline     minRunway 3 · scouts yes · campaigns no · poaches no · buys no · maxTeams 2 · teamRunway 1.5
 map.research     firstAt 10 · growth 1.5 · draw 4 · the deck (B12)                                           Phase 5
-map.buyout       weakRatio 0.5 · weakRunway 1 · premium 1.3 · base 0.5 · min 0.1 · max 0.9 · reasons (B11)   Phase 5
+map.buyout       perYear 1 (MAP_DESIGN: 0, no buyouts) · weakRatio 0.5 · weakRunway 1 · premium 1.3
+                 floorSalaryYears 1 · base 0.5 · min 0.1 · max 0.9 · botYears 3 · botBidAt 0.5
+                 reasons (B11): runway +0.3 · rescued +0.2 · hype +0.1 · bootstrapper −0.3 · public −0.2
 map.story        firstYear 2022 · chance 0.5 · the events (B13)                                              Phase 5
 map.sim          careers 1000 · firstSeed 1 · the career's checkpointYears, overspendYear and loopholeMargin 0.03
                  targets: the career's five, plus neverExpandsBelow 0.5 and neverHiresShare 0.4 to 0.8
@@ -617,18 +682,19 @@ map.sim          careers 1000 · firstSeed 1 · the career's checkpointYears, ov
 
 ### B19. Tiers
 
-- **Core (Phases 1 to 4, and 4b):** the map and its generator, fog, offices and reach, the tile market, hiring by
-  reach, rent and compute, poaching as an order, dev teams (B20), the career's rules, the three personalities, the
-  simulator, the 3D map, the screens and the saves.
-- **Major (Phase 5):** buyouts, research cards, and the 14 events with their choices and callbacks.
+- **Core (Phases 1 to 4, 4b and 4c):** the map and its generator, fog, offices and reach, the tile market, hiring by
+  reach, rent and compute, poaching as an order, dev teams (B20) and the ground they take, buyouts (B11, moved here
+  by decision 12), the career's rules, the three personalities, the simulator, the 3D map, the screens and the saves.
+- **Major (Phase 5):** research cards, and the 14 events with their choices and callbacks.
 - **Minor (Phase 5):** the ticker, the Series A to N lines, the endings, the advisor lines and the office screen.
 
 ### B20. Dev teams (decision 10)
 
 A dev team is a crew of developers a company hires to build its product faster. It walks the map, and as the year ends
-it adds Product work where it stands. Every company may hire teams, the rivals from 1990 as the player does. Every
-number below is a starting value for the tuning (Phase 4b, Task 11); `docs/map-career-rules.md` (rulings 31 to 40)
-records how each point is played.
+it adds Product work where it stands. From decision 11 it also takes ground: it gives its company presence where it
+stands. Every company may hire teams, the rivals from 1990 as the player does. Every number below is a starting value
+for the tuning (Phase 4b, Task 11, and Phase 4c); `docs/map-career-rules.md` (rulings 31 to 44) records how each
+point is played.
 
 - **The model.** A team is `{ kind: "devTeam", companyId, number, tile, hiredTurn, movesLeft }` in `state.map.units`,
   sorted by company, then number. Its number is the company's lowest free number from 1, so the panel can name it
@@ -659,12 +725,19 @@ records how each point is played.
 
   Teams of any company on one tile crowd each other: each works × 1 alone, × 0.75 with two there, × 0.6 with three and
   × 0.5 with four or more. Nobody is locked out. A team works in any city, not only where its company has an office.
+- **Presence** (decision 11). A team is "a small office on wheels": it gives its company presence of 0.5 on the tile
+  it stands on and 0.5 × 0.7 on the six round it, even where the company has no office, and that is added to an
+  office's presence where it has one (B8). Over a company's teams the highest counts on a tile. The presence counts
+  for winning users only: scouting, where a branch may open, where a company may poach, private candidates and a
+  city's bonus still need an office. Users a team won stay with the company when it walks on, and churn as usual.
+  With `reach.teamPresence` at 0 a team gives none, as before decision 11.
 - **Money** (B10). Each team held as the year ends costs 1 × salary a year in upkeep. A team disbanded during the year
   pays none. The price is a one-off cost of the turn.
 - **Disbanding** is free: the team goes, and its upkeep stops.
-- **Going out and newcomers.** A company that goes out loses its teams. A newcomer starts with none.
+- **Going out and newcomers.** A company that goes out loses its teams. A newcomer starts with none. A bought
+  company's teams become its buyer's, up to the buyer's cap (B11).
 - **What a player sees of rivals' teams:** only those on tiles the player has in view now (B5, B17).
-- **The rivals** hire and walk teams in their unit step (B14).
+- **The rivals** hire and walk teams in their unit step (B14), weighing a team's work and the ground it would take.
 - **The save** keeps the teams; a career saved before teams is migrated (B16).
 - **The off switch.** With `units.cap.max` at 0 there are no dev teams in the game: no hire is allowed, and a year
   plays as it did before teams. `MAP_DESIGN` holds 0, so every test on the design's numbers plays with no team.
@@ -693,7 +766,9 @@ src/map/                    the map career's rules: pure, with a test file besid
   project.ts                projectYear (Phase 2)
   replay.ts                 replayMapCareer
   units.ts                  dev teams: walk costs, reach, sight, work, the cap and the prices (Phase 4b, B20)
-  buyout.ts research.ts story.ts                                                        (Phase 5)
+  ground.ts                 a team's presence, a campaign's boost, and the two added to the offices' (Phase 4c, B8)
+  buyout.ts                 who is weakened, the price, the board's chance, the year's deals (Phase 4c, B11)
+  research.ts story.ts                                                                  (Phase 5)
   index.ts                  the public surface
 src/ai/map/                 mapLayer.ts · companyLayer.ts · unitLayer.ts (Phase 4b) · takeTurn.ts · worker.ts
 src/sim/                    runMap.ts · mapReport.ts · mapPilots.ts · careerGolden.test.ts; args.ts accepts mode=map
@@ -844,6 +919,20 @@ export const unitWork: (map: MapState, companyId: CompanyId, config?: MapCareerC
 // src/ai/map/unitLayer.ts
 export interface UnitPolicy { readonly most: number; readonly runway: number | null; readonly disbandBelow: number | null }
 export const unitPolicyOf: (state: MapCareerState, companyId: CompanyId, config: MapCareerConfig) => UnitPolicy;
+
+// Phase 4c, ground and buyouts (B8, B11, B20). The phase plan's Shared contract has every name; these cross phases.
+// src/map/ground.ts
+export interface Ground { readonly office: Float64Array; readonly team: Float64Array; readonly presence: Float64Array;
+  readonly boost: Float64Array }                       // presence = office + team, per tile
+export const groundOf: (map: MapState, companyId: CompanyId, config: MapCareerConfig) => Ground;
+// src/map/types.ts: MapAction gains `| { readonly kind: "buyout"; readonly targetId: CompanyId }`, with the events
+// buyoutWon and buyoutLost; MapState gains `readonly lastValuation: readonly number[]` (by company id); MapLog gains
+// `units.won?` (the users each company's teams won) and `buyouts?` (each deal closed, with what moved).
+// src/engine/types.ts: OutReason gains "acquired". No engine function produces it.
+// src/map/buyout.ts
+export const buyoutPrice: (state: MapCareerState, targetId: CompanyId, config?: MapCareerConfig) => number;
+export const buyoutOdds: (state: MapCareerState, buyerId: CompanyId, targetId: CompanyId, config?: MapCareerConfig) =>
+  { readonly chance: number; readonly reasons: readonly { readonly reason: BuyoutReason; readonly change: number }[] };
 ```
 
 The engine never writes into an array it was given: it copies the array (`slice()`) before writing.
@@ -1079,12 +1168,57 @@ first. It comes ahead of Phase 2's Task 5, which becomes its Task 11.
   each, and `npm run sim:map -- games=5000 seed=200001` flags no pilot and holds the never-hires band.
 - The owner, on a desktop, hires a dev team in 1990, walks it to a tech valley, and sees its work in the year's report.
 
+#### Phase 4c. Teams take ground, buyouts, hardening (Core; A1, decisions 11 to 13)
+
+**Goal:** a dev team takes ground where it stands (B8, B20); a company can buy a weakened rival, and nobody can buy
+the player's (B11); and what is live is hardened: the deferred defects, one review of the whole branch, and the full
+tuning on the full set of runs.
+
+The phase plan is `docs/superpowers/plans/2026-12-05-map-career-ground-and-buyouts.md`. Each task below is one task
+in it, test first, built with checks only (decision 13) until the one review of Task 17.
+
+- [x] **Task 0: Baselines, spec and plan.** The simulator's reports match their saved baselines, and a new one is
+  saved for the map career as it stands; decisions 11 to 13 and rulings 41 to 52 are written.
+- [ ] **Task 1: A nearer camera for the map,** so that a van reads as a van.
+- [ ] **Task 2: A dev team's price and upkeep shown exactly.**
+- [ ] **Task 3: The ground's numbers and arithmetic** (`src/map/ground.ts`), switched off in `MAP_DESIGN`.
+- [ ] **Task 4: The year, the projection and the log.** A tile's pool split by the offices' presence plus the
+  teams'; the users teams won in the log.
+- [ ] **Task 5: The bots value ground** beside a team's work.
+- [ ] **Task 6: The simulator.** The users teams won at each checkpoint; one pilot played alone.
+- [ ] **Task 7: The ground in the panels' words.**
+- [ ] **Task 8: The browser check's run on a team's ground.**
+- [ ] **Task 9: Buyouts' numbers, types and pure module** (`src/map/buyout.ts`), and the `"acquired"` reason.
+- [ ] **Task 10: The buyout order.**
+- [ ] **Task 11: The merger as the year closes, and the save's version 4.**
+- [ ] **Task 12: The Incumbent's bids, the buy pilot and the simulator.**
+- [ ] **Task 13: Buyouts in the panels' words.**
+- [ ] **Task 14: The screen, and the browser check's run on a buyout.**
+- [ ] **Task 15: The deferred defects worth fixing.**
+- [ ] **Task 16: Measure,** before the tuning.
+- [ ] **Task 17: The one whole-branch review, and its fix wave.**
+- [ ] **Task 18: Tune.** Numbers only, each change logged.
+- [ ] **Task 19: Done when.**
+
+**Done when:**
+
+- `npm test` passes. The only existing test files edited are the ones the phase plan lists.
+- `npm run sim` and `npm run sim:career` print the reports saved in Phase 1, timings aside. With the three new
+  switches off, `npm run sim:map -- games=100` prints the report saved on 5 Dec 2026; with teams off as well,
+  Phase 4's.
+- Every browser check passes, with `map-career-check`'s runs on a team's ground and on a buyout.
+- `npm run sim:map -- strict=1` passes every target on seeds 1, 100001, 110001, 120001 and 130001, at 1,000 careers
+  each, and on 5,000 careers from seed 200001 no pilot is flagged and the never-hires band holds.
+- The owner, on a desktop, walks a team beyond an office's reach and sees the users it won in a year's report; and
+  bids for a weakened rival, and sees it become the company's as the year closes.
+
 #### Phase 5. Content (Major, then Minor)
 
 **Goal:** the Major tier, then the Minor tier, each built engine first, then the simulator, then the screens.
 
-- [ ] **Task 1: Buyouts** (B11). `buyout.ts`, the `"acquired"` reason, the board's reasons listed in the panel, the
-  Incumbent's bids, and a "buys whenever it can" pilot. Tests:
+- [ ] **Task 1: Buyouts** (B11). *Moved to Phase 4c by decision 12 (5 Dec 2026): built there as its Tasks 9 to 14,
+  which carry these four tests; nothing of it is left for this phase.* `buyout.ts`, the `"acquired"` reason, the
+  board's reasons listed in the panel, the Incumbent's bids, and a "buys whenever it can" pilot. Tests:
   - Each acceptance reason changes the chance as B11 says.
   - A refused offer costs only the order.
   - A merger moves users, offices, people and cash as B11 says.
@@ -1130,7 +1264,8 @@ As the project asks: say how to run it, show the balance report, list every numb
 1. **Market dominance.** Should holding half of all users for four years be a second way to win, as Phase 0 proposed?
    It changes the career's rule, so it waits for your call.
 2. **Executive seats.** Should the pack's five cast members get executive seats, filled by your own hires?
-3. **Buyouts of the player.** May rivals buy your company out, and if so, when?
+3. **Buyouts of the player.** *Decided 5 Dec 2026 (A1, decision 12): no. Rivals may not buy your company in this
+   version.* May rivals buy your company out, and if so, when?
 4. **Map size.** How big should the map be, and how many cities, once you have played it? It starts at 36 × 25 with 14
    cities.
 5. **Choosing a home.** *Decided 3 Dec 2026 (A1, decision 7): yes, from the few cities near a random start.* Should you pick your home city after seeing the map, as Offworld Trading Company lets players
