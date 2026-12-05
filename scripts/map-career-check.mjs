@@ -28,7 +28,13 @@
  *      the rivals' vans and marks only on tiles in view, a new year's reach, "Show" bringing the team back onto the
  *      canvas from a far corner, and no reach while the rivals' strip is up; then a save from before dev teams
  *      (rewriteSave), resumed with no team and saved again as this build's, and the van from as near as the camera
- *      goes, the map drawn MAP_ZOOM_MAX times as large as in the frame the career opened on.
+ *      goes, the map drawn MAP_ZOOM_MAX times as large as in the frame the career opened on;
+ *   9. dev teams take ground: a career from the first candidate, a hire at the headquarters and a walk to the farthest tile
+ *      in reach in 1990, the City panel's "Your dev team gives you presence here." on the team's tile and every tile of the
+ *      ground in view; then years, the rivals' strip skipped and each report closed, until a report says "Dev teams won
+ *      you N users." (a company wins users only once its product has launched, in the year it launches or after, so
+ *      1990's own report may be the one: eight years at most, and the next of seeds 1 to 20 when the player goes out
+ *      first or no report comes), with that report and the map with the team's tile selected in a screenshot each.
  *
  * A known limitation, left for the owner: a reload in the moment between End and the save that holds it (an IndexedDB
  * write, a few ms) loses the End with the page, as any unload before a write does; the save is then the year as it was
@@ -84,6 +90,12 @@ const RIVAL_MS = 200;
 const SETTLE_MS = 600;
 /** src/config.ts, MAP_CAREER.map.units.moves: the hexes a dev team walks in a year. */
 const TEAM_MOVES = 3;
+/** Run 9: the most years it ends, from the first, looking for a report that counts the users a dev team won. */
+const GROUND_YEARS_MOST = 8;
+/** src/ui/map/mapCity.ts, GROUND_WORDS: the City panel's line on a tile where the player's dev team gives it presence. */
+const GROUND_WORDS = "Your dev team gives you presence here.";
+/** src/ui/map/mapYear.ts: the year's report's line for the users the teams won, up to the count. */
+const WON_WORDS = "Dev teams won you ";
 /** The most draw calls of a career's map at rest with a tile selected and a van on it: map-check's 19, and the ring's 2. */
 const TEAM_DRAW_CALLS_MOST = 21;
 /** The map is at rest once no frame is drawn for this long, in ms. */
@@ -98,8 +110,9 @@ const MAP_ZOOM_MAX = 8;
  */
 const ZOOM_WHEELS = 7;
 /**
- * The seeds runs 2 and 8 try, in order: run 2 for one with a city to open an office in during 1990, run 8 for one that
- * leaves a rival's dev team out of the player's view in 1991.
+ * The seeds runs 2, 8 and 9 try, in order: run 2 for one with a city to open an office in during 1990, run 8 for one that
+ * leaves a rival's dev team out of the player's view in 1991, run 9 for one whose player is still in the game when a
+ * report first counts the users a team won.
  */
 const SEEDS = Array.from({ length: 20 }, (_, i) => i + 1);
 const RACE_SEED = "20417";
@@ -1556,6 +1569,111 @@ const teamsRun = async (browser) => {
   return `${onTheMap}; ${oldSave}`;
 };
 
+/**
+ * Run 9 on one seed, on a page of its own: the first candidate, in 1990 a hire at the headquarters and a walk to the
+ * farthest tile in reach, the City panel and the ground there; then years until a report counts the users the teams won.
+ * Answers `{ gaveWay }`, in words, when the seed cannot carry the run (the player goes out first, or no report counts
+ * them within GROUND_YEARS_MOST years); otherwise what the run found.
+ */
+const groundOnSeed = async (browser, seed) => {
+  const { context, page, bad, urls } = await freshPage(browser);
+  // A page that gives way is closed at once; the one that carries the run through, or stops it, stays for the report.
+  let keep = true;
+  try {
+    const on = `seed ${seed}`;
+    await beginChoice(page, seed);
+    await chooseFromList(page);
+    await mapRunning(page);
+    const home = await probe(page, "hq");
+    const hqTile = await probe(page, "cityTile", home);
+    must(hqTile !== null, `${on}: the headquarters' city, ${home}, has no tile`);
+
+    // 1990: a hire at the headquarters, then a walk to the farthest tile in reach, as run 8 takes them.
+    await clickTile(page, hqTile);
+    await giveOrder(page, /^Hire a dev team here/);
+    await page.waitForFunction(() => window.__mapCareer.units().length === 1, null, { timeout: 5000 }).catch(() => undefined);
+    const hired = await probe(page, "units");
+    check(same(hired, [{ number: 1, tile: hqTile, movesLeft: TEAM_MOVES }]), `${on}: after the hire units() is ${JSON.stringify(hired)}, not Dev team 1 on tile ${hqTile} with ${TEAM_MOVES} moves`);
+    const far = await probe(page, "farthest", 1);
+    must(far !== null, `${on}: Dev team 1 can walk nowhere from the headquarters`);
+    await columnToTop(page);
+    await clickTile(page, far);
+    const walk = ordersPanel(page).getByRole("button", { name: /^Move Dev team 1 here/ });
+    await walk.waitFor({ timeout: 5000 });
+    const walkWords = (await walk.locator("span").first().innerText()).trim();
+    must(await walk.isEnabled(), `${on}: "${walkWords}" is blocked: ${await walk.getAttribute("title")}`);
+    await walk.click();
+    await page.waitForFunction((tile) => window.__mapCareer.units().some((unit) => unit.tile === tile), far, { timeout: 5000 }).catch(() => undefined);
+    const walked = await probe(page, "units");
+    check(walked.length === 1 && walked[0].tile === far, `${on}: after "${walkWords}" units() is ${JSON.stringify(walked)}, not Dev team 1 on tile ${far}`);
+
+    // The team's tile is still the one selected: the City panel speaks of the ground there, and the ground is in view.
+    await showTab(page, "City");
+    const tileWords = await page.locator('section[aria-label="Selected tile"]').textContent();
+    check(tileWords.includes(GROUND_WORDS), `${on}: the City panel does not say "${GROUND_WORDS}" on the team's tile: ${JSON.stringify(tileWords)}`);
+    await showTab(page, "Plan");
+    const ground = await probe(page, "groundTiles");
+    check(ground.includes(far), `${on}: groundTiles() is ${JSON.stringify(ground)}, which does not hold the team's tile, ${far}`);
+    const unseen = await notInView(page, ground);
+    check(ground.length > 0 && unseen.length === 0, `${on}: of the ${ground.length} tiles of the ground, ${unseen.length} are not in view: ${unseen.join(", ")}`);
+
+    // Years with no orders, until a report counts what the teams won: a company wins users only once its product has
+    // launched, in the year it launches or after, so 1990's own report may already count them.
+    for (let year = FIRST_YEAR; year < FIRST_YEAR + GROUND_YEARS_MOST; year++) {
+      await endButton(page, year).waitFor({ timeout: 15000 });
+      const report = await endYear(page, year);
+      const close = (await report.getByRole("button", { name: /^(Plan \d{4}|See how it ended)$/ }).innerText()).trim();
+      if (close === "See how it ended") {
+        consoleClean(bad);
+        keep = false;
+        return { gaveWay: `the player goes out in ${year}` };
+      }
+      const won = await probe(page, "teamsWon");
+      if (won !== null && won > 0) {
+        // The report, before it is closed.
+        check((await report.textContent()).includes(WON_WORDS), `${on}: ${year}'s report has no "${WON_WORDS}" though the probe counts ${won} users won by the teams`);
+        await page.waitForTimeout(300);
+        await shot(page, "map-career-ground-report-1280x800.png");
+        await closeDialog(page, close);
+        await endButton(page, year + 1).waitFor({ timeout: 15000 });
+        // The map with the team's tile selected.
+        await mapRunning(page);
+        await clickTile(page, far);
+        await showTab(page, "City");
+        await page.waitForTimeout(500);
+        await shot(page, "map-career-ground-1280x800.png");
+        noLabEntry(urls);
+        consoleClean(bad);
+        return { year, won, tile: far, ground: ground.length };
+      }
+      await closeDialog(page, close);
+    }
+    consoleClean(bad);
+    keep = false;
+    return { gaveWay: `no report counts users the teams won in ${GROUND_YEARS_MOST} years` };
+  } finally {
+    if (keep) leftOpen.push(context);
+    else await context.close().catch(() => undefined);
+  }
+};
+
+/** 9. Dev teams take ground. */
+const groundRun = async (browser) => {
+  const gaveWay = [];
+  let found = null;
+  for (const each of SEEDS) {
+    const result = await groundOnSeed(browser, each);
+    if (result.gaveWay === undefined) {
+      found = { seed: each, ...result };
+      break;
+    }
+    gaveWay.push(`seed ${each}: ${result.gaveWay}`);
+  }
+  must(found !== null, `no seed of ${SEEDS[0]} to ${SEEDS[SEEDS.length - 1]} carries the run through: ${gaveWay.join("; ")}`);
+  if (found.seed !== 1) console.log(`  run 9 plays seed ${found.seed}: ${gaveWay.join("; ")}`);
+  return `seed ${found.seed}: Dev team 1 walked to tile ${found.tile}, ${found.ground} tiles of ground all in view; ${found.year}'s report counts ${found.won} users won by the teams`;
+};
+
 // ---------------------------------------------------------------------------------------------------------------
 
 const RUNS = [
@@ -1567,6 +1685,7 @@ const RUNS = [
   [6, "The race", raceRun],
   [7, "A phone and a machine without WebGL", phoneRun],
   [8, "Dev teams", teamsRun],
+  [9, "Dev teams take ground", groundRun],
 ];
 
 const main = async () => {
