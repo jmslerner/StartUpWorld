@@ -44,7 +44,8 @@ command below that says `<BASE>` means that hash.
   you need. Put this rule in the brief of every subagent that may look at that file.
 - **Test first.** Each task begins with its failing tests. New behaviour goes in new test files, named
   `<module>.ground.test.ts` (Part A) and `<module>.buyout.test.ts` (Part B) beside the module; a new module's own
-  tests are `<module>.test.ts`.
+  tests are `<module>.test.ts`. Vitest stops a test after 5 s: a test that plays careers or years gives itself a
+  timeout, as the older ones do (`, 60_000`), and a careers test of 8 or 20 seeds is sized to stay well under it.
 - **Older test files: only these, each only as said.** "Older" means every test file that exists at `<BASE>`.
   - `src/state/mapStore.fullCareer.test.ts`: the two seed constants `TO_THE_LAST_YEAR` and `OUT_EARLY` and their
     one-line comments, in a task that changes how the shipped game plays (Tasks 4, 5, 12, 15, 17 and 18), by the
@@ -101,10 +102,11 @@ command below that says `<BASE>` means that hash.
   commits between them, and after each move runs the checks and the guard on the receiving checkout before the next
   task starts there. Never touch the checkout you were not given.
   - **The browser lock.** Browser checks time each rival's move against 200 ms and time frames, and their ports are
-    fixed (4179, 4180, 4181, 4183, 4184). They run in the main checkout only, under the lock file
-    `/tmp/claude-0/-home-user-StartUpWorld/09bcf54c-d5eb-5be8-9cc8-36b8ff79ebf3/scratchpad/browser.lock` (The
-    checks). Task 1's brief was written before this plan and runs its browser steps where it is built: it takes
-    the same lock. Before `npm test` or a simulator run, in either checkout, wait while the lock file exists.
+    fixed (4179, 4180, 4181, 4183, 4184). They run in the main checkout only, under the lock file whose full path
+    is the one line of `/home/user/StartUpWorld/.superpowers/sdd/2026-12-05-map-career-ground-and-buyouts/browser-lock`
+    (The checks; the file is in neither checkout's git tree, and either checkout reads it by that path). Task 1's
+    brief was written before this plan and runs its browser steps where it is built: it takes the same lock. Before
+    `npm test` or a simulator run, in either checkout, wait while the lock file exists.
   - **One simulator process at a time,** but for the final batches of Task 19, which run alone on the machine.
   - **Browsers.** Playwright's Chromium is installed (`createRequire(import.meta.url)("playwright")`); never install
     browsers. Kill every server you start. Screenshots go outside the repository.
@@ -117,7 +119,7 @@ command below that says `<BASE>` means that hash.
 Each task says which of these it runs. `LOCK` is the browser lock of the Global Constraints:
 
 ```bash
-LOCK=/tmp/claude-0/-home-user-StartUpWorld/09bcf54c-d5eb-5be8-9cc8-36b8ff79ebf3/scratchpad/browser.lock
+LOCK=$(cat /home/user/StartUpWorld/.superpowers/sdd/2026-12-05-map-career-ground-and-buyouts/browser-lock)
 ```
 
 **Every task, before its commit:**
@@ -176,7 +178,8 @@ diff <(npm run -s sim:map -- games=100 set=map.units.cap.max=0 set=map.market.ne
 Expected: no output (five batches, about two minutes). From Task 18 on, a `set=` too for every number the tuning
 changed outside `map.units`, `map.reach.teamPresence`, `map.cpu.teamGround` and `map.buyout`, back to its start.
 
-**The browser** (Tasks 8, 14 and 19; main checkout only, under the lock):
+**The browser** (Tasks 8, 14, 17 and 19; main checkout only, under the lock; Task 1 runs its own steps of it in the
+side checkout, as the Global Constraints say):
 
 ```bash
 while [ -e "$LOCK" ]; do sleep 10; done
@@ -456,7 +459,8 @@ export const buyerOf: (map: MapState, targetId: CompanyId) => CompanyId | null; 
 
 // ── src/ai/map/unitLayer.ts, takeTurn.ts ───────────────────────────────────────────────── Task 5
 /** What the unit step reads of the market, made once a step; null when ground is not scored
- *  (`cpu.teamGround` or `reach.teamPresence` at 0), and then nothing is estimated. */
+ *  (`cpu.teamGround` or `reach.teamPresence` at 0, or `units.cap.max` at 0: no team can stand), and then nothing is
+ *  estimated, so the run with dev teams off pays for no estimate. */
 export const groundMarket: (state: MapCareerState, companyId: CompanyId, config: MapCareerConfig) => MarketEstimate | null;
 /** The users a team standing on `tile` would win this year, over what the company wins without it. `without`: the
  *  number of the company's team left out of both sides (the one that walks), or null for a new team. */
@@ -478,9 +482,12 @@ export const walkChoice: (state: MapCareerState, companyId: CompanyId, unit: num
 export const buyPilot: MapPilot;                                                                 // Task 12
 // mapReport.ts: batchWords(8) is "eight batches".                                               (Task 12)
 // args.ts: SimArgs gains `readonly pilot?: MapPilotKey`, from `pilot=<name>` (mode=map only).   (Task 6)
-// mapReport.ts: MapPilotRuns.neverExpands becomes optional, for a run of one pilot.            (Task 6)
+// mapReport.ts: MapPilotRuns.neverExpands becomes optional, for a run of one pilot; checkMapTargets' second
+//   parameter then takes `undefined` as well as `null`, since src/sim/mapReport.test.ts:39 hands it
+//   `pilots.neverExpands` and that file may not be edited.                                       (Task 6)
 export type MapPilotKey = "neverExpands" | "alwaysExpands" | "campaigner" | "poacher" | "neverHires" | "alwaysHires"
-  | "buyer";                          // the keys of MAP_PILOT_NAMES; "buyer" from Task 12
+  | "buyer";                          // = keyof typeof MAP_PILOT_NAMES, which args.ts imports (type and keys): "buyer"
+                                      // appears with Task 12's entry and needs no edit of args.ts
 
 // ── src/state ──────────────────────────────────────────────────────────────────────────── Tasks 9, 11 and 13
 // careerRecord.ts: the rivalOut milestone gains `readonly buyer?: string`, and its reason may be "acquired"; the
@@ -756,7 +763,9 @@ Done on 5 Dec 2026 on top of `864d1d6`; its commit is `<BASE>`.
     stand as the two pulls within one user, and seats 1 and 2 hold no user on any of the seven tiles.
   - `"users stay when the team walks on, and churn"`: after the first test's year, the team walks three hexes on in
     1991 and the year is played: the player still holds users on `VALLEY`, fewer than it held, none were won there,
-    and `log.map.units?.won?.[0]` counts only what it won round its new tile.
+    and `log.map.units?.won?.[0]` counts only what it won round its new tile. (`withTeams` leaves the fog as it is,
+    so the ground round `VALLEY` is not seen: the test sets the walk's ground seen by hand, as Task 5's `seen` does,
+    or walks toward the HQ over the ground the start showed, since a walk goes only over seen ground.)
   - `"a company that is not launched wins nothing with a team"`: the first test's board with the player not launched:
     no user of the player's anywhere, `units.won` all 0, and `unserved` as with no team.
   - `"a campaign lifts a team's presence only on that office's tiles"`: the player and the Incumbent launched, the
@@ -770,6 +779,14 @@ Done on 5 Dec 2026 on top of `864d1d6`; its commit is `<BASE>`.
   - `"no count with the ground off, and no block with no team"`: the first test's year on `TEAMS`:
     `"won" in (log.map.units ?? {})` is false and `Object.keys(log.map.units ?? {})` is `["work", "upkeep",
     "hired"]`; a year on `GROUND` with no team has no `units` key.
+  - (Decision 11: "it keeps its Product work") `"a team keeps its Product work: the ground changes none of it"`: the
+    first test's board with the team, played on `GROUND` and on `TEAMS`: `log.map.units.work` and the player's
+    `report.work.product` are the same in both, and `unitWork(map, 0, GROUND)` equals `unitWork(map, 0, TEAMS)`.
+  - (G1: "a team's presence counts for the market only") `"a team gives no reach, no view and no city bonus: only the
+    split reads it"`: the first test's `placed` board against `bare`, on `GROUND`, for the player: `demandReached`,
+    `citiesInRange(map, 0, expansionRange)`, `sharedCities(map, 0, 3)`, `hasBonus` and `bonusFactor` for every bonus
+    (the tech valley holds the team), `privateCandidates(state, 0, GROUND)` and the fog row after `refreshView` are
+    the same with the team as without it; only `groundOf(...).presence` differs.
   - `"users are the tiles' sum, for every company, after each of these years"`.
 
   `src/map/project.ground.test.ts`:
@@ -787,9 +804,13 @@ Done on 5 Dec 2026 on top of `864d1d6`; its commit is `<BASE>`.
     companies placed equals the estimate with none, key for key.
 
   `src/map/ground.fuzz.test.ts` (`fuzzedCareer(seed, config)`, 8 careers):
-  - `"with the ground off, careers are the last build's: state for state and log for log"`: `fuzzedCareer(seed,
-    withMap({ reach: { teamPresence: 0 }, cpu: { teamGround: 0 } }, GROUND_DESIGN))` equals `fuzzedCareer(seed,
-    TEAMS_DESIGN)`, every year.
+  - `"with the ground off, the market is the offices' alone, year after year"`: on `fuzzedCareer(seed,
+    withMap({ reach: { teamPresence: 0 }, cpu: { teamGround: 0 } }, GROUND_DESIGN))`, which is the config of
+    `TEAMS_DESIGN` again, so that comparing its careers with `TEAMS_DESIGN`'s would compare the same code with itself
+    and prove nothing: for each year and each company, `groundOf(played.map, id, config).presence` equals
+    `presenceOf(played.map, id, config)` under `Object.is`, tile by tile, and no log has a `won` key. That the game
+    plays as the last build did is proved by the simulator comparisons of The checks (the race, the career, the new
+    features off, the map with teams off), which run against saved text and not against this code.
   - `"with the ground on: users conserved, users equal the tiles' sum, nothing is NaN"`: on `GROUND_DESIGN`, after
     every year: new + churned + carried = won + unserved; `sum(tileUsers[c]) === companies[c].users`;
     `units.won[c] <= ` the users `c` won that year, and is 0 for a company with no team as the year closed; over all
@@ -833,7 +854,7 @@ is worth. No draw is added. This is the algorithm; the tests cannot pin every ti
 
 ```text
 groundMarket(state, id, config):
-  null when cpu.teamGround <= 0 or reach.teamPresence <= 0            // nothing is estimated
+  null when cpu.teamGround <= 0 or reach.teamPresence <= 0 or units.cap.max <= 0   // nothing is estimated
   office = presenceOf(map, id, config)
   steady = the state with map.units cut to the company's own teams and the rivals' teams on tiles where office > 0
   estimateMarket(steady, id, config)
@@ -898,8 +919,9 @@ worth(tile, crowd, without):
     already takes those pools whole.
   - `"a second team where one stands gains nothing there; the team itself, left out, gains"`: a team on `VALLEY`:
     `groundGain(…, VALLEY, market, null, G)` is 0, and with `without: 1` it is the whole pool.
-  - `"no estimate with a switch off"`: `groundMarket` is null on `GROUND` (the weight is 0) and on
-    `withMap({ reach: { teamPresence: 0 } }, G)`.
+  - `"no estimate with a switch off"`: `groundMarket` is null on `GROUND` (the weight is 0), on
+    `withMap({ reach: { teamPresence: 0 } }, G)` and on `withMap({ units: { cap: { ...G.map.units.cap, max: 0 } } },
+    G)` (no team can stand: the map with teams off, which the checks run, then estimates nothing).
   - `"a rival's team seen only through the company's own team is not in the estimate"`: the Incumbent's team on a
     tile in the sight of the player's team and out of its offices' reach: `groundMarket(…)` equals the one without
     that team; on a tile the player's HQ reaches, `rivalWeight` there is higher with it.
@@ -980,14 +1002,19 @@ worth(tile, crowd, without):
   won that year".
 - **`pilot=<name>`,** for `mode=map` only: the baseline bot's batch and that one pilot's, for the trials of a
   target or a row that one pilot decides. The names are the keys of `MAP_PILOT_NAMES` (`neverExpands`,
-  `alwaysExpands`, `campaigner`, `poacher`, `neverHires`, `alwaysHires`; Task 12 adds `buyer`). `parseSimArgs`
+  `alwaysExpands`, `campaigner`, `poacher`, `neverHires`, `alwaysHires`; Task 12 adds `buyer`), which `args.ts`
+  imports from `mapPilots.ts` (`MapPilotKey` is `keyof typeof MAP_PILOT_NAMES`), so a pilot added there is a name
+  `pilot=` knows. `parseSimArgs`
   refuses a name it does not know with `` `pilot=${value} is not a pilot: use one of ${the keys, comma separated}` ``,
   refuses `pilot=` with another mode as it refuses `pilots=` ("pilot= is for mode=map"), and refuses it beside
   `pilots=` ("pilot= names the one pilot to play: leave pilots= out"). `USAGE` gains `[pilot=name]` after
   `[pilots=0]`. In `scripts/sim.ts` the one batch stands where it stands in a full run: `neverExpands` gives the
   sixth target, `neverHires` the seventh, any other a one-row loophole table; what was not played reads as it does
-  with `pilots=0`. `MapPilotRuns.neverExpands` becomes optional for that. A pilot about dev teams is refused, with
-  a message, when the run's rules allow no team. The rules doc's section says what `pilot=` plays.
+  with `pilots=0`. `MapPilotRuns.neverExpands` becomes optional for that, and so that `src/sim/mapReport.test.ts`
+  (line 39 hands `checkMapTargets` its `pilots.neverExpands`, typed `MapPilotRuns`, and may not be edited) still
+  compiles, `checkMapTargets`'s second parameter becomes `readonly SimMapCareer[] | null | undefined`: `tsc -b` fails
+  on that line otherwise. A pilot about dev teams is refused, with a message, when the run's rules allow no team. The
+  rules doc's section says what `pilot=` plays.
 
 - [ ] **Step 1: Write the tests.**
   - `runMap.ground.test.ts`: `"it records the users the teams won at each checkpoint"` (seed 1 on `GROUND_DESIGN`:
@@ -1008,7 +1035,8 @@ worth(tile, crowd, without):
 - [ ] **Step 3: Implement** as above, and the rules doc's sentence.
 - [ ] **Step 4: Run them, then the checks, the race and the career, the new features off, the map with teams off,
   the guard, and one run with everything on:** `npm run -s sim:map -- games=20`. Expected: PASS; empty diffs;
-  `src/sim/mapReport.units.test.ts` and `src/sim/runMap.units.test.ts` unedited; the run prints the new table.
+  `src/sim/mapReport.test.ts`, `mapReport.units.test.ts` and `runMap.units.test.ts` unedited (the first compiles
+  only with the widened parameter above); the run prints the new table.
 - [ ] **Step 5: The gate before Part B** (the design's second risk). Nothing else running:
   `npm run -s sim:map -- games=1000 seed=1 pilot=neverHires`, then the same with `set=map.reach.teamPresence=1`,
   a team as strong as a branch (about a quarter of an hour each). Report both seventh lines and both Targets
@@ -1227,7 +1255,12 @@ The header comment lists run 9. `README.md`'s row ends "…, a save from before 
   one year played with no order (`playYear(…, {}, 1, config)`), then opened: 1991, the player to move, every
   company's `lastQuarter` set. Seats, as `FOUR_SEATS` has them: 0 the player, 1 a Blitzscaler ("Zipp"), 2 a
   Bootstrapper ("Oakline", with no office and no user), 3 the Incumbent ("Nimbus"). `withValuations` replaces
-  `map.lastValuation`.
+  `map.lastValuation`. `buyoutBoard` cannot call `teamMap`, whose spec lists no office for seat 1: it builds its own
+  `handMap` in `testKit.ts` from the same cities, water and hills (the file's `BOARD_WIDTH` and `BOARD_ROW` are
+  private to it), with seat 1's office added. As such a board plays (checked on `teamMap` with no order), the
+  1991 runways are 3 years or more for every company, so none is short of cash, and the valuations are the player's
+  just over $1M, the Incumbent's about four times that and $0 for seats 1 and 2 (no users): seats 1 and 2 are
+  weakened by valuation, the Incumbent is not. A test that needs another state sets it (`withValuations`, `cashFor`).
 
 - [ ] **Step 1: Write `src/map/buyout.test.ts`,** on `buyoutBoard()`; `rescued(state, id)` and `listed(state, id)`
   are the test file's own patches of a company's `career`; `cashFor(state, id, years)` sets the cash that gives
@@ -1337,8 +1370,11 @@ The header comment lists run 9. `README.md`'s row ends "…, a save from before 
      ${perYear} at most.` ``
   6. `buyerOf(map, target.id)` is not null: `` `${target.name} has already agreed to be bought.` ``
   7. `target.lastQuarter` is null: `` `${target.name} has not closed a year yet.` ``
-  8. `weakenedBy(…)` is empty: `` `${target.name} is not for sale yet: a rival can be bought once it is worth
-     ${Math.round(weakRatio × 100)}% of your company or less, is short of cash, or has been rescued.` ``
+  8. `weakenedBy(…)` is empty: `` `${target.name} is not for sale yet: a rival can be bought once it is short of
+     cash, has been rescued, or, when your company is worth something, is worth ${Math.round(weakRatio × 100)}% of it
+     or less.` `` (The last clause is true to the rule: a buyer that is worth $0 weakens nobody by valuation, so
+     "worth 50% of your company or less" alone would read as met by a rival that is worth $0 too, and then refuse
+     it.)
   Then the cost: `costOf` gives `buyoutPrice`, so the usual last check reads `Not enough cash: it costs $….`
 - `effectOf`: `chance = buyoutOdds(…).chance`; the roll is `nextFloat01(actionSeed(seed, turn, companyId,
   targetId)).value`, accepted when it is under the chance. Not the poach's key (`streamSeed(seed, turn,
@@ -1376,7 +1412,9 @@ The header comment lists run 9. `README.md`'s row ends "…, a save from before 
     set to the config's `maxTurns` by hand); a second bid after a refused one ("One bid a year."); a target another
     company has agreed with ("Zipp has already agreed to be bought."); a target with `lastQuarter` null ("Zipp has
     not closed a year yet."); a target not weakened ("Zipp is not for sale yet: a rival can be bought once it is
-    worth 50% of your company or less, is short of cash, or has been rescued."); cash one dollar under the price
+    short of cash, has been rescued, or, when your company is worth something, is worth 50% of it or less."; as
+    `buyoutBoard()` is played the player is worth over $1M, the Incumbent four times that and seats 1 and 2 $0, so
+    Zipp is weakened by its valuation until the test sets every valuation equal with `withValuations`); cash one dollar under the price
     (`Not enough cash: it costs $….`).
   - `"no buyer may name a player's seat"`: with seat 0 weakened in all three ways and each rival in turn to move
     (`endTurns`), its bid for seat 0 is "That company is not for sale."; the same on a board whose seat 0 is played
@@ -1395,7 +1433,9 @@ The header comment lists run 9. `README.md`'s row ends "…, a save from before 
   `src/ai/map/takeTurn.buyout.test.ts`: `"a company that has agreed to be bought ends its turn and gives no
   order"` (after the player's accepted bid for seat 1 and its `endTurn`, with seat 1 to move: `takeRivalTurn`'s
   actions are `[{ kind: "endTurn" }]`, and its book holds no settings); `"a company nobody bought plays as
-  before"` (seat 3's turn on the same board without the bid equals its turn on `TEAMS`).
+  before"` (seat 3's turn on `buyoutBoard(withMap({ buyout: { botBidAt: 2 } }, BUYOUTS))` equals its turn on
+  `buyoutBoard(TEAMS)`: `botBidAt` 2 is above every chance, so that this stays true after Task 12 lets the Incumbent
+  bid, which it would on `buyoutBoard()` itself, where it may buy Zipp for a year's payroll).
 - [ ] **Step 2: Run them.** `npx vitest run src/map/actions.buyout.test.ts src/ai/map/takeTurn.buyout.test.ts`.
   Expected: FAIL (`buyout` is not an action).
 - [ ] **Step 3: Implement** as above.
@@ -1493,11 +1533,12 @@ nothing for this. With `bids` false the kit plays exactly as it does today, so `
     const target = merged.state.companies[3] as Company;
     expect(target.out).toEqual({ turn: 2, reason: "acquired", users: plain.state.companies[3]?.users, headcount: plain.state.companies[3]?.headcount });
     expect(merged.log.career.companies[3]?.out).toBe("acquired");
-    expect(merged.state.map.offices).toEqual([
+    const byPlace = (offices: readonly Office[]): Office[] => [...offices].sort((a, b) => a.companyId - b.companyId || a.cityId - b.cityId);
+    expect(byPlace(merged.state.map.offices)).toEqual([
       { companyId: 0, cityId: 0, hq: true, openedTurn: 1 },
-      { companyId: 1, cityId: 1, hq: true, openedTurn: 1 },
       { companyId: 0, cityId: 2, hq: false, openedTurn: 3 },   // its HQ, now a branch
       { companyId: 0, cityId: 3, hq: false, openedTurn: 3 },
+      { companyId: 1, cityId: 1, hq: true, openedTurn: 1 },
     ]);
     const closed = merged.log.map.buyouts?.[0] as BuyoutClosed;
     expect(closed).toMatchObject({ buyerId: 0, targetId: 3, taken: true, users: target.out?.users, cash: plain.state.companies[3]?.cash, offices: [2, 3], teams: 0 });
@@ -1507,8 +1548,8 @@ nothing for this. With `bids` false the kit plays exactly as it does today, so `
   });
   ```
 
-  (The offices' order in that expectation is the builder's to match to the code: the test compares the list sorted
-  by company, then city.) And these:
+  (The offices are compared sorted, as `byPlace` does: the order of `map.offices` after a merger is the code's to
+  choose. `Office` comes from `src/map`'s index.) And these:
   - `"a buyout's price is not one of the year's costs"` (Phase 5's test): the buyer's `report.costs` and its next
     `lastCosts` are those of the same year without the deal, and its `report.cash.end` is lower by the price.
   - `"an office where the buyer has one already closes"`: seat 1 given a branch in city 3 by hand and bought by the
@@ -1636,7 +1677,8 @@ nothing for this. With `bids` false the kit plays exactly as it does today, so `
   code offers it one).
 - `buyPilot`, "Buys out whenever it can": like the poach pilot, a bid for the rival with the most users among those
   the rules let it bid for (ties: higher quality, lower seat), with no runway asked; then the baseline's orders.
-  `MAP_PILOT_NAMES` gains `buyer`, so `pilot=buyer` (Task 6) plays it alone; `MapPilotKey` gains the key.
+  `MAP_PILOT_NAMES` gains `buyer`, so `pilot=buyer` (Task 6) plays it alone: `parseSimArgs` reads the names from
+  `MAP_PILOT_NAMES` (Task 6), so `args.ts` is not edited here, and `scripts/sim.ts` maps the key to `buyPilot`.
 - `runMapCareer` records `bids` (every `buyoutWon` and `buyoutLost` event in the career's logs) and `buyouts` (for
   each entry of a log's `buyouts` with `taken`: the year, the buyer's controller as the year opened, the users).
 - `scripts/sim.ts`: the pilot's batch last among the loopholes, only when the run's `config.map.buyout.perYear >
@@ -1673,9 +1715,11 @@ nothing for this. With `bids` false the kit plays exactly as it does today, so `
   - `takeTurn.buyout.test.ts` gains (careers of 15 years, seeds 1 to 20, on a config of the test's own if
     `BUYOUTS_DESIGN` gives no bid in them, said in the report): `"every bid in the sweep was allowed, left its
     style its runway and had the chance asked"`; `"the baseline bot never bids"`; `"a turn is the same twice"`;
-    `"careers with buyouts replay from their records"`; `"with the switch off, careers are the last build's, state
-    for state and log for log"` (`withMap({ buyout: { ...BUYOUTS_DESIGN.map.buyout, perYear: 0 } }, BUYOUTS_DESIGN)`
-    against `TEAMS_DESIGN`, 10 seeds of 15 years).
+    `"careers with buyouts replay from their records"`; `"with the switch off, nobody bids"` (10 seeds of 15 years
+    on `withMap({ buyout: { ...BUYOUTS_DESIGN.map.buyout, perYear: 0 } }, BUYOUTS_DESIGN)`, which is `TEAMS_DESIGN`'s
+    config again, so that comparing its careers with `TEAMS_DESIGN`'s would compare the same code with itself: no
+    action of any company is a `buyout`, no event is `buyoutWon` or `buyoutLost`, and no log has a `buyouts` key. That the game plays as the last build did with the
+    switch off is proved by the simulator comparisons of The checks, against saved text).
   - `mapPilots.buyout.test.ts`: `"buys out whenever it can: the rival with the most users the rules allow, then the
     baseline's orders"`; `"with nobody to bid for, it is the baseline"`; `"its career replays"`; `"a pilot plays a
     player's seat only"`.
@@ -1739,8 +1783,16 @@ nothing for this. With `bids` false the kit plays exactly as it does today, so `
   from the standing's `boughtBy`); `EndScreen.tsx:77` (`` `${name}, founded ${year}: ${past} in ${year}.` ``, from
   the gone company's `buyer`); `careerTimeline.ts:78` (bankrupt and fired as today; acquired `` `${name} was bought
   by ${buyer ?? "a rival"}` ``); `viewModel.ts:520` (one more line: `` `${name} was bought out.` ``).
-  `careerEnd.ts`: `GoneCompany` gains `buyer: string | null` and `CareerStanding` gains `boughtBy: string | null`,
-  both from the record.
+  `careerEnd.ts`: `GoneCompany` gains `buyer?: string` and `CareerStanding` gains `boughtBy?: string`, both from the
+  record and present only for a company that was bought: `src/ui/careerEnd.test.ts:76` pins `view.gone` with
+  `toEqual({ name, foundedYear, outYear, reason })`, and a key set to `null` would fail it (decision 2 of "What this
+  plan settles": optional keys keep pinned shapes).
+- **The report's "released" line,** a sixth place keyed on how a company went out (`viewModel.ts:530` and `:564`):
+  `reportView` tells every rival that went out this year as one whose users "are looking for a new product next
+  year" and whose people join the candidates. That is false of a bought rival, whose users and people went to its
+  buyer (and when the buyer went out too, the buyouts' lines of the year's report say what became of them). So
+  `gone` in `reportView` leaves out a company that went out as `"acquired"`; bankrupt and fired rivals read as
+  before. The map career's annual report shows this line (`MapCareerScreen.tsx:362`, through `QuarterReport`).
 - **Orders.** `OrdersView.buyouts`, with `on`: one `BuyoutOption` for each rival in the game, as the poach group
   lists them; the key is absent with the switch off.
   - key `` `buyout:${id}` ``; label `` `Bid for ${name}` ``;
@@ -1771,16 +1823,16 @@ nothing for this. With `bids` false the kit plays exactly as it does today, so `
     too.` `` ("You" for the player).
 - **How to play,** with `on`, a section "Buying a rival" after "Rent and compute"; the Orders section is left
   alone. Every number from the config:
-  `` `You can buy a weakened rival with an order. A rival is weakened when it is worth ${percent(weakRatio)} of
-  your company or less, is short of cash, or has been rescued. The price is ${premium} times what it was worth as
+  `` `You can buy a weakened rival with an order. A rival is weakened when it is short of cash, has been rescued,
+  or, once your company is worth something, is worth ${percent(weakRatio)} of it or less. The price is ${premium} times what it was worth as
   last year closed, and never less than ${years(floorSalaryYears)} of its payroll; it comes from your cash, and is
   not one of the year's costs. Its board answers at once: the chance starts at ${percent(base)}, the order lists
   what moves it, and it is never under ${percent(min)} or over ${percent(max)}. A refusal costs you only the
   order. If the board says yes, the rival gives no more orders, and as the year closes its users become yours tile
   by tile, its offices become your branches in cities where you have none, its people join you while your largest
   office has room, its dev teams join you while you have room for them, and its cash is yours. You may make
-  ${perYear === 1 ? "one bid" : `${perYear} bids`} a year, and none in the last year. Your rivals buy each other
-  the same way, and you are told of every bid. Nobody can buy your company.` ``
+  ${perYear === 1 ? "one bid" : `${perYear} bids`} a year, and none in the last year. A rival may buy another the
+  same way, and you are told of every bid. Nobody can buy your company.` ``
   With `floorSalaryYears` at 0 the clause on the payroll is left out. `MAP_SECTIONS` in `mapHelp.test.ts` gains
   "Buying a rival" last: the one older test line this task changes.
 - **The probe.** `bids()`: for each rival in the game, by seat, `{ id, blocked, price, chance }`; `[]` with the
@@ -1804,12 +1856,15 @@ nothing for this. With `bids` false the kit plays exactly as it does today, so `
   ```
 
   And these:
-  - `outWords.test.ts`: `"who bought the company in each seat"` (`buyersBySeat`: a seat's last `rivalOut` decides;
+  - `outWords.test.ts`: `"who bought the company in each seat"` (`buyersBySeat`, imported from `careerTimeline.ts`: a
+    seat's last `rivalOut` decides;
     a seat whose bought company's place a later newcomer lost to bankruptcy has no entry).
   - `careerEnd.buyout.test.ts` gains: `"the end screen's rivals: a bought one names its buyer, among the standing
     and among the gone"`; `"the timeline says who bought whom"` (`marksOf`: "Zipp was bought by Nimbus", "Zipp was
     bought by you", and "… by a rival" for a milestone with no buyer); `"the year's moves say a rival was bought
     out, and say nothing of a firing"` (`reportView` on a log whose seat-1 report is out as `"acquired"`); `"a
+    bought rival's users and people are not 'released'"` (the same call: `released` is null when the only company
+    out that year is an acquired one, and counts a bankrupt rival's users and people as before); `"a
     record from before buyouts reads as it did"` (bankrupt and fired, word for word).
   - `mapMilestones.test.ts`: `"a bought rival's milestone names its buyer: a rival by name, the player as you"`;
     `"every other milestone is the career's own"`; `"a deal whose buyer went out still names it"`.
@@ -1887,7 +1942,9 @@ nothing for this. With `bids` false the kit plays exactly as it does today, so `
      `lastValuation` out of `state.map` and sets the version to 3 (run 8's call becomes `rewriteSave(page, 1)`);
      reload: the career resumes in 1991, and after one order the save says version 4.
   7. Screenshots of the group and of the report at 1280 × 800 and 1024 × 768; the console clean on every page.
-- The header comment lists run 10; run 8's "saved again as this build's" check reads version 4. `README.md`'s row
+- The header comment lists run 10; run 8's "saved again as this build's" check reads version 4: the script's own
+  `MAP_SAVE_VERSION` (line 74, 3 today) becomes 4, and `BEFORE_TEAMS_VERSION` stays 1; run 3's planted records
+  (version 99, and a malformed version 1) are refused as they were. `README.md`'s row
   ends "…, the ground a team takes, and a buyout from the bid to the takeover."
 
 - [ ] **Step 1: The three components,** then `npx tsc -b && npx eslint . --max-warnings=0 && npm test`.
@@ -2018,14 +2075,15 @@ npm run -s sim:map -- games=1000 seed=1 pilot=buyer                             
   (`<module>.review.test.ts`); the ledger records every finding.
 
 **Interfaces:**
-- Consumes: `git diff adc1d46..HEAD` on `map-career`, with Tasks 1 to 16 in one tree; this plan's Review Focus and
-  the last plan's; rulings 31 to 52.
+- Consumes: `git diff adc1d46..HEAD` on `map-career`, with Tasks 1 to 15 in one tree (Task 16 is measured in the
+  side checkout while this task runs and writes only a log, so the table does not make this task wait for it); this
+  plan's Review Focus and the last plan's; rulings 31 to 52.
 - Produces: the branch reviewed once, and one commit of fixes.
 
 **The review** (decision 13, ruling G3). This is the only task in which reviewers are dispatched. It covers
 everything since the dev teams' work began at `adc1d46`: the last build's Tasks 1 to 12 (its Task 10's browser run,
 the provisional numbers of `34663f7` and the team marks of `c5dfa8d` were never reviewed), and this plan's Tasks 1
-to 16. The controller splits it by lens, each reviewer given the diff's files for its lens, the rulings, and the
+to 15. The controller splits it by lens, each reviewer given the diff's files for its lens, the rulings, and the
 rule on `src/engine/resolveTurn.ts`:
 1. **Rules and determinism:** `src/map`, `src/ai/map`. Each ruling 31 to 52 against the code; purity; replay; every
    roll's key; the fog rule; users equal the tiles' sum on every path of `endYear`.

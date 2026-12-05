@@ -361,8 +361,8 @@ gives no presence), `cpu.teamGround` 0 (the bots weigh work alone) and `buyout.p
     (no such company, the bidder itself, or one that is out); "That company is not for sale." (a seat no computer
     plays); "No bids in the last year."; "One bid a year." (it has made `buyout.perYear` bids this year, won or
     lost); "X has already agreed to be bought."; "X has not closed a year yet."; "X is not for sale yet: a rival can
-    be bought once it is worth N% of your company or less, is short of cash, or has been rescued."; then the price
-    against the cash in hand, as every order's cost is checked. (decision 12, 5 Dec 2026)
+    be bought once it is short of cash, has been rescued, or, when your company is worth something, is worth N% of it
+    or less."; then the price against the cash in hand, as every order's cost is checked. (decision 12, 5 Dec 2026)
 47. **The answer now, the merger as the year closes.** A bid is an order, and the target's board answers at once. The
     chance it accepts is `buyout.base` plus the change of each reason that holds, held between `buyout.min` and
     `buyout.max`: short of cash (its runway under `buyout.weakRunway`); rescued; the buyer's hype above its own; a
@@ -407,8 +407,9 @@ gives no presence), `cpu.teamGround` 0 (the bots weigh work alone) and `buyout.p
 52. **What the player is told.** Every bid is public news: the rivals' moves tell each bid and its answer, wherever it
     happens. A rival's cash stays private: a runway under the line is said as "short of cash", with no amount. The
     reasons that move a board are listed with the bid, in words that name no rival's style, which the game shows
-    only once it is over. A bought rival is said to be bought, and by whom, wherever a company's exit is told.
-    (decision 12 and the calls told with it, 5 Dec 2026)
+    only once it is over. A bought rival is said to be bought, and by whom, wherever a company's exit is told; its
+    users and people are not said to be "set free" as a bankrupt rival's are: they went to its buyer, or, when the
+    buyer went out too, the year's report says so. (decision 12 and the calls told with it, 5 Dec 2026)
 
 ## Numbers added to B18
 
