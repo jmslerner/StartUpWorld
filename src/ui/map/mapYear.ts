@@ -2,12 +2,13 @@
  * The map's lines of the year's report: the player's own offices opened and closed, its users won and lost city by
  * city, what the map cost it, and its dev teams' year. A city is named only if the player has seen it in the board the
  * year left; the users of every other city are counted together under "Elsewhere", so the report names no city the fog
- * hides.
+ * hides. A buyout the year closed is told too, in the player's own words when the player bought, and in one line when a
+ * rival did: companies are named as the board the year left names them, and bids are public.
  */
 import { mapViewFor } from "../../map";
-import type { MapCareerState, MapYearLog } from "../../map";
+import type { BuyoutClosed, MapCareerState, MapYearLog } from "../../map";
 import { PLAYER_ID } from "../../state/player";
-import { count } from "../format";
+import { count, money } from "../format";
 
 /** The player's dev teams in the year: nothing but zeros and no line in a year without one. */
 export interface YearTeams {
@@ -35,7 +36,15 @@ export interface MapYearView {
   /** The year's one-off costs: offices opened and campaigns run. */
   readonly orders: number;
   readonly teams: YearTeams;
+  /** The year's buyouts in words, in the order accepted; absent in a year with none. */
+  readonly buyouts?: readonly string[];
 }
+
+/** What a company is called when the board no longer holds it: a newcomer sits in its seat. */
+const A_RIVAL = "a rival";
+
+/** A company's name as a sentence opens with it: "a rival" with its capital, a name as it is written. */
+const sentence = (company: string): string => (company === A_RIVAL ? "A rival" : company);
 
 export const mapYearView = (after: MapCareerState, log: MapYearLog): MapYearView => {
   const { map } = log;
@@ -43,6 +52,11 @@ export const mapYearView = (after: MapCareerState, log: MapYearLog): MapYearView
   const seen = new Set(view.cities.map((city) => city.id));
   for (const office of view.offices) if (office.companyId === PLAYER_ID) seen.add(office.cityId);
   const name = (id: number): string => after.map.cities[id]?.name ?? "a city";
+  /** A company's name on the board the year left; "a rival" for a seat a newcomer, founded after the year, has taken. */
+  const companyName = (id: number): string => {
+    const company = after.companies[id];
+    return company === undefined || (company.career?.founded ?? 0) > log.career.turn ? A_RIVAL : company.name;
+  };
 
   const offices = (map.events[PLAYER_ID] ?? []).flatMap((event): string[] => {
     if (event.kind === "officeOpened") return [`You opened an office in ${name(event.cityId as number)}.`];
@@ -78,6 +92,26 @@ export const mapYearView = (after: MapCareerState, log: MapYearLog): MapYearView
   // The log counts the users the teams' presence won only with a team's presence above 0, and only in a year with teams.
   const teamWon = map.units?.won?.[PLAYER_ID] ?? 0;
 
+  // A deal the year closed, in words: what the player's bought took line by line, a rival's in one, a deal not taken in one.
+  const buyoutLines = (deal: BuyoutClosed): string[] => {
+    const target = companyName(deal.targetId);
+    const yours = deal.buyerId === PLAYER_ID;
+    const buyer = yours ? "You" : sentence(companyName(deal.buyerId));
+    if (!deal.taken) return [`${buyer} agreed to buy ${target}, then went out of the game itself. ${sentence(target)} is gone too.`];
+    if (!yours) return [`${buyer} bought ${target}.`];
+    return [
+      `You bought ${target} for ${money(deal.price)}.`,
+      `Its ${count(deal.users)} users are yours, tile by tile.`,
+      deal.freed > 0 ? `${deal.people} of its people joined you; ${deal.freed} found no room.` : `${deal.people} of its people joined you.`,
+      ...(deal.offices.length > 0
+        ? [`You gained ${deal.offices.length} ${deal.offices.length === 1 ? "branch" : "branches"}: ${deal.offices.map(name).join(", ")}.`]
+        : []),
+      ...(deal.teams > 0 ? [`${deal.teams} of its dev teams joined you.`] : []),
+      ...(deal.cash > 0 ? [`Its cash, ${money(deal.cash)}, is yours.`] : []),
+    ];
+  };
+  const deals = map.buyouts ?? [];
+
   return {
     offices,
     byCity,
@@ -93,5 +127,6 @@ export const mapYearView = (after: MapCareerState, log: MapYearLog): MapYearView
       work: teamWork > 0 ? `Dev teams did ${teamWork.toFixed(1)} of your ${product.toFixed(1)} Product work.` : null,
       ...(teamWon > 0 ? { ground: `Dev teams won you ${count(teamWon)} ${teamWon === 1 ? "user" : "users"}.` } : {}),
     },
+    ...(deals.length > 0 ? { buyouts: deals.flatMap(buyoutLines) } : {}),
   };
 };

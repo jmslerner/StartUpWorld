@@ -1,8 +1,9 @@
 /**
- * How to play the map career: seven sections on the map, and an eighth on dev teams while they are in the game, then
- * the career's own, less the 3D office, the market and sound, which the map career does not have, and with its year
- * told as the map career plays it. Every number comes from the config's `map` block, so the text stays true after
- * tuning. The first screen shows it, so it takes nothing from src/map but types (cityWords.ts does the same).
+ * How to play the map career: seven sections on the map, an eighth on dev teams while they are in the game, and a ninth
+ * on buying a rival while buyouts are, then the career's own, less the 3D office, the market and sound, which the map
+ * career does not have, and with its year told as the map career plays it. Every number comes from the config's `map`
+ * block, so the text stays true after tuning. The first screen shows it, so it takes nothing from src/map but types
+ * (cityWords.ts does the same).
  */
 import type { MapCareerConfig } from "../../config";
 import type { CityType } from "../../map";
@@ -97,7 +98,30 @@ const devTeamsHelp = (config: MapCareerConfig): HelpSection => {
       (crowd === "" ? "" : `Teams on the same tile, yours or anyone's, crowd each other: ${crowd}. `) +
       presenceWords(config) +
       `A team keeps the ground within ${hexes(sight)} of it in view, so walking also explores. ` +
-      "You see a rival's teams only where you can see the ground now.",
+      "You see a rival's teams only where you can see the ground now." +
+      // A bought rival's teams are told here and not in "Buying a rival": that section reads the same with teams on and off.
+      (config.map.buyout.perYear > 0 ? " When you buy a rival, its dev teams join you while you have room for them." : ""),
+  };
+};
+
+/**
+ * Buying a rival (B11), said while buyouts are in the game and not a word of it otherwise. It names no team: the teams'
+ * part is in the Dev teams section, so that this one reads the same with dev teams on and off.
+ */
+const buyingHelp = (config: MapCareerConfig): HelpSection => {
+  const { perYear, weakRatio, premium, floorSalaryYears, base, min, max } = config.map.buyout;
+  const floor = floorSalaryYears > 0 ? `, and never less than ${years(floorSalaryYears)} of its payroll` : "";
+  return {
+    title: "Buying a rival",
+    text:
+      "You can buy a weakened rival with an order. A rival is weakened when it is short of cash, has been rescued, " +
+      `or, once your company is worth something, is worth ${percent(weakRatio)} of it or less. ` +
+      `The price is ${plain(premium)} times what it was worth as last year closed${floor}; it comes from your cash, and is not one of the year's costs. ` +
+      `Its board answers at once: the chance starts at ${percent(base)}, the order lists what moves it, and it is never under ${percent(min)} or over ${percent(max)}. ` +
+      "A refusal costs you only the order. If the board says yes, the rival gives no more orders, and as the year closes its users become yours tile by tile, " +
+      "its offices become your branches in cities where you have none, its people join you while your largest office has room, and its cash is yours. " +
+      `You may make ${perYear === 1 ? "one bid" : `${perYear} bids`} a year, and none in the last year. ` +
+      "A rival may buy another the same way, and you are told of every bid. Nobody can buy your company.",
   };
 };
 
@@ -147,6 +171,7 @@ export const mapHelp = (config: MapCareerConfig): readonly HelpSection[] => {
       title: "Rent and compute",
       text: `Each branch pays rent every year: ${years(offices.rentSalaryYears)} of a salary${rentByCity === "" ? "" : `, ${rentByCity}`}. Your headquarters pays none. From ${compute.firstYear}, your users cost compute every year${computeShares}${cheapCompute.length === 0 ? "" : `; an office in ${anyOf(cheapCompute)} makes it cheaper`}. The year's report shows both, and your users won and lost city by city.`,
     },
+    ...(config.map.buyout.perYear > 0 ? [buyingHelp(config)] : []),
   ];
   const career = careerHelp(config)
     .filter((section) => !NOT_ON_THE_MAP.has(section.title))

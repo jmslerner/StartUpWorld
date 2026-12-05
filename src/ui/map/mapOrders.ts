@@ -12,6 +12,8 @@ import type { Company, CompanyId, Plan } from "../../engine/types";
 import {
   actionBlocker,
   branchesOf,
+  buyoutOdds,
+  buyoutPrice,
   campaignCost,
   climateFor,
   crowdingOf,
@@ -27,7 +29,7 @@ import {
   unitUpkeep,
   walkCost,
 } from "../../map";
-import type { MapAction, MapCareerState, MapCompanyView, MapEvent, TileIndex, YearBook } from "../../map";
+import type { BuyoutReason, MapAction, MapCareerState, MapCompanyView, MapEvent, TileIndex, YearBook } from "../../map";
 import { branchRent } from "../../map";
 import { PLAYER_ID } from "../../state/player";
 import { money, moneyExact, percent } from "../format";
@@ -43,6 +45,16 @@ export interface OrderOption {
   readonly blocked: string | null;
   /** The question asked first; null for a free order. */
   readonly confirm: string | null;
+}
+
+/** A bid for a rival (B11): the order with the price it asks, the chance its board says yes, and what moves that chance. */
+export interface BuyoutOption extends OrderOption {
+  /** What the player pays on a yes, in whole dollars. */
+  readonly price: number;
+  /** The chance the board says yes, between 0 and 1. */
+  readonly chance: number;
+  /** "A board starts at 50%", then a line for each reason that moves it: "It is short of cash: +30%". */
+  readonly reasons: readonly string[];
 }
 
 /** One of the player's dev teams, as the panel lists it. */
@@ -86,6 +98,8 @@ export interface OrdersView {
   readonly funding: readonly OrderOption[];
   /** One per rival still in the game. */
   readonly poach: readonly OrderOption[];
+  /** A bid for each rival still in the game, with the switch on (`buyout.perYear` above 0); absent with it off. */
+  readonly buyouts?: readonly BuyoutOption[];
   /** The dev teams, a group of their own: the tile's team orders are here, not in `here`. */
   readonly teams: TeamsView;
   /** This year's orders so far, in words. */
@@ -123,6 +137,10 @@ const takenWords = (state: MapCareerState, events: readonly MapEvent[]): string[
         return [`Moved Dev team ${event.unit as number}`];
       case "unitDisbanded":
         return [`Disbanded Dev team ${event.unit as number}`];
+      case "buyoutWon":
+        return [`Bid for ${rival(event)}: its board said yes`];
+      case "buyoutLost":
+        return [`Bid for ${rival(event)}: its board said no`];
       default:
         return [];
     }
@@ -142,6 +160,44 @@ const RATE_STEPS = 10_000;
  * stays 0.9375.
  */
 const rowRate = (talent: number, crowding: number): number => Math.round(talent * crowding * RATE_STEPS) / RATE_STEPS;
+
+/** What each reason that moves a board's chance says, without its style: the game shows what a rival is only once it is over. */
+const REASON_WORDS: Readonly<Record<BuyoutReason, string>> = {
+  runway: "It is short of cash",
+  rescued: "It has been rescued before",
+  hype: "Your hype is above its own",
+  bootstrapper: "Its founder means to stay independent",
+  public: "It is a public company",
+};
+
+/** A change in a chance as a signed whole percent: "+30%", "−30%" (the true minus, as the cash warning writes it), "0%" for none. */
+const changeWords = (change: number): string => {
+  const whole = Math.round(change * 100);
+  return whole > 0 ? `+${whole}%` : whole < 0 ? `−${-whole}%` : "0%";
+};
+
+/**
+ * A bid for each of these rivals: its price, its board's chance and the reasons that set it, in words, and the question
+ * to ask first. The block is the rules' own (`option`'s `actionBlocker`).
+ */
+const buyoutsView = (state: MapCareerState, rivals: readonly Company[], config: MapCareerConfig, option: OptionOf): BuyoutOption[] =>
+  rivals.map((rival) => {
+    const targetId = rival.id as CompanyId;
+    const price = buyoutPrice(state, targetId, config);
+    const { chance, reasons } = buyoutOdds(state, PLAYER_ID, targetId, config);
+    return {
+      ...option(
+        `buyout:${rival.id}`,
+        { kind: "buyout", targetId },
+        `Bid for ${rival.name}`,
+        `${money(price)} from your cash if its board says yes. ${percent(chance)} likely. A refusal costs only the order.`,
+        `Bid ${money(price)} for ${rival.name}? Its board answers at once. If it says yes you pay now, and the company is yours as the year closes. ${UNDONE}`,
+      ),
+      price,
+      chance,
+      reasons: [`A board starts at ${percent(config.map.buyout.base)}`, ...reasons.map(({ reason, change }) => `${REASON_WORDS[reason]}: ${changeWords(change)}`)],
+    };
+  });
 
 /**
  * The player's dev teams (B20): how many it holds and may hold, a row for each, and what the selected tile offers
@@ -329,18 +385,17 @@ export const ordersView = (
     ),
   );
 
-  const poach: OrderOption[] = state.companies
-    .filter((rival) => rival.id !== PLAYER_ID && rival.out === null)
-    .map((rival) => {
-      const cost = rules.poach.cost;
-      return option(
-        `poach:${rival.id}`,
-        { kind: "poach", targetId: rival.id as CompanyId },
-        `Poach from ${rival.name}`,
-        `${money(cost)}, win or lose. ${percent(poachChance(self.hype, rival.hype, rules))} to win one of their people, who joins next year.`,
-        `Try to poach from ${rival.name} for ${money(cost)}? ${UNDONE}`,
-      );
-    });
+  const rivals = state.companies.filter((rival) => rival.id !== PLAYER_ID && rival.out === null);
+  const poach: OrderOption[] = rivals.map((rival) => {
+    const cost = rules.poach.cost;
+    return option(
+      `poach:${rival.id}`,
+      { kind: "poach", targetId: rival.id as CompanyId },
+      `Poach from ${rival.name}`,
+      `${money(cost)}, win or lose. ${percent(poachChance(self.hype, rival.hype, rules))} to win one of their people, who joins next year.`,
+      `Try to poach from ${rival.name} for ${money(cost)}? ${UNDONE}`,
+    );
+  });
 
   const projected = projectYear(state, PLAYER_ID, draft, config).cash;
   return {
@@ -349,6 +404,8 @@ export const ordersView = (
     here,
     funding,
     poach,
+    // The group is there only with buyouts in the game: with `buyout.perYear` at 0 the key is absent.
+    ...(config.map.buyout.perYear > 0 ? { buyouts: buyoutsView(state, rivals, config, option) } : {}),
     teams: teamsView(state, view, tile, config, option),
     taken: takenWords(state, book.events),
     cash: {

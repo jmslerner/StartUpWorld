@@ -5,11 +5,12 @@
  */
 import type { MapCareerConfig } from "../../config";
 import { yearOf } from "../../engine/career";
-import { actionBlocker, mapViewFor, reachable, teamPresenceOf, tileDistance, tilesWithin, unitOf, unitsOf } from "../../map";
+import { actionBlocker, buyoutOdds, buyoutPrice, mapViewFor, reachable, teamPresenceOf, tileDistance, tilesWithin, unitOf, unitsOf } from "../../map";
 import type { MapState, MapUnit } from "../../map";
 import type { MapGame, MapPhase } from "../../state/mapStore";
 import type { RivalRunner } from "../../state/mapRivals";
 import { PLAYER_ID } from "../../state/player";
+import { buyersBySeat } from "../careerTimeline";
 import type { ScreenPoint } from "../../world/types/handle";
 import type { MapScene, MapWorldStats } from "../../world/types/map";
 import type { MapViewState } from "../../world/map/mountMapWorld";
@@ -61,6 +62,13 @@ export interface MapCareerProbe {
   groundTiles(): readonly number[];
   /** The users the player's teams won in the year last reported; null with no report, or with none counted. */
   teamsWon(): number | null;
+  /**
+   * A bid for each rival still in the game, by seat: the rules' reason it is blocked now, or null, its price in whole
+   * dollars and the chance its board says yes. None with buyouts off, or with no game.
+   */
+  bids(): readonly { readonly id: number; readonly blocked: string | null; readonly price: number; readonly chance: number }[];
+  /** Who bought the company that last went out of the seat ("you" for the player's buyout); null when none was bought. */
+  boughtBy(seat: number): string | null;
   /** How long each rival's turn took, in ms, oldest first. */
   rivalTimes(): readonly number[];
   where(): "worker" | "main";
@@ -173,6 +181,19 @@ export const createMapProbe = ({ game, view, scene, rivals, config }: MapProbeLi
     return tiles;
   },
   teamsWon: () => game().lastLog?.map.units?.won?.[PLAYER_ID] ?? null,
+  bids: () => {
+    const { state } = game();
+    if (state === null || config.map.buyout.perYear <= 0) return [];
+    return state.companies
+      .filter((rival) => rival.id !== PLAYER_ID && rival.out === null)
+      .map((rival) => ({
+        id: rival.id,
+        blocked: actionBlocker(state, PLAYER_ID, { kind: "buyout", targetId: rival.id }, config),
+        price: buyoutPrice(state, rival.id, config),
+        chance: buyoutOdds(state, PLAYER_ID, rival.id, config).chance,
+      }));
+  },
+  boughtBy: (seat) => buyersBySeat(game().milestones)[seat] ?? null,
   rivalTimes: () => rivals.timings().slice(),
   where: () => rivals.where(),
 });
