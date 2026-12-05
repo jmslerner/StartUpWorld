@@ -364,16 +364,24 @@ owner's decisions, are not that trapped bot's.
 
 ## How the simulator measures the targets
 
-`npm run sim:map` plays the map career on the same seeds five times and prints one report.
+`npm run sim:map` plays the map career on the same seeds seven times and prints one report.
 
 1. **The baseline bot's batch.** The baseline bot in the player's seat, against the three computer styles. The report is
    the career's own (`formatCareerReport`, read against `MAP_CAREER.map.sim`) with the map's facts under it: the map,
-   the branches each style has as each checkpoint year closes with the share of the demand they reach, and the wins by
-   the type of the home city (a 1990 company's win only; the Incumbent's home is always a consumer metro and is left
-   out). The career's two blocks on what the final year and reading the timeline are worth are not printed: the map
-   career has no such pilots.
-2. **The never-expands pilot's batch.** The baseline's plan with no orders (ruling 29). It is the sixth target.
-3. **The three loophole pilots' batches:** expands whenever it can, campaigns with every order, poaches every year.
+   the branches each style has as each checkpoint year closes with the share of the demand they reach, the dev teams
+   each style holds as those years close with the Product work they added that year (only in a run where a team was
+   hired), and the wins by the type of the home city (a 1990 company's win only; the Incumbent's home is always a
+   consumer metro and is left out). The career's two blocks on what the final year and reading the timeline are worth
+   are not printed: the map career has no such pilots.
+2. **The never-expands pilot's batch.** The baseline's plan and its dev teams, with no orders (rulings 29 and 38). It
+   is the sixth target.
+3. **The never-hires pilot's batch.** The baseline bot holding no dev team (ruling 38). It is the seventh target.
+4. **The four loophole pilots' batches:** expands whenever it can, campaigns with every order, poaches every year, and
+   hires dev teams whenever it can (as many as its cap allows, with no runway asked and no team ever disbanded).
+
+The two pilots that are about dev teams, the never-hires pilot and the one that hires whenever it can, are played only
+when `units.cap.max` is above 0. With `set=map.units.cap.max=0` the run is the one of before dev teams: five batches,
+four pilots, six targets and three loophole verdicts, with no line for the seventh target and no block for the teams.
 
 A pilot is **flagged** when its win share is above the baseline bot's by more than `sim.loopholeMargin` (3 points),
 compared to a billionth. A flag is decided on 5,000 careers (`games=5000`): on fewer, two win shares move a point or two
@@ -383,10 +391,18 @@ from chance, and the report says so under the loophole table.
 bot's. It reads `P% of B%`: the pilot's share of wins, then the baseline bot's. A baseline bot that never wins leaves no
 share to be under, so the check reads FAIL and nothing is divided.
 
-`pilots=0` plays the baseline bot's batch alone, for trials while tuning: the loophole table reads "none run" and the
-sixth target "not measured in this run". `pilots=` is for `mode=map` and is an error with another mode. `strict=1` exits
-with code 1 when any of the six fails. A batch of 1,000 careers takes under two minutes of processor time, so the full
-run takes about nine minutes on a machine that is not busy.
+**The seventh target.** The never-hires pilot's win share must be from 0.4 to 0.8 of the baseline bot's
+(`neverHiresShare`), both ends in, compared to a billionth. It reads `P% of B%`, as the sixth does. A baseline bot that
+never wins fails it, and nothing is divided. Its line is printed under the sixth, PASS or FAIL, whenever the pilot's
+batch was played. Like a flag, it is decided on 5,000 careers (ruling 38): on fewer, a ratio of two win shares moves by
+chance.
+
+`pilots=0` plays the baseline bot's batch alone, for trials while tuning: the loophole table reads "none run", the
+sixth target "not measured in this run", and the seventh has no line. `pilots=` is for `mode=map` and is an error with
+another mode. `strict=1` exits with code 1 when any of the six fails; the seventh, printed under them, is decided on
+5,000 careers as a flag is, and does not change the exit code. A batch of 1,000 careers takes about four minutes on the
+build machine (the saved Phase 4 baseline gives 24.2 s for a batch of 100), so the full run of seven batches takes about
+half an hour.
 
 ## Tuning log
 

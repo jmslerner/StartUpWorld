@@ -1,11 +1,14 @@
-// Map pilots (docs/map-career-rules.md, ruling 29): the baseline bot in the player's seat with one habit changed, to look
-// for loopholes in the map's rules and to measure what one kind of play is worth. On the map a pilot is a whole turn,
-// because what it changes is its orders. Each is `botTurn` with its own order, so it plays the baseline's plan (its
-// funding and its settings) and the baseline's orders where its own habit has nothing to do.
+// Map pilots (docs/map-career-rules.md, rulings 29 and 38): the baseline bot in the player's seat with one habit
+// changed, to look for loopholes in the map's rules and to measure what one kind of play is worth. On the map a pilot
+// is a whole turn, because what it changes is its orders or how it keeps its dev teams. Each is `botTurn` with its own
+// order and its own policy for its teams, so it plays the baseline's plan (its funding and its settings), the
+// baseline's orders where its own habit has nothing to do, and the baseline's teams unless its habit is the teams.
 
 import { expandChoice, scoutChoice } from "../ai/map/mapLayer";
 import { botTurn } from "../ai/map/takeTurn";
 import type { MapTurn } from "../ai/map/takeTurn";
+import { unitPolicyOf } from "../ai/map/unitLayer";
+import type { UnitPolicy } from "../ai/map/unitLayer";
 import { MAP_CAREER } from "../config";
 import type { MapCareerConfig } from "../config";
 import { isCpuKind } from "../engine/career";
@@ -24,26 +27,36 @@ export const MAP_PILOT_NAMES: {
   readonly alwaysExpands: "Expands whenever it can";
   readonly campaigner: "Campaigns with every order";
   readonly poacher: "Poaches every year";
+  readonly neverHires: "Never hires dev teams";
+  readonly alwaysHires: "Hires dev teams whenever it can";
 } = {
   neverExpands: "Never expands",
   alwaysExpands: "Expands whenever it can",
   campaigner: "Campaigns with every order",
   poacher: "Poaches every year",
+  neverHires: "Never hires dev teams",
+  alwaysHires: "Hires dev teams whenever it can",
 };
 
-/** A pilot: the baseline's turn with the orders `orderOf` gives, which is null once it has nothing left to do. */
+/**
+ * A pilot: the baseline's turn with the orders `orderOf` gives, which is null once it has nothing left to do, and
+ * with its dev teams kept as `policyOf` says: as the baseline keeps them, unless told otherwise.
+ */
 const pilotOf =
-  (orderOf: (now: MapCareerState, companyId: CompanyId, seed: number, config: MapCareerConfig) => MapAction | null): MapPilot =>
+  (
+    orderOf: (now: MapCareerState, companyId: CompanyId, seed: number, config: MapCareerConfig) => MapAction | null,
+    policyOf: (state: MapCareerState, companyId: CompanyId, config: MapCareerConfig) => UnitPolicy = unitPolicyOf,
+  ): MapPilot =>
   (state, companyId, seed, config = MAP_CAREER) => {
     if (isCpuKind((state.companies[companyId] as Company).controller)) throw new Error("A pilot plays a player's seat.");
-    return botTurn(state, companyId, seed, config, (now) => orderOf(now, companyId, seed, config));
+    return botTurn(state, companyId, seed, config, (now) => orderOf(now, companyId, seed, config), policyOf(state, companyId, config));
   };
 
 /** The baseline's orders: an office when one scores, else a scout. */
 const baselineOrder = (now: MapCareerState, companyId: CompanyId, seed: number, config: MapCareerConfig): MapAction | null =>
   expandChoice(now, companyId, seed, config) ?? scoutChoice(now, companyId, config);
 
-/** Never expands: no orders at all, the baseline's plan and nothing else. */
+/** Never expands: no orders at all, the baseline's plan and its dev teams and nothing else. */
 export const neverExpandsPilot: MapPilot = pilotOf(() => null);
 
 /**
@@ -78,3 +91,12 @@ export const poachPilot: MapPilot = pilotOf((now, companyId, seed, config) => {
   const target = targets[0];
   return target === undefined ? baselineOrder(now, companyId, seed, config) : { kind: "poach", targetId: target.id };
 });
+
+/** Never hires dev teams: the baseline's orders, and the baseline's policy for its teams with none to keep. */
+export const neverHiresPilot: MapPilot = pilotOf(baselineOrder, (state, companyId, config) => ({ ...unitPolicyOf(state, companyId, config), most: 0 }));
+
+/**
+ * Hires dev teams whenever it can: the baseline's orders, with as many teams as the rules' cap allows, no runway asked
+ * of a hire and no team ever disbanded (the rules still refuse a hire it cannot pay for).
+ */
+export const alwaysHiresPilot: MapPilot = pilotOf(baselineOrder, (_state, _companyId, config) => ({ most: config.map.units.cap.max, runway: null, disbandBelow: null }));

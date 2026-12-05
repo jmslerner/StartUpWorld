@@ -17,9 +17,12 @@
 // In a career run the same seeds are played seven times: by the baseline bot, by the three loophole pilots, and for
 // the three measures (the baseline bot with the platform shifts switched off, the end-game pilot and the pilot that
 // reads the timeline). Each batch's time is printed.
-// A map run (mode=map) plays the map career on the same seeds five times: by the baseline bot, by the never-expands pilot
-// and by the three loophole pilots (pilots=0 plays the baseline bot's batch alone). Each batch's time is printed, and the
-// report ends with every number src/config.ts changed from the map career's design.
+// A map run (mode=map) plays the map career on the same seeds seven times: by the baseline bot, by the never-expands
+// and never-hires pilots and by the four loophole pilots (pilots=0 plays the baseline bot's batch alone). With dev teams
+// off (set=map.units.cap.max=0) the two pilots that are about teams are not played, and the run is the five batches of
+// before teams. Each batch's time is printed, and the report ends with every number src/config.ts changed from the map
+// career's design. strict=1 reads six targets: the seventh, the never-hires pilot's, is printed with them and decided
+// on 5,000 careers, as a flag is.
 // All logic lives in src/sim; this file only reads the arguments and prints.
 
 import { CAREER, CONFIG, MAP_CAREER, type CareerGameConfig, type GameConfig, type MapCareerConfig } from "../src/config";
@@ -27,8 +30,17 @@ import { CAREER_DESIGN, DESIGN, MAP_CAREER_DESIGN } from "../src/config.design";
 import { USAGE, parseSimArgs, type SimArgs } from "../src/sim/args";
 import { checkCareerTargets, checkLoophole, formatCareerReport, summarizeCareers, type CareerSummary } from "../src/sim/careerReport";
 import { changedNumbers, formatChanges } from "../src/sim/changes";
-import { MAP_PILOT_NAMES, alwaysExpandsPilot, campaignPilot, neverExpandsPilot, poachPilot, type MapPilot } from "../src/sim/mapPilots";
-import { checkMapTargets, formatMapReport, type MapPilotRuns } from "../src/sim/mapReport";
+import {
+  MAP_PILOT_NAMES,
+  alwaysExpandsPilot,
+  alwaysHiresPilot,
+  campaignPilot,
+  neverExpandsPilot,
+  neverHiresPilot,
+  poachPilot,
+  type MapPilot,
+} from "../src/sim/mapPilots";
+import { batchWords, checkMapTargets, formatMapReport, type MapPilotRuns } from "../src/sim/mapReport";
 import { applyOverrides } from "../src/sim/overrides";
 import { PILOT_NAMES, endgamePilot, listLastPilot, neverListPilot, overspendPilot, shiftAwarePilot, withoutShifts } from "../src/sim/pilots";
 import { checkTargets, formatReport, summarize } from "../src/sim/report";
@@ -134,30 +146,34 @@ const runMapCareers = (): void => {
     return played;
   };
 
+  // The two pilots that are about dev teams are played only when this run's rules allow a team (ruling 38).
+  const teams = config.map.units.cap.max > 0;
   const baseline = batch("Baseline bot");
   let pilots: MapPilotRuns | undefined;
   if (args.pilots !== false) {
-    pilots = {
-      neverExpands: batch(MAP_PILOT_NAMES.neverExpands, neverExpandsPilot),
-      loopholes: [
-        { name: MAP_PILOT_NAMES.alwaysExpands, careers: batch(MAP_PILOT_NAMES.alwaysExpands, alwaysExpandsPilot) },
-        { name: MAP_PILOT_NAMES.campaigner, careers: batch(MAP_PILOT_NAMES.campaigner, campaignPilot) },
-        { name: MAP_PILOT_NAMES.poacher, careers: batch(MAP_PILOT_NAMES.poacher, poachPilot) },
-      ],
-    };
+    const neverExpands = batch(MAP_PILOT_NAMES.neverExpands, neverExpandsPilot);
+    const neverHires = teams ? batch(MAP_PILOT_NAMES.neverHires, neverHiresPilot) : undefined;
+    const loopholes = [
+      { name: MAP_PILOT_NAMES.alwaysExpands, careers: batch(MAP_PILOT_NAMES.alwaysExpands, alwaysExpandsPilot) },
+      { name: MAP_PILOT_NAMES.campaigner, careers: batch(MAP_PILOT_NAMES.campaigner, campaignPilot) },
+      { name: MAP_PILOT_NAMES.poacher, careers: batch(MAP_PILOT_NAMES.poacher, poachPilot) },
+      ...(teams ? [{ name: MAP_PILOT_NAMES.alwaysHires, careers: batch(MAP_PILOT_NAMES.alwaysHires, alwaysHiresPilot) }] : []),
+    ];
+    pilots = neverHires === undefined ? { neverExpands, loopholes } : { neverExpands, neverHires, loopholes };
   }
-  const checks = checkMapTargets(baseline, pilots?.neverExpands ?? null, config);
+  const checks = checkMapTargets(baseline, pilots?.neverExpands ?? null, config, pilots?.neverHires);
 
   console.log(formatMapReport(baseline, config, pilots));
   console.log("");
-  console.log(`Seeds ${firstSeed} to ${firstSeed + careers - 1}, ${times.length === 1 ? "one batch" : "five batches"}, ${seconds(started)}:`);
+  console.log(`Seeds ${firstSeed} to ${firstSeed + careers - 1}, ${batchWords(times.length)}, ${seconds(started)}:`);
   for (const line of times) console.log(line);
   for (const [path, value] of Object.entries(args.overrides)) console.log(`Changed for this run only: ${path} = ${value}`);
   console.log("");
   // What src/config.ts changed from the map career's design, whatever this run overrode.
   console.log(formatChanges(changedNumbers(MAP_CAREER_DESIGN, MAP_CAREER)));
 
-  if (args.strict && checks.some((check) => !check.pass)) process.exit(1);
+  // The seventh target is printed with the others and decided on 5,000 careers, as a flag is: it does not fail a strict run.
+  if (args.strict && checks.some((check) => check.id !== "never-hires" && !check.pass)) process.exit(1);
 };
 
 if (args.mode === "career") runCareers();

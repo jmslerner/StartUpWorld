@@ -11,6 +11,7 @@ import type { Company, CompanyId } from "../engine/types";
 import { branchesOf, cityOf, demandReached } from "../map/reach";
 import { createMapCareer } from "../map/setup";
 import type { CityType, MapAction, MapCareerRecord, MapCareerState, MapYearLog } from "../map/types";
+import { unitsOf } from "../map/units";
 import { endYear, startYear } from "../map/year";
 import type { MapPilot } from "./mapPilots";
 import { freshStory, idleRivals, leaderOf, snapshotOf, stakeOf, type CareerSnapshot, type SimCareer, type Story } from "./runCareer";
@@ -73,6 +74,12 @@ export interface SimMapCareer extends SimCareer {
     readonly reached: Readonly<Record<number, readonly number[]>>;
     /** By seat: the type of the city each 1990 company's HQ stands in. */
     readonly homes: readonly CityType[];
+    /** By checkpoint year, then seat: the dev teams the company holds as that year closes. */
+    readonly teams: Readonly<Record<number, readonly number[]>>;
+    /** By checkpoint year, then seat: the Product work the company's dev teams added that year. */
+    readonly teamWork: Readonly<Record<number, readonly number[]>>;
+    /** The dev teams hired over the career, by every company. */
+    readonly teamsHired: number;
   };
 }
 
@@ -94,6 +101,9 @@ export const runMapCareer = (seed: number, config: MapCareerConfig = MAP_CAREER,
   const checkpoints: Record<number, CareerSnapshot[]> = {};
   const branches: Record<number, number[]> = {};
   const reached: Record<number, number[]> = {};
+  const teams: Record<number, number[]> = {};
+  const teamWork: Record<number, number[]> = {};
+  let teamsHired = 0;
   const targetedCards: { year: number; hit: boolean }[] = [];
   const targetedYears = new Set(career.dated.filter((card) => card.target !== undefined).map((card) => card.year));
   let idleRivalYears = 0;
@@ -118,7 +128,11 @@ export const runMapCareer = (seed: number, config: MapCareerConfig = MAP_CAREER,
       checkpoints[year(turn)] = snapshotOf(opening, log.career);
       branches[year(turn)] = after.companies.map((company) => branchesOf(after.map, company.id).length);
       reached[year(turn)] = after.companies.map((company) => demandReached(after.map, company.id, config));
+      teams[year(turn)] = after.companies.map((company) => unitsOf(after.map, company.id).length);
+      // A year with no team has no such block in its log (ruling 40).
+      teamWork[year(turn)] = after.companies.map((company) => log.map.units?.work[company.id] ?? 0);
     }
+    teamsHired += log.map.events.flat().filter((event) => event.kind === "unitHired").length;
     if (turn === leaderTurn) {
       const best = leaderOf(log.career);
       leader = best === null ? null : { seat: best.companyId, founded: foundedOf(opening.companies[best.companyId]) };
@@ -162,6 +176,9 @@ export const runMapCareer = (seed: number, config: MapCareerConfig = MAP_CAREER,
       branches,
       reached,
       homes,
+      teams,
+      teamWork,
+      teamsHired,
     },
   };
 };
