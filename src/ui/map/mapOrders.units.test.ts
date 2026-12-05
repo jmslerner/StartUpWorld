@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { MapCareerConfig } from "../../config";
 import { actionBlocker, unitPrice, unitUpkeep, walkCost } from "../../map";
 import type { MapAction, MapCareerState } from "../../map";
-import { act, boardTile, MAP_TEST, TEAMS, teamBoard, withTeams } from "../../map/testKit";
+import { act, boardTile, MAP_TEST, TEAMS, teamBoard, withMap, withTeams } from "../../map/testKit";
 import { draftFor } from "../../state/mapDraft";
 import { money } from "../format";
 import { ordersView } from "./mapOrders";
@@ -104,6 +104,50 @@ describe("the orders' dev teams", () => {
     ]);
     expect(teamsOf(shared, null).rows.map((row) => row.rate)).toEqual([0.75]);
     expect(teamsOf(withFog(shared, { [CITY3]: 1 }), null).rows.map((row) => row.rate)).toEqual([1]);
+  });
+
+  it("a row's rate prints as it stands: the product to four decimals, without floating point's last bit", () => {
+    // The panel prints "× rate" as the row gives it, and floating point's products are not all round. The test sets every
+    // number it reads: the headquarters' type at × 0.75, city 3's at × 1.5, open ground at × 1.25.
+    const { devTeam } = TEAMS.map.units;
+    const rates = (openGround: number): MapCareerConfig =>
+      withMap(
+        { units: { devTeam: { ...devTeam, openGround, crowding: [1, 0.75, 0.6, 0.5], talent: { ...devTeam.talent, consumerMetro: 0.75, financeHub: 1.5 } } } },
+        TEAMS,
+      );
+    const config = rates(1.25);
+    const printed = (state: MapCareerState, on: MapCareerConfig = config): string[] => teamsOf(state, null, on).rows.map((row) => `× ${row.rate}`);
+    expect(`× ${1.5 * 0.6}`).toBe("× 0.8999999999999999");
+    expect(`× ${0.75 * 0.6}`).toBe("× 0.44999999999999996");
+
+    // Three teams on the × 1.5 city, one of them a rival's in view: each at × 0.6 of it.
+    const three = withTeams(
+      teamBoard(config),
+      [
+        { companyId: 0, number: 1, tile: CITY3 },
+        { companyId: 0, number: 2, tile: CITY3 },
+        { companyId: 3, number: 1, tile: CITY3 },
+      ],
+      config,
+    );
+    expect(teamsOf(three, null, config).rows.map((row) => row.rate)).toEqual([0.9, 0.9]);
+    expect(printed(three)).toEqual(["× 0.9", "× 0.9"]);
+
+    // Three of the player's own on the × 0.75 headquarters.
+    const home = withTeams(teamBoard(config), [1, 2, 3].map((number) => ({ companyId: 0 as const, number, tile: HQ })), config);
+    expect(teamsOf(home, null, config).rows.map((row) => row.rate)).toEqual([0.45, 0.45, 0.45]);
+    expect(printed(home)).toEqual(["× 0.45", "× 0.45", "× 0.45"]);
+
+    // Four decimals are kept whole: two numbers of two decimals have a product of no more. Two teams on open ground.
+    const pair = withTeams(teamBoard(config), [1, 2].map((number) => ({ companyId: 0 as const, number, tile: NEAR })), config);
+    expect(printed(pair)).toEqual(["× 0.9375", "× 0.9375"]);
+
+    // And no more than four are printed: 0.3333 × 0.75 is 0.249975.
+    const fine = rates(0.3333);
+    const alone = withTeams(teamBoard(fine), [{ companyId: 0, number: 1, tile: NEAR }], fine);
+    expect(printed(alone, fine)).toEqual(["× 0.3333"]);
+    const both = withTeams(alone, [{ companyId: 0, number: 2, tile: NEAR }], fine);
+    expect(printed(both, fine)).toEqual(["× 0.25", "× 0.25"]);
   });
 
   it("what a tile offers: a hire on a city, a walk for each team not on it, a disband for each on it", () => {

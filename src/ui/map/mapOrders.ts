@@ -52,7 +52,10 @@ export interface TeamRow {
   readonly name: string;
   /** Where it stands: a city's name, else the ground's, "Open land" or "Hills". */
   readonly place: string;
-  /** What it works at where it stands: the place's talent × the crowding, as the player sees the crowd. */
+  /**
+   * What it works at where it stands: the place's talent × the crowding, as the player sees the crowd, rounded to four
+   * decimals, so that the panel can print it as it stands: 0.9, where the bare product is 0.8999999999999999.
+   */
   readonly rate: number;
   readonly movesLeft: number;
   /** The tile it stands on: what "Show" selects. */
@@ -124,6 +127,17 @@ const takenWords = (state: MapCareerState, events: readonly MapEvent[]): string[
 /** An order as the panel offers it: its key, the rules' action, a label, a detail and the question to ask first, if any. */
 type OptionOf = (key: string, action: MapAction, label: string, detail: string, confirm: string | null) => OrderOption;
 
+/** A row's rate is held to this many steps in 1: four decimals. */
+const RATE_STEPS = 10_000;
+
+/**
+ * A row's rate: the place's talent × the crowding, rounded to four decimals. Floating point's product is not always
+ * round (1.5 × 0.6 is 0.8999999999999999, and 0.75 × 0.6 is 0.44999999999999996) and the panel prints the number as it
+ * is given. Four decimals keep whole every product of two numbers written with two, as the config's are: 1.25 × 0.75
+ * stays 0.9375.
+ */
+const rowRate = (talent: number, crowding: number): number => Math.round(talent * crowding * RATE_STEPS) / RATE_STEPS;
+
 /**
  * The player's dev teams (B20): how many it holds and may hold, a row for each, and what the selected tile offers
  * them. A hire is offered on any city the player may be told of, blocked with the rules' reason where it has no
@@ -150,7 +164,7 @@ const teamsView = (
       number: unit.number,
       name: `Dev team ${unit.number}`,
       place: seenCityOn(state, view, unit.tile)?.name ?? groundName(state, unit.tile),
-      rate: talentAt(map, unit.tile, config) * crowdingOf(crowd, config),
+      rate: rowRate(talentAt(map, unit.tile, config), crowdingOf(crowd, config)),
       movesLeft: unit.movesLeft,
       tile: unit.tile,
     };
