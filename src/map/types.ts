@@ -96,7 +96,8 @@ export type MapAction =
   | { readonly kind: "hireUnit"; readonly unitKind: UnitKind; readonly cityId: number }
   | { readonly kind: "moveUnit"; readonly unit: number; readonly tile: TileIndex }
   | { readonly kind: "disbandUnit"; readonly unit: number }
-  | { readonly kind: "endTurn" }; // Phase 5 adds buyout, choose and research
+  | { readonly kind: "buyout"; readonly targetId: CompanyId } // a bid for a rival: an order (B11)
+  | { readonly kind: "endTurn" }; // Phase 5 adds choose and research
 
 /** A settings action without its kind: what a company keeps from one year to the next. */
 export type MapSettings = Omit<Extract<MapAction, { readonly kind: "settings" }>, "kind">;
@@ -123,11 +124,12 @@ export interface BuyoutClosed extends BuyoutDeal {
 }
 
 // One per thing that happened, for the screens and the log. Kinds: settings, raised, listed, scouted, officeOpened,
-// officeClosed, campaign, poachWon, poachLost, unitHired, unitMoved, unitDisbanded, turnEnded (Phase 5 adds its own).
-// Fields beside `kind` and `companyId`: raised: percent, valuation, amount · listed: valuation, amount · scouted:
-// tile, revealed · officeOpened: cityId, cost · officeClosed: cityId · campaign: cityId, cost · poachWon and
-// poachLost: targetId, chance, cost · unitHired: unit (the team's number), unitKind, cityId, cost · unitMoved: unit,
-// from and to (tiles), moves (what the walk cost) · unitDisbanded: unit, tile (where it stood).
+// officeClosed, campaign, poachWon, poachLost, unitHired, unitMoved, unitDisbanded, buyoutWon, buyoutLost, turnEnded
+// (Phase 5 adds its own). Fields beside `kind` and `companyId`: raised: percent, valuation, amount · listed: valuation,
+// amount · scouted: tile, revealed · officeOpened: cityId, cost · officeClosed: cityId · campaign: cityId, cost · poachWon
+// and poachLost: targetId, chance, cost · unitHired: unit (the team's number), unitKind, cityId, cost · unitMoved: unit,
+// from and to (tiles), moves (what the walk cost) · unitDisbanded: unit, tile (where it stood) · buyoutWon and
+// buyoutLost: targetId, price (in whole dollars), chance (the board's, when it answered).
 export type MapEvent = { readonly kind: string; readonly companyId: CompanyId } & Readonly<Record<string, unknown>>;
 export interface MapStep {
   readonly state: MapCareerState;

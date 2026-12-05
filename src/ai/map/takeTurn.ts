@@ -4,13 +4,14 @@
 // unit layer's step for its dev teams: its disbands, its hires, and a walk for each team, all weighing the ground
 // from one estimate of the market made before the step; then the map layer's orders, one at a time until it has none;
 // then the settings, their split fitted to the people left; then endTurn. Every action goes through `applyAction`, so
-// a bot plays by the player's rules.
+// a bot plays by the player's rules. A company that has agreed to be bought does none of it: its turn is endTurn alone.
 
 import { MAP_CAREER } from "../../config";
 import type { MapCareerConfig } from "../../config";
 import { isCpuKind, rulesForTurn } from "../../engine/career";
 import type { Company, CompanyId } from "../../engine/types";
 import { actionBlocker, applyAction } from "../../map/actions";
+import { buyerOf } from "../../map/buyout";
 import type { MapAction, MapCareerState, MapEvent } from "../../map/types";
 import { unitsOf } from "../../map/units";
 import { companyActions, fittedSettings } from "./companyLayer";
@@ -40,6 +41,12 @@ export const botTurn = (
   nextOrder: (now: MapCareerState) => MapAction | null,
   units: UnitPolicy = unitPolicyOf(state, companyId, config),
 ): MapTurn => {
+  // A company that has agreed to be bought gives no more orders this year (ruling 47): its turn is endTurn alone, with no
+  // plan asked, no funding, no unit step, no order and no settings (it keeps last year's). Its year still plays.
+  if (buyerOf(state.map, companyId) !== null) {
+    const ended = applyAction(state, companyId, { kind: "endTurn" }, seed, config);
+    return { state: ended.state, actions: [{ kind: "endTurn" }], events: ended.events };
+  }
   const { funding, poach, settings } = companyActions(state, companyId, seed, config);
   let now = state;
   const actions: MapAction[] = [];
