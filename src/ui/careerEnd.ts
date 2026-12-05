@@ -6,7 +6,7 @@ import { closingValuation, founderStake, rulesForTurn, valuationOf, yearOf } fro
 import type { GameState, OutReason, RulesConfig } from "../engine/types";
 import type { CareerRecord } from "../state/careerRecord";
 import { PLAYER_ID } from "../state/player";
-import { marksOf, type TimelineMark } from "./careerTimeline";
+import { buyersBySeat, marksOf, type TimelineMark } from "./careerTimeline";
 import { money } from "./format";
 import type { GameEndSound } from "./sound";
 import { TYPE_LABEL, type Standing } from "./viewModel";
@@ -17,10 +17,14 @@ export interface GoneCompany {
   readonly foundedYear: number;
   readonly outYear: number;
   readonly reason: OutReason;
+  /** Who bought it, for a company that was bought and has a buyer on the record ("you" for the player); else absent. */
+  readonly buyer?: string;
 }
 /** A standing with its public mark (C5: a public company is marked as public everywhere it appears). */
 export interface CareerStanding extends Standing {
   readonly publicSince: number | null;
+  /** Who bought it, for a company that went out as bought and has a buyer on the record; else absent. */
+  readonly boughtBy?: string;
 }
 export interface CareerEndView {
   readonly kind: CareerEndKind;
@@ -53,12 +57,15 @@ export const careerEndView = (game: GameState, record: CareerRecord, config: Rul
   const outcome = game.outcome;
   if (self.out === null && outcome === null) return null;
 
+  const buyers = buyersBySeat(record);
   const standings: CareerStanding[] = game.companies
     .map((company) => {
       // What the engine ranks by: the closing valuation, with the listing premium for a public company.
       const valuation =
         company.out === null ? closingValuation(valuationOf(company.users, company.hype, game.climate.multiplier, rules), company, false, rules) : 0;
       const listed = company.career?.listed ?? null;
+      // Only a company out as bought has a buyer: a newcomer in a bought company's seat has none, and the key is absent.
+      const buyer = company.out?.reason === "acquired" ? buyers[company.id] : undefined;
       return {
         id: company.id,
         name: company.name,
@@ -72,6 +79,7 @@ export const careerEndView = (game: GameState, record: CareerRecord, config: Rul
         stake: founderStake(company.founderEquity, valuation),
         out: company.out,
         publicSince: listed === null ? null : yearOf(listed.turn, career),
+        ...(buyer === undefined ? {} : { boughtBy: buyer }),
       };
     })
     .sort((a, b) => {
@@ -86,7 +94,13 @@ export const careerEndView = (game: GameState, record: CareerRecord, config: Rul
     if (milestone.kind !== "rivalOut") continue;
     const now = game.companies[milestone.seat]?.career?.founded;
     if (now === undefined || now <= milestone.founded) continue;
-    gone.push({ name: milestone.name, foundedYear: yearOf(milestone.founded, career), outYear: yearOf(milestone.turn, career), reason: milestone.reason });
+    gone.push({
+      name: milestone.name,
+      foundedYear: yearOf(milestone.founded, career),
+      outYear: yearOf(milestone.turn, career),
+      reason: milestone.reason,
+      ...(milestone.reason === "acquired" && milestone.buyer !== undefined ? { buyer: milestone.buyer } : {}),
+    });
   }
 
   const you = standings.find((standing) => standing.you);
@@ -97,7 +111,9 @@ export const careerEndView = (game: GameState, record: CareerRecord, config: Rul
   const rescueYear = rescue === null ? year : yearOf(rescue.turn, career);
 
   let kind: CareerEndKind;
-  if (self.out !== null) kind = self.out.reason;
+  // The player's company is never bought: the rules refuse the bid and the save refuses the record. If one were marked
+  // as bought it would read as a loss on stake, and write no words of its own.
+  if (self.out !== null) kind = self.out.reason === "acquired" ? "stake-loss" : self.out.reason;
   else kind = outcome?.winnerId === PLAYER_ID ? "stake-win" : "stake-loss";
 
   const rival = winner?.name ?? "A rival";

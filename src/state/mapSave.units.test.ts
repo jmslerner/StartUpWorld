@@ -62,13 +62,13 @@ describe("the map career's save: dev teams", () => {
     expect("units" in old.state.map).toBe(false);
   });
 
-  it("this build's saves are version 3, and versions 2 and 4 are refused", () => {
-    expect(MAP_SAVE_VERSION).toBe(3);
+  it("this build's saves are version 4, and versions 2 and 5 are refused", () => {
+    expect(MAP_SAVE_VERSION).toBe(4);
     const save = saveOf(opening());
-    expect(save.version).toBe(3);
+    expect(save.version).toBe(4);
     expect(parseMapSave(save)).toEqual(save);
     expect(parseMapSave({ ...save, version: 2 })).toBeNull();
-    expect(parseMapSave({ ...save, version: 4 })).toBeNull();
+    expect(parseMapSave({ ...save, version: 5 })).toBeNull();
     // Version 2 was never written (two older tests use it as another version's save): it is not migrated either.
     const { units, ...before } = save.state.map;
     expect(units).toEqual([]);

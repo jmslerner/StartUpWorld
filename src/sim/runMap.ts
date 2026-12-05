@@ -7,7 +7,7 @@ import { newGameSetup } from "../ai/names";
 import { MAP_CAREER } from "../config";
 import type { MapCareerConfig } from "../config";
 import { isCpuKind, turnOf, yearOf } from "../engine/career";
-import type { Company, CompanyId } from "../engine/types";
+import type { Company, CompanyId, Controller } from "../engine/types";
 import { branchesOf, cityOf, demandReached } from "../map/reach";
 import { createMapCareer } from "../map/setup";
 import type { CityType, MapAction, MapCareerRecord, MapCareerState, MapYearLog } from "../map/types";
@@ -80,6 +80,24 @@ export interface SimMapCareer extends SimCareer {
     readonly teamWork: Readonly<Record<number, readonly number[]>>;
     /** The dev teams hired over the career, by every company. */
     readonly teamsHired: number;
+    /**
+     * By checkpoint year, then seat: the users the company's dev teams won that year by standing where they did (ruling
+     * 43), 0 in a run where no team has presence. Optional in the type, so that facts built by hand need not hold it,
+     * and present in every career `runMapCareer` plays.
+     */
+    readonly teamUsers?: Readonly<Record<number, readonly number[]>>;
+    /**
+     * The bids made over the career by every company, won and lost (every `buyoutWon` and `buyoutLost` event of its logs),
+     * 0 in a run with the switch off. Optional in the type, so that facts built by hand need not hold it, and present in
+     * every career `runMapCareer` plays.
+     */
+    readonly bids?: number;
+    /**
+     * The buyouts the career closed and carried out (those of its logs' `buyouts` that were taken), in the order they
+     * closed: the year, the buyer's style as that year opened, and the users it took. `[]` when none; present in every
+     * career `runMapCareer` plays.
+     */
+    readonly buyouts?: readonly { readonly year: number; readonly buyer: Controller; readonly users: number }[];
   };
 }
 
@@ -103,7 +121,10 @@ export const runMapCareer = (seed: number, config: MapCareerConfig = MAP_CAREER,
   const reached: Record<number, number[]> = {};
   const teams: Record<number, number[]> = {};
   const teamWork: Record<number, number[]> = {};
+  const teamUsers: Record<number, number[]> = {};
   let teamsHired = 0;
+  let bids = 0;
+  const buyouts: { year: number; buyer: Controller; users: number }[] = [];
   const targetedCards: { year: number; hit: boolean }[] = [];
   const targetedYears = new Set(career.dated.filter((card) => card.target !== undefined).map((card) => card.year));
   let idleRivalYears = 0;
@@ -131,8 +152,16 @@ export const runMapCareer = (seed: number, config: MapCareerConfig = MAP_CAREER,
       teams[year(turn)] = after.companies.map((company) => unitsOf(after.map, company.id).length);
       // A year with no team has no such block in its log (ruling 40).
       teamWork[year(turn)] = after.companies.map((company) => log.map.units?.work[company.id] ?? 0);
+      // Likewise a year with no team presence has no `won` in its log (ruling 43); the offices' own users are not counted.
+      teamUsers[year(turn)] = after.companies.map((company) => log.map.units?.won?.[company.id] ?? 0);
     }
-    teamsHired += log.map.events.flat().filter((event) => event.kind === "unitHired").length;
+    const events = log.map.events.flat();
+    teamsHired += events.filter((event) => event.kind === "unitHired").length;
+    bids += events.filter((event) => event.kind === "buyoutWon" || event.kind === "buyoutLost").length;
+    // The deals the year closed and carried out; the buyer's style is read as the year opened, before a seat is refilled.
+    for (const deal of log.map.buyouts ?? []) {
+      if (deal.taken) buyouts.push({ year: year(turn), buyer: (opening.companies[deal.buyerId] as Company).controller, users: deal.users });
+    }
     if (turn === leaderTurn) {
       const best = leaderOf(log.career);
       leader = best === null ? null : { seat: best.companyId, founded: foundedOf(opening.companies[best.companyId]) };
@@ -179,6 +208,9 @@ export const runMapCareer = (seed: number, config: MapCareerConfig = MAP_CAREER,
       teams,
       teamWork,
       teamsHired,
+      teamUsers,
+      bids,
+      buyouts,
     },
   };
 };

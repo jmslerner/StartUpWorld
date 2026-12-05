@@ -8,11 +8,11 @@ interface CityPanelProps {
 }
 
 /** "Zipp has 1 dev team here." */
-const rivalTeams = (name: string, count: number): string => `${name} has ${count} dev ${count === 1 ? "team" : "teams"} here.`;
+const rivalTeams = (name: string, held: number): string => `${name} has ${held} dev ${held === 1 ? "team" : "teams"} here.`;
 
 /**
  * What the player knows of the selected tile: its ground, or its city and who has an office there; then the dev teams
- * on it and what a team works at there, on any tile, with a city or without.
+ * on it and what a team works at there, on any tile, with a city or without, and the ground a team of the player's gives.
  */
 export const CityPanel = ({ view }: CityPanelProps) => {
   if (view === null) {
@@ -48,13 +48,14 @@ export const CityPanel = ({ view }: CityPanelProps) => {
           {city.yourShare !== null && <p>Your share of the users in view round it: {percent(city.yourShare)}.</p>}
         </div>
       )}
-      {(teams.yours.length > 0 || teams.rivals.length > 0 || teams.rate !== null) && (
+      {(teams.yours.length > 0 || teams.rivals.length > 0 || teams.rate !== null || teams.ground !== undefined) && (
         <div className="mt-2 space-y-1.5 text-xs text-gray-200/90">
           {teams.yours.length > 0 && <p>Your dev teams here: {teams.yours.join(", ")}.</p>}
           {teams.rivals.map((rival) => (
             <p key={rival.name}>{rivalTeams(rival.name, rival.count)}</p>
           ))}
           {teams.rate !== null && <p>{teams.rate}</p>}
+          {teams.ground !== undefined && <p>{teams.ground}</p>}
         </div>
       )}
       {view.yourUsers > 0 && <p className={`${HINT} mt-2`}>{count(view.yourUsers)} of your users are on this tile.</p>}

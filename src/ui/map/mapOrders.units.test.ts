@@ -5,7 +5,7 @@ import type { MapAction, MapCareerState } from "../../map";
 import { act, boardTile, MAP_TEST, TEAMS, teamBoard, withMap, withTeams } from "../../map/testKit";
 import { draftFor } from "../../state/mapDraft";
 import { money } from "../format";
-import { ordersView } from "./mapOrders";
+import { offersTeamOrder, ordersView } from "./mapOrders";
 import type { OrdersView, TeamsView } from "./mapOrders";
 
 // The team board (src/map/testKit.ts), on row 12: city 0, the player's headquarters, on column 6; water on column 4,
@@ -71,7 +71,7 @@ describe("the orders' dev teams", () => {
     const after = teamsOf(game, null);
     expect(after.summary).toBe(`1 of 1 dev team · ${money(unitUpkeep(game, TEAMS))} a year`);
     expect(after.summary).toBe("1 of 1 dev team · $40K a year");
-    expect(after.rows).toEqual([{ number: 1, name: "Dev team 1", place: cityName(0), rate: 1, movesLeft: 3, tile: HQ }]);
+    expect(after.rows).toEqual([{ number: 1, name: "Dev team 1", place: cityName(0), rate: 1, crowd: null, movesLeft: 3, tile: HQ }]);
 
     // A branch makes room for a second team, and the summary counts in the plural; two teams cost two upkeeps.
     const branch = act(game, 0, { kind: "openOffice", cityId: 3 }, 1, TEAMS);
@@ -86,9 +86,9 @@ describe("the orders' dev teams", () => {
 
   it("a row's place is its city's name or the ground's, with the moves it has left, and its rate counts the crowd the player can see", () => {
     const walked = act(hired(), 0, { kind: "moveUnit", unit: 1, tile: NEAR }, 1, TEAMS);
-    expect(teamsOf(walked, null).rows).toEqual([{ number: 1, name: "Dev team 1", place: "Open land", rate: 0.5, movesLeft: 1, tile: NEAR }]);
+    expect(teamsOf(walked, null).rows).toEqual([{ number: 1, name: "Dev team 1", place: "Open land", rate: 0.5, crowd: null, movesLeft: 1, tile: NEAR }]);
     const onHills = act(hired(), 0, { kind: "moveUnit", unit: 1, tile: HILLS }, 1, TEAMS);
-    expect(teamsOf(onHills, null).rows).toEqual([{ number: 1, name: "Dev team 1", place: "Hills", rate: 0.5, movesLeft: 0, tile: HILLS }]);
+    expect(teamsOf(onHills, null).rows).toEqual([{ number: 1, name: "Dev team 1", place: "Hills", rate: 0.5, crowd: null, movesLeft: 0, tile: HILLS }]);
 
     // Two of the player's own on the headquarters: each works at the place's talent × the crowding for two.
     const pair = withTeams(teamBoard(), [
@@ -104,6 +104,35 @@ describe("the orders' dev teams", () => {
     ]);
     expect(teamsOf(shared, null).rows.map((row) => row.rate)).toEqual([0.75]);
     expect(teamsOf(withFog(shared, { [CITY3]: 1 }), null).rows.map((row) => row.rate)).toEqual([1]);
+  });
+
+  it("a row counts the teams on its tile where they lower its rate, as the player can count them, and not where it stands alone", () => {
+    // The test sets the crowding it reads: nothing lost with two on a tile, then each at × 0.6, and at × 0.5 from four on.
+    const { devTeam } = TEAMS.map.units;
+    const config = withMap({ units: { devTeam: { ...devTeam, crowding: [1, 1, 0.6, 0.5] } } }, TEAMS);
+    const crowds = (state: MapCareerState, on: MapCareerConfig = config): (number | null)[] => teamsOf(state, null, on).rows.map((row) => row.crowd);
+    const own = (count: number, tile: number) => Array.from({ length: count }, (_, index) => ({ companyId: 0 as const, number: index + 1, tile }));
+    const incumbents = (count: number, tile: number) => Array.from({ length: count }, (_, index) => ({ companyId: 3 as const, number: index + 1, tile }));
+
+    expect(crowds(withTeams(teamBoard(config), own(1, HQ), config))).toEqual([null]);
+    // Two share the headquarters at no cost under this crowding: nothing to say. Three do lose by it.
+    expect(crowds(withTeams(teamBoard(config), own(2, HQ), config))).toEqual([null, null]);
+    expect(crowds(withTeams(teamBoard(config), own(3, HQ), config))).toEqual([3, 3, 3]);
+    // Under the board's own crowding two already do.
+    expect(TEAMS.map.units.devTeam.crowding[1]).toBeLessThan(TEAMS.map.units.devTeam.crowding[0]);
+    expect(crowds(withTeams(teamBoard(), own(2, HQ)), TEAMS)).toEqual([2, 2]);
+
+    // Rivals' teams count while the player has the tile in view: two of its own and three of the Incumbent's are five.
+    const five = withTeams(teamBoard(config), [...own(2, CITY3), ...incumbents(3, CITY3)], config);
+    expect(crowds(five)).toEqual([5, 5]);
+    expect(teamsOf(five, null, config).rows.map((row) => row.rate)).toEqual([0.5, 0.5]);
+    // Out of view the player counts its own two alone, which cost nothing here: the row says nothing of a crowd.
+    const unseen = withFog(five, { [CITY3]: 1 });
+    expect(crowds(unseen)).toEqual([null, null]);
+    expect(teamsOf(unseen, null, config).rows.map((row) => row.rate)).toEqual([1, 1]);
+    // Each row counts its own tile.
+    const apart = withTeams(teamBoard(config), [...own(1, HQ), { companyId: 0, number: 2, tile: CITY3 }, ...incumbents(2, CITY3)], config);
+    expect(crowds(apart)).toEqual([null, 3]);
   });
 
   it("a row's rate prints as it stands: the product to four decimals, without floating point's last bit", () => {
@@ -198,7 +227,7 @@ describe("the orders' dev teams", () => {
     const walked = act(game, 0, { kind: "moveUnit", unit: 1, tile: NEAR }, 1, TEAMS);
     const back = walkCost(walked.map, 0, NEAR, HQ, TEAMS);
     expect(back).toBe(2);
-    expect(pick(walked, HQ, `move:1:${HQ}`)?.label).toBe("Move Dev team 1 here (2 of 1 moves)");
+    expect(pick(walked, HQ, `move:1:${HQ}`)?.label).toBe("Move Dev team 1 here (2 of 1 move)");
   });
 
   it("a hire and a disband ask first, a walk does not", () => {
@@ -229,6 +258,35 @@ describe("the orders' dev teams", () => {
     expect(disband?.confirm).toBe(`Disband Dev team 1? Its upkeep stops, and a new team costs ${price}. It cannot be undone.`);
 
     for (const tile of [NEAR, CITY3, WATER, UNEXPLORED]) expect(pick(game, tile, `move:1:${tile}`)?.confirm).toBeNull();
+  });
+
+  it("the group offers a team order to take: a hire or a walk that is not blocked, and never a disband alone", () => {
+    const offers = (state: MapCareerState, tile: number | null, config: MapCareerConfig = TEAMS): boolean => offersTeamOrder(teamsOf(state, tile, config));
+    // No tile, no order.
+    expect(offers(teamBoard(), null)).toBe(false);
+    expect(offers(hired(), null)).toBe(false);
+    // The headquarters before any hire: the hire can be taken. After it, the hire is blocked and only the disband is left.
+    expect(offers(teamBoard(), HQ)).toBe(true);
+    expect(keys(hired(), HQ)).toEqual(["hire:0", "disband:1"]);
+    expect(pick(hired(), HQ, "disband:1")?.blocked).toBeNull();
+    expect(offers(hired(), HQ)).toBe(false);
+    // A tile the team can walk to; one too far, on a city where a hire is blocked too; water; ground not seen.
+    expect(offers(hired(), NEAR)).toBe(true);
+    expect(offers(hired(), CITY3)).toBe(false);
+    expect(offers(hired(), WATER)).toBe(false);
+    expect(offers(hired(), UNEXPLORED)).toBe(false);
+    // Open land with no team: nothing is offered at all.
+    expect(keys(teamBoard(), NEAR)).toEqual([]);
+    expect(offers(teamBoard(), NEAR)).toBe(false);
+    // One of two teams can still walk there: that is enough.
+    const two = withTeams(teamBoard(), [
+      { companyId: 0, number: 1, tile: HQ, movesLeft: 0 },
+      { companyId: 0, number: 2, tile: HQ },
+    ]);
+    expect(teamsOf(two, NEAR).here.map((option) => option.blocked === null)).toEqual([false, true]);
+    expect(offers(two, NEAR)).toBe(true);
+    // With the switch off the group is empty.
+    expect(offers(teamBoard(MAP_TEST), HQ, MAP_TEST)).toBe(false);
   });
 
   it("with the switch off there is no Dev teams group", () => {

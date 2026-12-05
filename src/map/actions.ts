@@ -5,11 +5,12 @@
 
 import { MAP_CAREER } from "../config";
 import type { MapCareerConfig } from "../config";
-import { listingBlocker, listingEffects, listingOf, peopleCap, rulesForTurn } from "../engine/career";
+import { isCpuKind, listingBlocker, listingEffects, listingOf, peopleCap, rulesForTurn } from "../engine/career";
 import { poachChance, poachFloor, raiseAmount, round6, valuationOf } from "../engine/formulas";
 import { raiseBlocker } from "../engine/plan";
 import { nextFloat01, STREAM, streamSeed } from "../engine/rng";
 import type { Company, CompanyId } from "../engine/types";
+import { bidsMade, buyerOf, buyoutOdds, buyoutPrice, weakenedBy } from "./buyout";
 import { citySeen, refreshView, scoutBlocker, scouted } from "./fog";
 import { campaignCost, climateFor, offWork, openingCost } from "./money";
 import { branchesOf, citiesInRange, cityOf, officesOf, sharedCities } from "./reach";
@@ -25,8 +26,8 @@ export const actionSeed = (seed: number, turn: number, companyId: CompanyId, act
   streamSeed(streamSeed(seed, turn, STREAM.mapAction, companyId), actionIndex, STREAM.mapAction);
 
 /** The actions that take one of the year's orders. */
-type Order = Extract<MapAction, { readonly kind: "scout" | "openOffice" | "campaign" | "poach" | "hireUnit" }>;
-const ORDER_KINDS: readonly MapAction["kind"][] = ["scout", "openOffice", "campaign", "poach", "hireUnit"];
+type Order = Extract<MapAction, { readonly kind: "scout" | "openOffice" | "campaign" | "poach" | "hireUnit" | "buyout" }>;
+const ORDER_KINDS: readonly MapAction["kind"][] = ["scout", "openOffice", "campaign", "poach", "hireUnit", "buyout"];
 
 const dollars = (n: number): string => `$${n.toLocaleString("en-US")}`;
 
@@ -147,6 +148,8 @@ const orderReason = (state: MapCareerState, company: Company, action: Order, con
     }
     case "hireUnit": {
       if (config.map.units.cap.max === 0) return "Dev teams are not part of this game.";
+      // The one kind of unit there is (no typed caller sends another, a hand-made action can).
+      if (action.unitKind !== "devTeam") return "No such unit.";
       if (!seenCity(map, id, action.cityId)) return "That city has not been seen.";
       if (!hasOfficeIn(map, id, action.cityId)) return "A dev team is hired at one of the company's own offices.";
       // A company that closed branches may hold more than its cap (ruling 31): it hires no more until it is under it.
@@ -157,12 +160,29 @@ const orderReason = (state: MapCareerState, company: Company, action: Order, con
       }
       return null;
     }
+    case "buyout": {
+      // Ruling 46's reasons, in its order. The last, the cost, is the usual last check of actionBlocker.
+      const { perYear, weakRatio } = config.map.buyout;
+      if (perYear <= 0) return "Buyouts are not part of this game.";
+      const target = state.companies[action.targetId];
+      if (target === undefined || target.id === id || target.out !== null) return "That company cannot be bought.";
+      // Only a seat a computer plays is for sale: the player's company is never a target (spec A2 #8).
+      if (!isCpuKind(target.controller)) return "That company is not for sale.";
+      if (state.turn >= rulesForTurn(config, state.turn).game.maxTurns) return "No bids in the last year.";
+      if (bidsMade(map, id) >= perYear) return perYear === 1 ? "One bid a year." : `No more bids this year: ${perYear} at most.`;
+      if (buyerOf(map, target.id) !== null) return `${target.name} has already agreed to be bought.`;
+      if (target.lastQuarter === null) return `${target.name} has not closed a year yet.`;
+      if (weakenedBy(state, id, target.id, config).length === 0) {
+        return `${target.name} is not for sale yet: a rival can be bought once it is short of cash, has been rescued, or, when your company is worth something, is worth ${Math.round(weakRatio * 100)}% of it or less.`;
+      }
+      return null;
+    }
   }
 };
 
 /**
- * What an action costs from cash in hand at once: an office, a campaign, a poach or a dev team. Every other kind is
- * listed as free, so a new kind does not compile until it is given a cost.
+ * What an action costs from cash in hand at once: an office, a campaign, a poach, a dev team or a buyout. Every other
+ * kind is listed as free, so a new kind does not compile until it is given a cost.
  */
 const costOf = (state: MapCareerState, companyId: CompanyId, action: MapAction, config: MapCareerConfig): number => {
   switch (action.kind) {
@@ -174,6 +194,8 @@ const costOf = (state: MapCareerState, companyId: CompanyId, action: MapAction, 
       return rulesForTurn(config, state.turn).poach.cost;
     case "hireUnit":
       return unitPrice(state, config);
+    case "buyout":
+      return buyoutPrice(state, action.targetId, config);
     case "settings":
     case "raise":
     case "goPublic":
@@ -381,6 +403,19 @@ const effectOf = (
         state: { ...paid, map: refreshView({ ...paid.map, units }, companyId, config) },
         events: [{ kind: "unitHired", companyId, unit: unit.number, unitKind: unit.kind, cityId, cost }],
       };
+    }
+    case "buyout": {
+      const { targetId } = action;
+      const price = buyoutPrice(state, targetId, config);
+      const { chance } = buyoutOdds(state, companyId, targetId, config);
+      // The roll is keyed by the buyer and the target, not by the poach's key: the two would share a number. A free
+      // action or a reload before the bid cannot move it (rulings 21 and 47).
+      const roll = nextFloat01(actionSeed(seed, turn, companyId, targetId)).value;
+      const accepted = roll < chance;
+      const event: MapEvent = { kind: accepted ? "buyoutWon" : "buyoutLost", companyId, targetId, price, chance };
+      // A refusal costs the order and nothing else. A yes takes the price from the buyer's cash now, with no line in the
+      // book's `paid` (as a dev team's price has none); the merger itself waits for the year's end.
+      return accepted ? { state: withCompany(state, companyId, { cash: company.cash - price }), events: [event] } : { state, events: [event] };
     }
     case "moveUnit": {
       const unit = unitOf(map, companyId, action.unit) as MapUnit;

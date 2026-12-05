@@ -2,6 +2,7 @@ import type { PriceTier } from "../../engine/types";
 import type { RivalCareerRow } from "../careerReport";
 import { count, money, percent, signed } from "../format";
 import { MARKET_WORDS } from "../marketView";
+import { outWords } from "../outWords";
 import { BUTTON, HINT, LABEL, TONE } from "../styles";
 import type { ResourceView, RivalRow } from "../viewModel";
 import type { Words } from "../words";
@@ -35,6 +36,8 @@ interface RivalsPanelProps {
   careers: readonly RivalCareerRow[];
   /** Given only by the career's 3D layout: each rival still in the market gets a button that shows it there. */
   onShow?: (seat: number) => void;
+  /** Who bought the company in each seat that went out as bought ("you" for the player), by seat; none given, "a rival". */
+  buyers?: Readonly<Record<number, string>>;
 }
 
 /** A rival's career in one line: founded, office, public or private, rescued. */
@@ -47,7 +50,7 @@ const careerLine = (row: RivalCareerRow): string =>
   ].join(" · ");
 
 /** Everything the player may know about the three rivals: their public numbers, never their cash or plans. */
-export const RivalsPanel = ({ you, rivals, words, careers, onShow }: RivalsPanelProps) => (
+export const RivalsPanel = ({ you, rivals, words, careers, onShow, buyers }: RivalsPanelProps) => (
   <section aria-label="Rivals" className="panel-surface rounded-xl p-3">
     <h2 className={LABEL}>{words.career ? `This year's bar to go public: ${count(you.ipoUsers)} users` : `Race to ${count(you.ipoUsers)} users`}</h2>
     <div className="mt-2 space-y-1.5">
@@ -70,7 +73,7 @@ export const RivalsPanel = ({ you, rivals, words, careers, onShow }: RivalsPanel
           <li key={rival.id} className={`rounded-lg bg-black/20 px-3 py-2 ${rival.out !== null ? "opacity-60" : ""}`}>
             <div className="flex items-baseline justify-between gap-2">
               <span className="truncate text-sm font-semibold text-gray-100">{rival.name}</span>
-              <span className="shrink-0 text-[0.7rem] text-mist/80">{rival.out !== null ? (rival.out.reason === "bankrupt" ? `bankrupt in ${words.when(rival.out.turn)}` : `founder fired in ${words.when(rival.out.turn)}`) : `${TIER_NAME[rival.price]} price`}</span>
+              <span className="shrink-0 text-[0.7rem] text-mist/80">{rival.out !== null ? `${outWords(rival.out.reason, buyers?.[rival.id]).short} in ${words.when(rival.out.turn)}` : `${TIER_NAME[rival.price]} price`}</span>
             </div>
             <p className="text-[0.7rem] italic leading-snug text-mist/70">{rival.pitch}</p>
             {row !== undefined && (

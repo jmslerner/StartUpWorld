@@ -519,6 +519,7 @@ const movesOf = (game: GameState, log: TurnLog): string[] => {
     if (report.headcount.hired > 0) moves.push(`${name} hired ${people(report.headcount.hired)}.`);
     if (report.out === "bankrupt") moves.push(`${name} went bankrupt and shut down.`);
     if (report.out === "fired") moves.push(`${name}'s board fired its founder. The company shut down.`);
+    if (report.out === "acquired") moves.push(`${name} was bought out.`);
   }
   return moves;
 };
@@ -527,7 +528,10 @@ const movesOf = (game: GameState, log: TurnLog): string[] => {
 export const reportView = (game: GameState, log: TurnLog, config: RulesConfig): ReportView | null => {
   const report = log.companies[PLAYER_ID];
   if (!report) return null;
-  const gone = game.companies.filter((company) => company.id !== PLAYER_ID && company.out !== null && company.out.turn === log.turn);
+  // A bought rival's users and people went to its buyer: only a company that failed releases them.
+  const gone = game.companies.filter(
+    (company) => company.id !== PLAYER_ID && company.out !== null && company.out.turn === log.turn && company.out.reason !== "acquired",
+  );
   return {
     turn: log.turn,
     event: eventView(log.event, game, config),
@@ -655,7 +659,8 @@ export const endView = (game: GameState, config: RulesConfig): EndView | null =>
   const when = wordsFor(config).when(turn);
 
   let kind: EndKind;
-  if (self.out !== null) kind = self.out.reason;
+  // The player's company is never bought (see careerEnd.ts): were one marked as bought, it would read as a loss on stake.
+  if (self.out !== null) kind = self.out.reason === "acquired" ? "stake-loss" : self.out.reason;
   else if (outcome?.kind === "ipo") kind = outcome.winnerId === PLAYER_ID ? "ipo-win" : "ipo-loss";
   else if (outcome?.kind === "lastStanding") kind = "last-standing";
   else kind = outcome?.winnerId === PLAYER_ID ? "stake-win" : "stake-loss";

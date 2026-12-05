@@ -15,13 +15,15 @@ const plural = (count: number, one: string, many: string): string => `${count} $
 
 export const mapTourSteps = (config: MapCareerConfig): readonly TourStep[] => {
   const { reach, orders, units } = config.map;
+  /** A dev team wins users where it stands: teams are in the game and have presence above 0. */
+  const winsGround = units.cap.max > 0 && reach.teamPresence > 0;
   const city: TourStep = {
     id: "city",
     target: "map",
     title: "Your city",
     text:
       `Your headquarters is in your home city. It reaches the tiles within ${plural(reach.hqRadius, "hex", "hexes")} of it, ` +
-      "and you win users only on tiles an office of yours reaches. Tiles in your colour are where you have the most users.",
+      "and you win users only on tiles you reach. Tiles in your colour are where you have the most users.",
   };
   const office: TourStep = {
     id: "office",
@@ -30,7 +32,9 @@ export const mapTourSteps = (config: MapCareerConfig): readonly TourStep[] => {
     text:
       `You have a few orders a year: ${plural(orders.base, "order", "orders")}, and ${orders.perBranch} more for each branch. ` +
       "To open an office, select a city you have seen on the map, then choose to open one there. Each order happens at once." +
-      (units.cap.max > 0 ? " A dev team, hired with an order where you have an office, walks the map and builds your product faster." : ""),
+      (units.cap.max > 0
+        ? ` A dev team, hired with an order where you have an office, walks the map${winsGround ? ", builds your product faster and wins you users where it stands." : " and builds your product faster."}`
+        : ""),
   };
   return tourSteps(config, { office: false }).flatMap((step): TourStep[] => {
     if (step.id === "goal") return [step, city, office];

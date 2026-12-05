@@ -13,13 +13,13 @@ import { MAP_WORDS } from "../../world/map/mapWords";
 import type { MapSceneSource, MapViewState } from "../../world/map/mountMapWorld";
 import type { InteractableHit } from "../../world/types/handle";
 import type { InteractableTarget } from "../../world/types/interaction";
-import type { MapCity, MapScene, MapWorldHandle } from "../../world/types/map";
-import { prefersReducedMotion } from "../../world/ui/environment";
+import type { MapChange, MapCity, MapScene, MapWorldHandle } from "../../world/types/map";
+import { hasFinePointer, prefersReducedMotion } from "../../world/ui/environment";
 import { WorldBoundary } from "../../world/ui/WorldShell";
 import { careerHiringView } from "../careerHiring";
 import { officeMoveView } from "../careerPlan";
 import { careerReportView, rivalCareerRows } from "../careerReport";
-import { careerStatusView, datedYear, timelineView } from "../careerTimeline";
+import { buyersBySeat, careerStatusView, datedYear, timelineView } from "../careerTimeline";
 import { nextStep, observeTour, shouldStartTour, startTour, type TourState, type TourWatch } from "../careerTour";
 import { CareerStatus } from "../components/CareerStatus";
 import { CareerTour } from "../components/CareerTour";
@@ -30,6 +30,7 @@ import { ProjectionCard } from "../components/ProjectionCard";
 import { QuarterReport } from "../components/QuarterReport";
 import { ResourceBar } from "../components/ResourceBar";
 import { RivalsPanel } from "../components/RivalsPanel";
+import { SoundMenu } from "../components/SoundMenu";
 import { Timeline } from "../components/Timeline";
 import { YearSummary } from "../components/YearSummary";
 import { moneyInBillions } from "../format";
@@ -38,15 +39,23 @@ import { BUTTON, BUTTON_ON, HINT, PRIMARY, TONE } from "../styles";
 import { useDialog } from "../useDialog";
 import { eventView, reportView, resourceView, rivalsView } from "../viewModel";
 import { wordsFor } from "../words";
+import { changeForBeat, oneShot } from "./beatChange";
 import { CityPanel } from "./CityPanel";
 import { HomeChoicePanel } from "./HomeChoicePanel";
 import { homeChoiceView } from "./homeChoice";
+import { cardsAllowed, type HoverCard } from "./hoverCard";
+import { createHoverStore, type ChipHover } from "./hoverStore";
 import { MapCityLabels } from "./MapCityLabels";
+import { MapHoverCard } from "./MapHoverCard";
+import { MapTeamMarks } from "./MapTeamMarks";
+import { MapWalkDrag } from "./MapWalkDrag";
+import { MapWalkPath } from "./MapWalkPath";
 import { tileView, rivalOfficesView } from "./mapCity";
 import { mapHelp } from "./mapHelp";
-import { ordersView, type OrderOption } from "./mapOrders";
+import { offersTeamOrder, ordersView, type OrderOption, type TeamRow } from "./mapOrders";
 import { mapPlanningView } from "./mapPlan";
 import { installMapProbe } from "./mapProbe";
+import { createMapSound, mapPan } from "./mapSound";
 import { mapTabFor, mapTourSteps, readMapTourSeen, writeMapTourSeen } from "./mapTour";
 import { mapYearView } from "./mapYear";
 import { MapYearLines } from "./MapYearLines";
@@ -56,6 +65,8 @@ import { RivalMoves } from "./RivalMoves";
 import { beatLines, BEAT_MS, beatsVisible, endsAtOnce, nextBeat, resumedPlayFrom, type BeatPace } from "./rivalBeats";
 import { RivalOffices } from "./RivalOffices";
 import { teamFocus } from "./teamFocus";
+import type { TeamName } from "./teamMarks";
+import type { MoveOrder } from "./walkDrag";
 
 /** The 3D map, and three.js with it, loaded only once the map career's screen is up. */
 const MapWorldView = lazy(() => import("../../world/map/MapWorldView"));
@@ -63,24 +74,29 @@ const MapWorldView = lazy(() => import("../../world/map/MapWorldView"));
 const CONFIG = MAP_CAREER;
 const NO_VIEW: MapViewState = { status: "starting", handle: null };
 const NO_CITIES: readonly MapCity[] = [];
+const NO_TEAMS: readonly TeamName[] = [];
+const NO_ROWS: readonly TeamRow[] = [];
 
 type Tab = "plan" | "city" | "rivals";
 
 /** The screen's one source of maps: the latest scene it was shown, told to the map world as it changes. */
 interface ShownScene extends MapSceneSource {
-  show(scene: MapScene): void;
+  /** `change`, what moved from the scene before, is held for the world to take once with the scene. */
+  show(scene: MapScene, change?: MapChange): void;
   /** The scene shown, or null before the first. */
   peek(): MapScene | null;
 }
 
 const shownScene = (): ShownScene => {
   let scene: MapScene | null = null;
+  const pending = oneShot<MapChange>();
   const listeners = new Set<() => void>();
   return {
     get: () => {
       if (scene === null) throw new Error("The map career's screen has no map to show yet.");
       return scene;
     },
+    change: pending.take,
     peek: () => scene,
     subscribe: (listener) => {
       listeners.add(listener);
@@ -88,9 +104,10 @@ const shownScene = (): ShownScene => {
         listeners.delete(listener);
       };
     },
-    show: (next) => {
+    show: (next, change) => {
       if (next === scene) return;
       scene = next;
+      pending.put(change);
       for (const listener of [...listeners]) listener();
     },
   };
@@ -188,7 +205,15 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
   const [asked, setAsked] = useState<AskedOrder | null>(null);
   const [play, setPlay] = useState<BeatPlay | null>(null);
   const [view, setView] = useState<MapViewState>(NO_VIEW);
-  const [hover, setHover] = useState<string | null>(null);
+  // What the pointer is over: in a store the hover card reads, not in state, so a pointer crossing tiles draws no screen.
+  const [hovers] = useState(createHoverStore);
+  const [fine] = useState(hasFinePointer);
+  // The card the page shows now, for the browser checks' probe.
+  const cardRef = useRef<HoverCard | null>(null);
+  // The path of a walk the page has given the map now, for the probe.
+  const pathRef = useRef<readonly number[] | null>(null);
+  // The team whose chip is being dragged now, for the probe.
+  const dragRef = useRef<number | null>(null);
   const [tile, setTile] = useState<number | null>(null);
   const viewRef = useRef<MapViewState>(NO_VIEW);
   // The stage's select, with the world it was handed over by: a reloaded view's new stage hands over its own.
@@ -197,11 +222,16 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
   const tileRef = useRef<number | null>(null);
   const titleRef = useRef<HTMLHeadingElement | null>(null);
   const boxRef = useRef<HTMLDivElement | null>(null);
-  const chipRef = useRef<HTMLDivElement | null>(null);
   const stripRef = useRef<HTMLElement | null>(null);
   const barRef = useRef<HTMLDivElement | null>(null);
-  const [avoid] = useState<readonly RefObject<HTMLElement | null>[]>(() => [chipRef, stripRef]);
+  // The dev teams' orders for the selected tile, in the Orders panel, and the tile they were last brought into view for.
+  const teamOrdersRef = useRef<HTMLUListElement | null>(null);
+  const scrolledFor = useRef<number | null>(null);
+  const [avoid] = useState<readonly RefObject<HTMLElement | null>[]>(() => [stripRef]);
   const [source] = useState(shownScene);
+  // Sound: the Classic career's, for what happens on the map. It reads the store and never writes it.
+  const [sound] = useState(() => createMapSound({ store }));
+  useEffect(() => sound.watch(mapPan(() => viewRef.current.handle, () => boxRef.current?.clientWidth ?? 0)), [sound]);
 
   // The career asked for: started, or resumed. A resume with no save it can play closes the screen at once.
   const begun = useRef(false);
@@ -226,7 +256,7 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
   }, []);
 
   useEffect(
-    () => installMapProbe({ game: () => store.getState(), view: () => viewRef.current, scene: source.peek, rivals, config: CONFIG }),
+    () => installMapProbe({ game: () => store.getState(), view: () => viewRef.current, scene: source.peek, rivals, config: CONFIG, card: () => cardRef.current, path: () => pathRef.current, drag: () => dragRef.current }),
     [store, rivals, source],
   );
 
@@ -265,9 +295,15 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
     () => (shown === null || seed === null ? null : mapSceneFor({ state: shown, seed, career, reach: focus.reach })),
     [shown, seed, career, focus.reach],
   );
+  // How many of the rivals' moves were on show with the scene last handed to the map; null when it was no move's. A paced
+  // move that comes right after it is handed over with what moved, so the map shows it moving.
+  const lastBeat = useRef<number | null>(null);
   useLayoutEffect(() => {
-    if (scene !== null) source.show(scene);
-  }, [source, scene]);
+    if (scene === null) return;
+    const change = changeForBeat({ pace: play, visible, last: lastBeat.current, before: source.peek(), after: scene, beats });
+    lastBeat.current = play === null ? null : visible;
+    source.show(scene, change);
+  }, [source, scene, play, visible, beats]);
   const onState = useCallback((next: MapViewState) => {
     const before = viewRef.current.handle;
     viewRef.current = next;
@@ -285,7 +321,20 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
     });
   }, []);
   // The latest word the map gave, never one kept by target.
-  const onHover = useCallback((hit: InteractableHit | null) => setHover(hit?.label ?? null), []);
+  const onHover = useCallback(
+    (hit: InteractableHit | null) => hovers.set({ tile: hit !== null && hit.target.kind === "tile" ? hit.target.tile : null, label: hit?.label ?? null }),
+    [hovers],
+  );
+  const onChip = useCallback((chip: ChipHover | null) => hovers.set({ chip }), [hovers]);
+  const onCard = useCallback((card: HoverCard | null) => {
+    cardRef.current = card;
+  }, []);
+  const onPath = useCallback((path: readonly number[] | null) => {
+    pathRef.current = path;
+  }, []);
+  const onDrag = useCallback((unit: number | null) => {
+    dragRef.current = unit;
+  }, []);
   const onSelect = useCallback((target: InteractableTarget | null, select: (target: InteractableTarget | null) => void) => {
     const handle = viewRef.current.handle;
     // A view going away tells null with no world left: the page keeps its tile, for the next world.
@@ -310,6 +359,14 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
     tileRef.current = picked;
     setTile(picked);
   }, []);
+  /** "Show" on a team's row, and a click on a team's mark: its tile selected, and brought into view if it is not. */
+  const showTeam = useCallback(
+    (picked: number) => {
+      pickTile(picked);
+      viewRef.current.handle?.showTile(picked);
+    },
+    [pickTile],
+  );
 
   // ── What the panels show ──
   const planningState = phase === "planning" || phase === "rivals" ? panelState : null;
@@ -322,8 +379,17 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
   );
   const move = useMemo(() => (planning === null ? null : officeMoveView(planning.projection, CONFIG)), [planning]);
   const orders = useMemo(() => (planningState === null || panelDraft === null ? null : ordersView(planningState, panelDraft, tile, CONFIG)), [planningState, panelDraft, tile]);
+  // A newly selected tile that offers a dev team an order to take (a hire or a walk that is not blocked): the group's
+  // orders for it are brought into view in the column, once for that selection, and the keyboard's focus stays put.
+  const teamOrderOffered = orders !== null && !busy && offersTeamOrder(orders.teams);
+  useEffect(() => {
+    if (scrolledFor.current === tile) return;
+    scrolledFor.current = tile;
+    if (tile !== null && teamOrderOffered) teamOrdersRef.current?.scrollIntoView({ block: "nearest" });
+  }, [tile, teamOrderOffered]);
   const rivalRows = useMemo(() => (planningState === null ? [] : rivalsView(planningState, CONFIG)), [planningState]);
   const rivalCareers = useMemo(() => (planningState === null ? [] : rivalCareerRows(planningState, CONFIG)), [planningState]);
+  const buyers = useMemo(() => buyersBySeat(milestones), [milestones]);
   const rivalOffices = useMemo(() => (shown === null || planningState === null ? [] : rivalOfficesView(shown)), [shown, planningState]);
   const city = useMemo(() => (shown === null || tile === null || planningState === null ? null : tileView(shown, tile, CONFIG)), [shown, tile, planningState]);
   const event = useMemo(() => (planningState === null ? null : eventView(planningState.event, planningState, CONFIG)), [planningState]);
@@ -345,6 +411,15 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
   const yearLines = useMemo(() => (reading && lastLog !== null && state !== null ? mapYearView(state, lastLog) : null), [reading, state, lastLog]);
   const datedNext = useMemo(() => (lastLog === null ? null : datedYear(lastLog.career.nextEvent, lastLog.career.turn + 1, CONFIG)), [lastLog]);
   const ended = over && !reportOpen && play === null && state !== null;
+  // The rivals' moves sound as the strip shows them, and the year's cue as its report opens.
+  const soundShown = useRef(0);
+  useEffect(() => {
+    sound.shown(beats, soundShown.current, visible);
+    soundShown.current = visible;
+  }, [sound, beats, visible]);
+  useEffect(() => {
+    if (reading) sound.reportOpened();
+  }, [sound, reading]);
 
   // ── The start tour, as the career's: once, in the first year, before any report, in a browser that has not seen it ──
   const [seenBefore] = useState(() => readMapTourSeen(browserStorage()));
@@ -398,12 +473,19 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
   }, [tourWatch]);
 
   // ── What the player does ──
-  const onOrder = useCallback((action: MapAction) => setOrderNote(store.getState().act(action)), [store]);
+  const onOrder = useCallback((action: MapAction) => setOrderNote(sound.answer(store.getState().act(action))), [store, sound]);
   /** The store's year and career now, and whether an order can be given: the screen is not showing the rivals' moves. */
   const momentNow = useCallback((): OrderMoment => {
     const game = store.getState();
     return { turn: game.state?.turn ?? null, career: game.career, planning: game.phase === "planning" && !game.over && play === null };
   }, [store, play]);
+  /** A team dropped from its chip onto a tile it can reach: the Move button's own order, given only while the year is the player's to plan. */
+  const onWalk = useCallback(
+    (order: MoveOrder) => {
+      if (momentNow().planning) onOrder(order);
+    },
+    [momentNow, onOrder],
+  );
   const onAsk = useCallback((order: OrderOption) => setAsked(askOrder(order, momentNow())), [momentNow]);
   const cancelAsk = useCallback(() => setAsked(null), []);
   const confirmAsk = useCallback(() => {
@@ -425,16 +507,22 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
     if (store.getState().phase !== "rivals") return;
     setPlay({ from, draft: ending, shown: 1, mode: prefersReducedMotion() ? "still" : "paced" });
   }, [store, play, asked]);
-  const onSkip = useCallback(() => setPlay((now) => (now === null ? null : { ...now, mode: "skipped" })), []);
+  const onSkip = useCallback(() => {
+    // What is moving on the map ends where it was going.
+    viewRef.current.handle?.snap?.();
+    setPlay((now) => (now === null ? null : { ...now, mode: "skipped" }));
+  }, []);
   // Reduced motion: every move was on show at once, and stays until the player has read them.
   const onContinue = useCallback(() => {
     if (store.getState().phase !== "rivals") setPlay(null);
   }, [store]);
   const onCloseReport = useCallback(() => {
+    // The ending's sound belongs to the click that reveals it.
+    sound.reportClosed();
     if (fullReport) titleRef.current?.focus({ preventScroll: true });
     setFullReport(false);
     closeReport();
-  }, [closeReport, fullReport]);
+  }, [closeReport, fullReport, sound]);
   const showFullReport = useCallback(() => setFullReport(true), []);
   const closeHelp = useCallback(() => setHelpOpen(false), []);
   const keepPlaying = useCallback(() => {
@@ -479,6 +567,8 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
   const asking = question !== null;
   const tourHeld = reportShown || helpOpen || quitOpen || asking || busy || over;
   const tourShown = tour !== null && !tourHeld && tourStep !== undefined && (mapTabFor(tourStep.target) !== "plan" || tab === "plan");
+  // Cards on the map: with a fine pointer, while the player plans a year or chooses a home, and under no strip, dialog, report or tour.
+  const cardsOn = cardsAllowed({ finePointer: fine, phase, strip: play !== null, dialog: reportShown || helpOpen || quitOpen || asking, tour: tourShown, over });
   const companyName = setup?.seats[0]?.name ?? "";
   const yearWords = panelState === null ? "" : words.when(panelState.turn);
 
@@ -508,11 +598,18 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
             </WorldBoundary>
           )}
           <MapCityLabels handle={view.status === "running" ? view.handle : null} cities={scene?.cities ?? NO_CITIES} boxRef={boxRef} avoid={avoid} />
-          {hover !== null && (
-            <div ref={chipRef} aria-hidden className="pointer-events-none absolute bottom-3 left-3 z-10 rounded-md bg-ink/85 px-2 py-1 text-xs text-gray-100">
-              {hover}
-            </div>
-          )}
+          <MapTeamMarks
+            handle={view.status === "running" ? view.handle : null}
+            scene={scene}
+            own={orders?.teams.rows ?? NO_TEAMS}
+            boxRef={boxRef}
+            onPick={showTeam}
+            onChip={onChip}
+            grab={cardsOn ? (focus.unit?.number ?? null) : null}
+          />
+          <MapHoverCard store={hovers} state={shown} rows={orders?.teams.rows ?? NO_ROWS} focus={focus} enabled={cardsOn} boxRef={boxRef} config={CONFIG} onCard={onCard} />
+          <MapWalkPath store={hovers} focus={focus} handle={view.status === "running" ? view.handle : null} enabled={cardsOn} onPath={onPath} />
+          <MapWalkDrag store={hovers} focus={focus} handle={view.status === "running" ? view.handle : null} enabled={cardsOn} boxRef={boxRef} onWalk={onWalk} onDrag={onDrag} />
           {play !== null &&
             (play.mode === "still" ? (
               <RivalMoves beats={beatsShown} year={words.when(play.from.turn)} action="Continue" ready={yearDone} onAction={onContinue} stripRef={stripRef} />
@@ -527,6 +624,7 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
               {companyName}{" "}
               <span className="font-normal text-mist/70">· {choosing ? "Choose your home" : (status?.heading ?? yearWords)}</span>
             </h1>
+            <SoundMenu className="shrink-0" />
             <button type="button" onClick={() => setHelpOpen(true)} className={`${BUTTON} shrink-0 px-2 py-1 text-[0.65rem]`}>
               How to play
             </button>
@@ -563,7 +661,14 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
                   <>
                     <div inert={busy} className="space-y-3">
                       {/* One below-$0 warning on this tab: the projection card's, below. */}
-                      <OrdersPanel view={{ ...orders, cash: { ...orders.cash, warning: null } }} onOrder={onOrder} onAsk={onAsk} onShow={pickTile} />
+                      <OrdersPanel
+                        view={{ ...orders, cash: { ...orders.cash, warning: null } }}
+                        onOrder={onOrder}
+                        onAsk={onAsk}
+                        onShow={showTeam}
+                        teamOrdersRef={teamOrdersRef}
+                        finePointer={fine}
+                      />
                       {orderNote !== null && <p className={`${HINT} ${TONE.caution}`}>{orderNote}</p>}
                       <PlanningPanel
                         company={company}
@@ -587,7 +692,7 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
                 {tab === "city" && <CityPanel view={city} />}
                 {tab === "rivals" && (
                   <>
-                    <RivalsPanel you={resource} rivals={rivalRows} words={words} careers={rivalCareers} />
+                    <RivalsPanel you={resource} rivals={rivalRows} words={words} careers={rivalCareers} buyers={buyers} />
                     <RivalOffices rows={rivalOffices} />
                   </>
                 )}

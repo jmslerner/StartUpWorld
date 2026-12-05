@@ -9,6 +9,7 @@
 //   npm run sim:map                          the map career: 1,000 careers on a hex map of cities (mode=map)
 //   npm run sim:map -- games=20 set=map.homes.tries=250
 //   npm run sim:map -- pilots=0              the baseline bot's batch alone, for a quick trial
+//   npm run sim:map -- games=1000 pilot=neverHires   the baseline bot's batch and that one pilot's, for a target it decides
 //
 // An argument it does not know, or a config path that does not exist, stops the run with a message.
 //
@@ -17,23 +18,28 @@
 // In a career run the same seeds are played seven times: by the baseline bot, by the three loophole pilots, and for
 // the three measures (the baseline bot with the platform shifts switched off, the end-game pilot and the pilot that
 // reads the timeline). Each batch's time is printed.
-// A map run (mode=map) plays the map career on the same seeds seven times: by the baseline bot, by the never-expands
-// and never-hires pilots and by the four loophole pilots (pilots=0 plays the baseline bot's batch alone). With dev teams
-// off (set=map.units.cap.max=0) the two pilots that are about teams are not played, and the run is the five batches of
-// before teams. Each batch's time is printed, and the report ends with every number src/config.ts changed from the map
-// career's design. strict=1 reads six targets: the seventh, the never-hires pilot's, is printed with them and decided
-// on 5,000 careers, as a flag is.
+// A map run (mode=map) plays the map career on the same seeds eight times: by the baseline bot, by the never-expands
+// and never-hires pilots and by the five loophole pilots, the buy pilot last of them (pilots=0 plays the baseline
+// bot's batch alone). The buy pilot is played only when the run's rules allow a bid (map.buyout.perYear above 0): with
+// the switch off (set=map.buyout.perYear=0) the run is the seven batches of before buyouts. With dev teams off
+// (set=map.units.cap.max=0) the two pilots that are about teams are not played either, and the run is the five batches
+// of before teams. pilot=<name> plays the baseline bot's batch and that one pilot's alone: the never-expands pilot's gives
+// the sixth target, the never-hires pilot's the seventh and any other a one-row loophole table, and a pilot about dev
+// teams is refused when the run's rules allow no team. Each batch's time is printed, and the report ends with every
+// number src/config.ts changed from the map career's design. strict=1 reads six targets: the seventh, the never-hires
+// pilot's, is printed with them and decided on 5,000 careers, as a flag is.
 // All logic lives in src/sim; this file only reads the arguments and prints.
 
 import { CAREER, CONFIG, MAP_CAREER, type CareerGameConfig, type GameConfig, type MapCareerConfig } from "../src/config";
 import { CAREER_DESIGN, DESIGN, MAP_CAREER_DESIGN } from "../src/config.design";
-import { USAGE, parseSimArgs, type SimArgs } from "../src/sim/args";
+import { USAGE, parseSimArgs, type MapPilotKey, type SimArgs } from "../src/sim/args";
 import { checkCareerTargets, checkLoophole, formatCareerReport, summarizeCareers, type CareerSummary } from "../src/sim/careerReport";
 import { changedNumbers, formatChanges } from "../src/sim/changes";
 import {
   MAP_PILOT_NAMES,
   alwaysExpandsPilot,
   alwaysHiresPilot,
+  buyPilot,
   campaignPilot,
   neverExpandsPilot,
   neverHiresPilot,
@@ -67,6 +73,20 @@ const overridden = <T>(base: T): T => {
     process.exit(2);
   }
 };
+
+/** The pilot each name that `pilot=` knows plays. A name added to MAP_PILOT_NAMES is one more line here. */
+const PILOTS: Record<MapPilotKey, MapPilot> = {
+  neverExpands: neverExpandsPilot,
+  alwaysExpands: alwaysExpandsPilot,
+  campaigner: campaignPilot,
+  poacher: poachPilot,
+  neverHires: neverHiresPilot,
+  alwaysHires: alwaysHiresPilot,
+  buyer: buyPilot,
+};
+
+/** The pilots that are about dev teams: played only when the run's rules allow a team (ruling 38). */
+const ABOUT_TEAMS: readonly MapPilotKey[] = ["neverHires", "alwaysHires"];
 
 const seconds = (since: number): string => `${((Date.now() - since) / 1000).toFixed(1)}s`;
 
@@ -148,9 +168,23 @@ const runMapCareers = (): void => {
 
   // The two pilots that are about dev teams are played only when this run's rules allow a team (ruling 38).
   const teams = config.map.units.cap.max > 0;
+  // The buy pilot is played only when this run's rules allow a bid.
+  const buys = config.map.buyout.perYear > 0;
+  const one = args.pilot;
+  if (one !== undefined && !teams && ABOUT_TEAMS.includes(one)) {
+    console.error(`pilot=${one} plays "${MAP_PILOT_NAMES[one]}", a pilot about dev teams, and this run's rules allow no team (map.units.cap.max is 0)`);
+    console.error(USAGE);
+    process.exit(2);
+  }
   const baseline = batch("Baseline bot");
   let pilots: MapPilotRuns | undefined;
-  if (args.pilots !== false) {
+  if (one !== undefined) {
+    // pilot=<name>: the baseline bot's batch and that one pilot's, which stands where it stands in a full run.
+    const played = batch(MAP_PILOT_NAMES[one], PILOTS[one]);
+    if (one === "neverExpands") pilots = { neverExpands: played, loopholes: [] };
+    else if (one === "neverHires") pilots = { neverHires: played, loopholes: [] };
+    else pilots = { loopholes: [{ name: MAP_PILOT_NAMES[one], careers: played }] };
+  } else if (args.pilots !== false) {
     const neverExpands = batch(MAP_PILOT_NAMES.neverExpands, neverExpandsPilot);
     const neverHires = teams ? batch(MAP_PILOT_NAMES.neverHires, neverHiresPilot) : undefined;
     const loopholes = [
@@ -158,10 +192,12 @@ const runMapCareers = (): void => {
       { name: MAP_PILOT_NAMES.campaigner, careers: batch(MAP_PILOT_NAMES.campaigner, campaignPilot) },
       { name: MAP_PILOT_NAMES.poacher, careers: batch(MAP_PILOT_NAMES.poacher, poachPilot) },
       ...(teams ? [{ name: MAP_PILOT_NAMES.alwaysHires, careers: batch(MAP_PILOT_NAMES.alwaysHires, alwaysHiresPilot) }] : []),
+      // The buy pilot's batch, last, only when this run's rules allow a bid: otherwise it would play the baseline's turn.
+      ...(buys ? [{ name: MAP_PILOT_NAMES.buyer, careers: batch(MAP_PILOT_NAMES.buyer, buyPilot) }] : []),
     ];
     pilots = neverHires === undefined ? { neverExpands, loopholes } : { neverExpands, neverHires, loopholes };
   }
-  const checks = checkMapTargets(baseline, pilots?.neverExpands ?? null, config, pilots?.neverHires);
+  const checks = checkMapTargets(baseline, pilots?.neverExpands, config, pilots?.neverHires);
 
   console.log(formatMapReport(baseline, config, pilots));
   console.log("");

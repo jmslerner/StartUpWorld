@@ -29,6 +29,7 @@ export const MAP_PILOT_NAMES: {
   readonly poacher: "Poaches every year";
   readonly neverHires: "Never hires dev teams";
   readonly alwaysHires: "Hires dev teams whenever it can";
+  readonly buyer: "Buys out whenever it can";
 } = {
   neverExpands: "Never expands",
   alwaysExpands: "Expands whenever it can",
@@ -36,6 +37,7 @@ export const MAP_PILOT_NAMES: {
   poacher: "Poaches every year",
   neverHires: "Never hires dev teams",
   alwaysHires: "Hires dev teams whenever it can",
+  buyer: "Buys out whenever it can",
 };
 
 /**
@@ -56,7 +58,10 @@ const pilotOf =
 const baselineOrder = (now: MapCareerState, companyId: CompanyId, seed: number, config: MapCareerConfig): MapAction | null =>
   expandChoice(now, companyId, seed, config) ?? scoutChoice(now, companyId, config);
 
-/** Never expands: no orders at all, the baseline's plan and its dev teams and nothing else. */
+/**
+ * Never expands: no office and no scout: its only orders are its dev teams' hires. The baseline's plan and its dev
+ * teams, and nothing else.
+ */
 export const neverExpandsPilot: MapPilot = pilotOf(() => null);
 
 /**
@@ -100,3 +105,17 @@ export const neverHiresPilot: MapPilot = pilotOf(baselineOrder, (state, companyI
  * of a hire and no team ever disbanded (the rules still refuse a hire it cannot pay for).
  */
 export const alwaysHiresPilot: MapPilot = pilotOf(baselineOrder, (_state, _companyId, config) => ({ most: config.map.units.cap.max, runway: null, disbandBelow: null }));
+
+/**
+ * Buys out whenever it can (ruling 50): a bid for the rival with the most users among those the rules let it bid for
+ * (ties: higher quality, lower seat), with no runway asked; once it has bid the rules allow no second, so the
+ * baseline's orders follow. Played only in a run where `buyout.perYear` is above 0: with the switch off the rules let
+ * no bid be made, and it plays the baseline's turn.
+ */
+export const buyPilot: MapPilot = pilotOf((now, companyId, seed, config) => {
+  const targets = mapViewFor(now, companyId)
+    .career.rivals.filter((rival) => actionBlocker(now, companyId, { kind: "buyout", targetId: rival.id }, config) === null)
+    .sort((a, b) => b.users - a.users || b.quality - a.quality || a.id - b.id);
+  const target = targets[0];
+  return target === undefined ? baselineOrder(now, companyId, seed, config) : { kind: "buyout", targetId: target.id };
+});
