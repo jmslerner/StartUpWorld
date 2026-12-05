@@ -2,11 +2,11 @@
 // targets, with the loophole pilots' verdicts, then what only the map has: how often the generator fell back to the
 // fairest map, how many branches each style has at each checkpoint year and how much of the demand they reach, the dev
 // teams each style holds and the work they do (in a batch where a team was hired), the users those teams won by standing
-// where they did (in a batch where a team won any), how the home city's type bears on the wins, the users nobody served
-// and the people hired from a private pool. The sixth target, that never expanding
-// wins less than a share of what the baseline bot wins, is read from the never-expands pilot's batch, and the seventh,
-// that never hiring a dev team wins a share of it within a band, from the never-hires pilot's (ruling 38). A report
-// with no pilots says so.
+// where they did (in a batch where a team won any), the bids and the buyouts closed (in a batch where a company bid),
+// how the home city's type bears on the wins, the users nobody served and the people hired from a private pool. The
+// sixth target, that never expanding wins less than a share of what the baseline bot wins, is read from the
+// never-expands pilot's batch, and the seventh, that never hiring a dev team wins a share of it within a band, from the
+// never-hires pilot's (ruling 38). A report with no pilots says so.
 
 import type { MapCareerConfig } from "../config";
 import { checkCareerTargets, checkLoophole, formatCareerReport, summarizeCareers, type CareerCheck, type CareerCheckId } from "./careerReport";
@@ -79,9 +79,9 @@ export const checkMapTargets = (
   return checks;
 };
 
-const NUMBER_WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven"];
+const NUMBER_WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight"];
 
-/** How many batches a run played, in words: "one batch", "five batches", "seven batches". */
+/** How many batches a run played, in words: "one batch", "five batches", "eight batches". */
 export const batchWords = (batches: number): string => `${NUMBER_WORDS[batches] ?? String(batches)} ${batches === 1 ? "batch" : "batches"}`;
 
 const line = (check: CareerCheck | MapCheck): string => `  ${check.pass ? "PASS" : "FAIL"}  ${check.label.padEnd(52)} ${check.detail}`;
@@ -167,6 +167,26 @@ export const formatMapReport = (careers: readonly SimMapCareer[], config: MapCar
       ...styleRows("teamUsers", "teams", (teams) => teams.toFixed(1)),
       "",
     );
+  }
+
+  // The bids and the buyouts closed, after the users the teams won and only when some company bid: with the switch off, or
+  // in careers that hold no such fact, nobody bids and the report is the one of before.
+  if (careers.some((career) => (career.map.bids ?? 0) > 0)) {
+    const closed = careers.flatMap((career) => career.map.buyouts ?? []);
+    lines.push(
+      "Buyouts",
+      row("Bids, per career", (careers.reduce((sum, career) => sum + (career.map.bids ?? 0), 0) / total).toFixed(2)),
+      row("Closed, per career", (closed.length / total).toFixed(2)),
+      row("Careers with a buyout", percent(careers.filter((career) => (career.map.buyouts ?? []).length > 0).length / total)),
+    );
+    // One row for each style that bought, in the seats' order, as a share of the buyouts closed.
+    for (const seat of SEATS) {
+      const bought = closed.filter((buyout) => buyout.buyer === seat).length;
+      if (bought > 0) lines.push(row(`Bought by the ${STYLE_LABEL[seat]}`, percent(bought / closed.length)));
+    }
+    // A median of two years is the one between them, to a whole year; with none closed there is no year to give.
+    if (closed.length > 0) lines.push(row("Median year of a buyout", String(Math.round(median(closed.map((buyout) => buyout.year))))));
+    lines.push("");
   }
 
   // Wins by the type of the home city: the three startups of 1990, then the baseline bot's seat alone. The Incumbent's

@@ -10,8 +10,9 @@ import type { MapCareerConfig, MapCpuPersonality } from "../../config";
 import { isCpuKind, rulesForTurn } from "../../engine/career";
 import { churnRate } from "../../engine/formulas";
 import { nextFloat01, STREAM, streamSeed } from "../../engine/rng";
-import type { Company, CompanyId } from "../../engine/types";
+import type { Company, CompanyId, PublicCompany } from "../../engine/types";
 import { actionBlocker } from "../../map/actions";
+import { buyoutOdds, buyoutPrice } from "../../map/buyout";
 import { citySeen } from "../../map/fog";
 import { tileDistance, tilesWithin } from "../../map/hex";
 import { branchRent, campaignCost, offWork, openingCost, runwayAfter, yearNewUsers } from "../../map/money";
@@ -276,11 +277,40 @@ const openCities = (state: MapCareerState, companyId: CompanyId, config: MapCare
 };
 
 /**
+ * A style that buys: a bid for each other company, by id, that the rules allow, whose board agrees at `buyout.botBidAt`
+ * or more and whose price leaves the company its style's runway (rulings 24 and 50). Its score is the target's users at
+ * its tier's price for `buyout.botYears` years, less the price, then × (1 + noise × (draw − 0.5)): the target's public
+ * users and tier, and the first number of a stream of the bid's own, keyed by the target, so that no expansion's or
+ * campaign's draw moves. None, and nothing drawn, when the style does not buy or `buyout.perYear` is 0.
+ */
+const bidOrders = (state: MapCareerState, companyId: CompanyId, personality: MapCpuPersonality, seed: number, config: MapCareerConfig): ScoredOrder[] => {
+  const { buyout } = config.map;
+  if (!personality.buys || buyout.perYear <= 0) return [];
+  const orders: ScoredOrder[] = [];
+  const rules = rulesForTurn(config, state.turn);
+  let rivals: readonly PublicCompany[] | null = null;
+  for (const target of state.companies) {
+    const targetId = target.id;
+    const action: MapAction = { kind: "buyout", targetId };
+    if (targetId === companyId || actionBlocker(state, companyId, action, config) !== null) continue;
+    if (buyoutOdds(state, companyId, targetId, config).chance < buyout.botBidAt) continue;
+    const price = buyoutPrice(state, targetId, config);
+    if (!leavesRunway(orderRunway(state, companyId, price, 0, config), personality.minRunway)) continue;
+    // What the company reads of the target is its public record, made once a call and only when a bid is to be scored.
+    rivals ??= mapViewFor(state, companyId).career.rivals;
+    const rival = rivals.find((each) => each.id === targetId) as PublicCompany;
+    const draw = nextFloat01(streamSeed(decisionStream(state, companyId, seed), 1 + targetId, STREAM.mapCpu)).value;
+    orders.push({ action, score: (rival.users * rules.priceTiers[rival.price].price * buyout.botYears - price) * (1 + rules.cpu.noise * (draw - 0.5)) });
+  }
+  return orders;
+};
+
+/**
  * Every order a rival may take now, with its score (ruling 25): its expansions, then its campaigns, each in city
- * order, then its scout. An expansion or a campaign is listed only if it leaves the company its style's runway
- * (ruling 24). It scouts only while fewer than `cpu.scoutBelowCities` cities are open to it and it is under its
- * style's most branches (ruling 26). One stream a decision: the expansions draw first, then the campaigns. Throws for
- * a seat that is not a computer's.
+ * order, then its bids, by target id, then its scout. An expansion or a campaign is listed only if it leaves the company
+ * its style's runway (ruling 24), and a bid by ruling 50's rules. It scouts only while fewer than `cpu.scoutBelowCities`
+ * cities are open to it and it is under its style's most branches (ruling 26). One stream a decision: the expansions
+ * draw first, then the campaigns; a bid draws from a stream of its own. Throws for a seat that is not a computer's.
  */
 export const rivalOrders = (state: MapCareerState, companyId: CompanyId, seed: number, config: MapCareerConfig): ScoredOrder[] => {
   const { map } = state;
@@ -297,6 +327,7 @@ export const rivalOrders = (state: MapCareerState, companyId: CompanyId, seed: n
       orders.push({ action: { kind: "campaign", cityId }, score });
     }
   }
+  orders.push(...bidOrders(state, companyId, personality, seed, config));
   if (branchesOf(map, companyId).length < personality.maxBranches && openCities(state, companyId, config) < config.map.cpu.scoutBelowCities) {
     const scout = scoutOrder(state, companyId, config);
     if (scout !== null) orders.push(scout);

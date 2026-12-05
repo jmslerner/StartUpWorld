@@ -18,10 +18,12 @@
 // In a career run the same seeds are played seven times: by the baseline bot, by the three loophole pilots, and for
 // the three measures (the baseline bot with the platform shifts switched off, the end-game pilot and the pilot that
 // reads the timeline). Each batch's time is printed.
-// A map run (mode=map) plays the map career on the same seeds seven times: by the baseline bot, by the never-expands
-// and never-hires pilots and by the four loophole pilots (pilots=0 plays the baseline bot's batch alone). With dev teams
-// off (set=map.units.cap.max=0) the two pilots that are about teams are not played, and the run is the five batches of
-// before teams. pilot=<name> plays the baseline bot's batch and that one pilot's alone: the never-expands pilot's gives
+// A map run (mode=map) plays the map career on the same seeds eight times: by the baseline bot, by the never-expands
+// and never-hires pilots and by the five loophole pilots, the buy pilot last of them (pilots=0 plays the baseline
+// bot's batch alone). The buy pilot is played only when the run's rules allow a bid (map.buyout.perYear above 0): with
+// the switch off (set=map.buyout.perYear=0) the run is the seven batches of before buyouts. With dev teams off
+// (set=map.units.cap.max=0) the two pilots that are about teams are not played either, and the run is the five batches
+// of before teams. pilot=<name> plays the baseline bot's batch and that one pilot's alone: the never-expands pilot's gives
 // the sixth target, the never-hires pilot's the seventh and any other a one-row loophole table, and a pilot about dev
 // teams is refused when the run's rules allow no team. Each batch's time is printed, and the report ends with every
 // number src/config.ts changed from the map career's design. strict=1 reads six targets: the seventh, the never-hires
@@ -37,6 +39,7 @@ import {
   MAP_PILOT_NAMES,
   alwaysExpandsPilot,
   alwaysHiresPilot,
+  buyPilot,
   campaignPilot,
   neverExpandsPilot,
   neverHiresPilot,
@@ -79,6 +82,7 @@ const PILOTS: Record<MapPilotKey, MapPilot> = {
   poacher: poachPilot,
   neverHires: neverHiresPilot,
   alwaysHires: alwaysHiresPilot,
+  buyer: buyPilot,
 };
 
 /** The pilots that are about dev teams: played only when the run's rules allow a team (ruling 38). */
@@ -164,6 +168,8 @@ const runMapCareers = (): void => {
 
   // The two pilots that are about dev teams are played only when this run's rules allow a team (ruling 38).
   const teams = config.map.units.cap.max > 0;
+  // The buy pilot is played only when this run's rules allow a bid.
+  const buys = config.map.buyout.perYear > 0;
   const one = args.pilot;
   if (one !== undefined && !teams && ABOUT_TEAMS.includes(one)) {
     console.error(`pilot=${one} plays "${MAP_PILOT_NAMES[one]}", a pilot about dev teams, and this run's rules allow no team (map.units.cap.max is 0)`);
@@ -186,6 +192,8 @@ const runMapCareers = (): void => {
       { name: MAP_PILOT_NAMES.campaigner, careers: batch(MAP_PILOT_NAMES.campaigner, campaignPilot) },
       { name: MAP_PILOT_NAMES.poacher, careers: batch(MAP_PILOT_NAMES.poacher, poachPilot) },
       ...(teams ? [{ name: MAP_PILOT_NAMES.alwaysHires, careers: batch(MAP_PILOT_NAMES.alwaysHires, alwaysHiresPilot) }] : []),
+      // The buy pilot's batch, last, only when this run's rules allow a bid: otherwise it would play the baseline's turn.
+      ...(buys ? [{ name: MAP_PILOT_NAMES.buyer, careers: batch(MAP_PILOT_NAMES.buyer, buyPilot) }] : []),
     ];
     pilots = neverHires === undefined ? { neverExpands, loopholes } : { neverExpands, neverHires, loopholes };
   }

@@ -499,25 +499,35 @@ owner's decisions, are not that trapped bot's.
 
 ## How the simulator measures the targets
 
-`npm run sim:map` plays the map career on the same seeds seven times and prints one report.
+`npm run sim:map` plays the map career on the same seeds eight times and prints one report: by the baseline bot, and by
+seven pilots, the last of them the buy pilot, which is played only with buyouts on (`buyout.perYear` above 0).
 
 1. **The baseline bot's batch.** The baseline bot in the player's seat, against the three computer styles. The report is
    the career's own (`formatCareerReport`, read against `MAP_CAREER.map.sim`) with the map's facts under it: the map,
    the branches each style has as each checkpoint year closes with the share of the demand they reach, the dev teams
    each style holds as those years close with the Product work they added that year (only in a run where a team was
-   hired) and, in a run where a team won users, the users each style's teams won that year, and the wins by the type
-   of the home city (a 1990 company's win only; the Incumbent's home is always a consumer metro and is left out). The
-   career's two blocks on what the final year and reading the timeline are worth are not printed: the map career has
-   no such pilots.
+   hired) and, in a run where a team won users, the users each style's teams won that year, then, in a run where any
+   company bid, the buyouts (the bids and the buyouts closed per career, the share of careers with a buyout, the share
+   of the buyouts each style that bought made, and the median year of a buyout, which has no row when none closed), and
+   the wins by the type of the home city (a 1990 company's win only; the Incumbent's home is always a consumer metro
+   and is left out). The career's two blocks on what the final year and reading the timeline are worth are not printed:
+   the map career has no such pilots.
 2. **The never-expands pilot's batch.** The baseline's plan and its dev teams, with no orders (rulings 29 and 38). It
    is the sixth target.
 3. **The never-hires pilot's batch.** The baseline bot holding no dev team (ruling 38). It is the seventh target.
-4. **The four loophole pilots' batches:** expands whenever it can, campaigns with every order, poaches every year, and
-   hires dev teams whenever it can (as many as its cap allows, with no runway asked and no team ever disbanded).
+4. **The loophole pilots' batches:** expands whenever it can, campaigns with every order, poaches every year, hires dev
+   teams whenever it can (as many as its cap allows, with no runway asked and no team ever disbanded), and, last, buys
+   out whenever it can: a bid for the rival with the most users among those the rules let it bid for (ties: higher
+   quality, lower seat), with no runway asked, and then the baseline's orders (ruling 50).
 
 The two pilots that are about dev teams, the never-hires pilot and the one that hires whenever it can, are played only
-when `units.cap.max` is above 0. With `set=map.units.cap.max=0` the run is the one of before dev teams: five batches,
-four pilots, six targets and three loophole verdicts, with no line for the seventh target and no block for the teams.
+when `units.cap.max` is above 0. With `set=map.units.cap.max=0` the run is the one of before dev teams: five batches
+(six with buyouts on), four pilots, six targets and three loophole verdicts, with no line for the seventh target and no
+block for the teams. The buy pilot is played only when `buyout.perYear` is above 0: with it at 0 no bid is allowed, and
+the pilot would play the baseline's turn. With `set=map.buyout.perYear=0` the run is the seven batches of before
+buyouts, with no row for that pilot and no Buyouts block, since nobody bids. The block reads the baseline bot's batch,
+where the Incumbent is the one style with `buys` and so the one that bids (the baseline bot never does: `baseline.buys`
+is false and no code offers it a bid); it has a "Bought by" row for each style that bought.
 
 A pilot is **flagged** when its win share is above the baseline bot's by more than `sim.loopholeMargin` (3 points),
 compared to a billionth. A flag is decided on 5,000 careers (`games=5000`): on fewer, two win shares move a point or two
@@ -536,14 +546,15 @@ chance.
 `pilots=0` plays the baseline bot's batch alone, for trials while tuning: the loophole table reads "none run", the
 sixth target "not measured in this run", and the seventh has no line. `pilot=<name>` plays the baseline bot's batch and
 that one pilot's, for the trials of a target or a row that one pilot decides (the names are `neverExpands`,
-`alwaysExpands`, `campaigner`, `poacher`, `neverHires` and `alwaysHires`): its batch stands where it stands in a full run,
+`alwaysExpands`, `campaigner`, `poacher`, `neverHires`, `alwaysHires` and `buyer`): its batch stands where it stands in a full run,
 the never-expands pilot's as the sixth target, the never-hires pilot's as the seventh and any other as a one-row loophole
 table, and what was not played reads as it does with `pilots=0`. `pilot=` is refused beside `pilots=`, and a pilot about
 dev teams is refused when `units.cap.max` is 0. `pilots=` and `pilot=` are for `mode=map` and are an error with another
 mode. `strict=1` exits with code 1 when any of the six fails; the seventh, printed under them, is decided on
-5,000 careers as a flag is, and does not change the exit code. A batch of 1,000 careers takes about four minutes on the
-build machine (the saved Phase 4 baseline gives 24.2 s for a batch of 100), so the full run of seven batches takes about
-half an hour.
+5,000 careers as a flag is, and does not change the exit code. A batch of 100 careers takes about a minute on the build
+machine (the eight batches of a run of 100, with everything on, took 462 s, the baseline bot's 58 s of them), so a batch
+of 1,000 takes about ten minutes, the spec's limit (C4), and the full run of eight, with buyouts on, about an hour and
+a quarter.
 
 ## Tuning log
 
