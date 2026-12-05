@@ -15,7 +15,10 @@ describe("the map career's config: dev teams", () => {
         talent: { consumerMetro: 1, techValley: 2, financeHub: 1, universityTown: 1.5, powerTown: 0.75, offshoreHub: 1.25 } },
     });
     // The block's numbers the game runs on that are not the design's: the switch, then each one Task 11 tunes.
-    expect(changedNumbers(MAP_DESIGN.units, MAP_CAREER.map.units)).toEqual([{ path: "cap.max", start: 0, now: 4 }]);
+    expect(changedNumbers(MAP_DESIGN.units, MAP_CAREER.map.units)).toEqual([
+      { path: "cap.max", start: 0, now: 4 },
+      { path: "devTeam.upkeepSalaryYears", start: 1, now: 0.25 },
+    ]);
   });
 
   it("the bots' and the simulator's numbers for teams", () => {

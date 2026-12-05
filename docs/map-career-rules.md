@@ -492,6 +492,69 @@ What the number of tries bought, measured with `drawMap` over seeds 1 to 1,000. 
 | 300 | 2.9% | 0.145 | 0.097 | 79.1 |
 | 400 | 1.1% | 0.141 | 0.096 | 80.9 |
 
+### Provisional numbers with dev teams in play (5 Dec 2026)
+
+Nine more numbers of `MAP_CAREER.map` are tuned, provisionally. They are the set the tuning scout carried forward
+from its round 6 (71 trials, each 250 or 1,000 careers with `pilots=0`, all but two from seed 1), adopted on 5 Dec 2026
+so that the owner can play a game a startup can survive, before the full tuning is made. The full tuning may move any
+of them, and it fills the three sections below. `MAP_DESIGN` keeps the starting values. Before dev teams and before any
+tuning, the stand-in player (the baseline bot in the player's seat) won 2% of careers and its career ended early in 88%
+(100 careers; the scout's 1,000 careers from seed 1 read 3.5% and 83.5%).
+
+| Number | Start | Now | Why |
+|---|---|---|---|
+| `map.market.newUsersScale` | 1 | 2.75 | A company reaches only part of the map's market, so at the career's size a startup does not live through its first years. A larger market trades early ends for listings, about one for one: 2.6 read 33.3% and 75.5%, and 3 read listings over 80%. |
+| `map.offices.openSalaryYears` | 1 | 3 | At a year's salary a startup opened branches faster than it hired and ended with every person staffing a branch and nobody at work. At three it hires first: the stand-in's median team in 2010 went from 6 people to 50. |
+| `map.campaign.salaryYears` | 0.5 | 2 | At half a year's salary every rival campaigned in every city every year. At two a company campaigns where it pays and keeps its orders for branches; the stand-in's wins and the 2010 leader's came down 2 to 3 points with no more careers ended. |
+| `map.units.devTeam.upkeepSalaryYears` | 1 | 0.25 | At a whole salary a first team turned a young company's small profit into a loss, and three Blitzscalers in ten were out by 1995. At a quarter the four companies are the most even of any trial, and the Blitzscaler grows (82 people in 2038, where it stayed at 4). |
+| `map.cpu.personalities.incumbent.maxBranches` | 13 | 5 | With no cap the Incumbent won 70% of careers and more. It holds five branches at most, two of them from the start. |
+| `map.cpu.personalities.incumbent.expandWeight` | 1 | 0.5 | It asks twice as much of a city before it opens there, so it reaches its fifth branch about 2010 and not in the first years. |
+| `map.cpu.personalities.bootstrapper.maxBranches` | 3 | 13 | At three branches the Bootstrapper won 2% of careers. It has no cap of its own now, as the other two styles. |
+| `map.cpu.personalities.bootstrapper.expandWeight` | 0.6 | 0.3 | It grows its team first and spreads late, and overtakes an Incumbent that has stopped: the leader of 2010 won in 57.2% of careers where it won in 65.5%. |
+| `map.baseline.teamRunway` | 1.5 | 3 | The stand-in player hires a dev team only with three years of runway left, as it does for a branch. At a year and a half it hired in 1990 and was rescued in 1992 in four careers of ten. |
+
+The readings, on 1,000 careers from seed 1 with dev teams on and `pilots=0`. They are the scout's trial 64, and the
+same run made again on the numbers as adopted (`npm run sim:map -- games=1000 seed=1 pilots=0`) gave the same report
+line for line, with the dev teams' block the scout's simulator did not print yet: the stand-in's median is one team as
+1995 closes (96% of those in the game hold a team) and two from 2000 on.
+
+```
+Targets
+  PASS  No CPU type wins more than 40.0%                     highest: Bootstrapper 32.2% (1990 company 30.6%)
+  PASS  Baseline bot wins 15.0% to 35.0%                     26.6%
+  FAIL  Baseline bot's career ends early in 10.0% to 30.0%   30.5%
+  PASS  Baseline bot goes public in 40.0% to 80.0%           77.9%
+  PASS  The leader of 2010 wins in less than 60.0%           50.9%
+  Never-expands pilot: not measured in this run
+```
+
+What is still open:
+
+- **Early ends read 30.5% where the band ends at 30%.** One target of the five fails, by half a point. The scout puts
+  the market's size that would pass both it and the listings between about 2.78 and 2.88 on seed 1, with a point of
+  room at most on each side.
+- **Only seed 1 has been run on 1,000 careers and made again here.** The scout also ran these nine numbers once on
+  1,000 careers from seed 100001, in a seventh round that was stopped before it was written up (its trial 66, not made
+  again here): Bootstrapper 31.8%, the stand-in wins 31.4%, ends early 27.9%, goes public 81.4%, the leader of 2010
+  wins 48.3%. On that batch the early ends pass and the listings fail, by 1.4 points, where seed 1 has it the other
+  way round. The three other seed batches are not run.
+- **The runs with the pilots and the five batches are not made:** the sixth target, the loophole table and the 5,000
+  careers are not measured on these numbers.
+- **The seventh target reads about 1.0 where the band asks 0.4 to 0.8.** A player who never hires a dev team wins about
+  as often as one who does (1.01 to 1.38 times its share in the scout's seven pairs of 250 careers). No number of the
+  teams moved it; it is a question the owner has been asked.
+
+Two tests follow the numbers. `src/map/config.units.test.ts` lists the upkeep among the `units` numbers that differ
+from the design's. `src/state/mapStore.fullCareer.test.ts` pins two careers by seed, and both seeds moved: seed 1 now
+lasts to 2038 and seed 5 has the player fired in 2007 (seeds 12 and 1 before).
+
+The check "the map with teams off" of the units' build plan now needs each of the eight numbers outside `map.units`
+set back to its start:
+
+```
+set=map.units.cap.max=0 set=map.market.newUsersScale=1 set=map.offices.openSalaryYears=1 set=map.campaign.salaryYears=0.5 set=map.cpu.personalities.incumbent.maxBranches=13 set=map.cpu.personalities.incumbent.expandWeight=1 set=map.cpu.personalities.bootstrapper.maxBranches=3 set=map.cpu.personalities.bootstrapper.expandWeight=0.6 set=map.baseline.teamRunway=1.5
+```
+
 ### The five batches
 
 ### What the balance rests on

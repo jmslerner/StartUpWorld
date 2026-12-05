@@ -1494,9 +1494,9 @@ export const MAP_CAREER: MapCareerConfig = {
     fog: { startRadius: 4, scoutRange: 8, scoutRadius: 3 },
     homeChoice: { radius: 8, most: 4, viewRadius: 3 },
     reach: { hqRadius: 3, branchRadius: 2, presenceFalloff: 0.7 },
-    offices: { expansionRange: 10, openSalaryYears: 1, openGrowth: 0.5, rentSalaryYears: 0.5, staff: 1 },
+    offices: { expansionRange: 10, openSalaryYears: 3, openGrowth: 0.5, rentSalaryYears: 0.5, staff: 1 },
     orders: { base: 3, perBranch: 1, max: 8 },
-    campaign: { salaryYears: 0.5, pull: 1.5 },
+    campaign: { salaryYears: 2, pull: 1.5 },
     units: {
       cap: { base: 1, perBranch: 1, max: 4 }, // four at most; MAP_DESIGN holds 0, which switches dev teams off
       moves: 3,
@@ -1504,14 +1504,14 @@ export const MAP_CAREER: MapCareerConfig = {
       sight: 2,
       devTeam: {
         priceSalaryYears: 0.5,
-        upkeepSalaryYears: 1,
+        upkeepSalaryYears: 0.25,
         work: 1,
         talent: { consumerMetro: 1, techValley: 2, financeHub: 1, universityTown: 1.5, powerTown: 0.75, offshoreHub: 1.25 },
         openGround: 0.5,
         crowding: [1, 0.75, 0.6, 0.5],
       },
     },
-    market: { newUsersScale: 1 },
+    market: { newUsersScale: 2.75 },
     compute: { firstYear: 2022, shareByEra: { "winter-ai": 0.2, agents: 0.35, ambient: 0.25 } },
     cpu: {
       rentYears: 3,
@@ -1521,11 +1521,11 @@ export const MAP_CAREER: MapCareerConfig = {
       teamDisbandRunway: 0.5,
       personalities: {
         blitzscaler: { expandWeight: 1.5, minRunway: 1, maxBranches: 13, campaignWeight: 0.5, buys: false, favours: ["consumerMetro"], maxTeams: 2 },
-        bootstrapper: { expandWeight: 0.6, minRunway: 3, maxBranches: 3, campaignWeight: 0.5, buys: false, favours: ["universityTown", "powerTown"], maxTeams: 2 },
-        incumbent: { expandWeight: 1, minRunway: 1.5, maxBranches: 13, campaignWeight: 1.5, buys: true, favours: ["financeHub", "techValley"], maxTeams: 1 },
+        bootstrapper: { expandWeight: 0.3, minRunway: 3, maxBranches: 13, campaignWeight: 0.5, buys: false, favours: ["universityTown", "powerTown"], maxTeams: 2 },
+        incumbent: { expandWeight: 0.5, minRunway: 1.5, maxBranches: 5, campaignWeight: 1.5, buys: true, favours: ["financeHub", "techValley"], maxTeams: 1 },
       },
     },
-    baseline: { minRunway: 3, minWorkers: 3, scouts: true, campaigns: false, poaches: false, buys: false, maxTeams: 2, teamRunway: 1.5 },
+    baseline: { minRunway: 3, minWorkers: 3, scouts: true, campaigns: false, poaches: false, buys: false, maxTeams: 2, teamRunway: 3 },
     sim: {
       careers: 1_000,
       firstSeed: 1,
