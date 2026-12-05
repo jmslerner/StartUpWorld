@@ -87,7 +87,10 @@ const TEAM_DRAW_CALLS_MOST = 21;
 const REST_MS = 1000;
 /** One wheel event zooms by 240 px of travel at most (src/world/interaction/Interaction.ts, MAX_WHEEL_STEP_PX). */
 const WHEEL_STEP_PX = 240;
-/** Six such events bring the camera about ten times nearer, or to its limit. */
+/**
+ * Six such events would bring the camera about ten times nearer; it stops at its limit, 2.6 times as near as the frame
+ * a career opens on (src/world/core/CameraRig.ts, ZOOM_MAX).
+ */
 const ZOOM_WHEELS = 6;
 /**
  * The seeds runs 2 and 8 try, in order: run 2 for one with a city to open an office in during 1990, run 8 for one that
