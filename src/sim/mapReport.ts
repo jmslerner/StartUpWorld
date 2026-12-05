@@ -1,8 +1,9 @@
 // The map career's balance report: the career's own report for the baseline bot's batch, read against the map career's
 // targets, with the loophole pilots' verdicts, then what only the map has: how often the generator fell back to the
 // fairest map, how many branches each style has at each checkpoint year and how much of the demand they reach, the dev
-// teams each style holds and the work they do (in a batch where a team was hired), how the home city's type bears on
-// the wins, the users nobody served and the people hired from a private pool. The sixth target, that never expanding
+// teams each style holds and the work they do (in a batch where a team was hired), the users those teams won by standing
+// where they did (in a batch where a team won any), how the home city's type bears on the wins, the users nobody served
+// and the people hired from a private pool. The sixth target, that never expanding
 // wins less than a share of what the baseline bot wins, is read from the never-expands pilot's batch, and the seventh,
 // that never hiring a dev team wins a share of it within a band, from the never-hires pilot's (ruling 38). A report
 // with no pilots says so.
@@ -29,10 +30,11 @@ export interface MapCheck {
 
 /**
  * The batches the pilots played on the same seeds as the baseline bot's: the one the sixth target reads, the one the
- * seventh reads when dev teams are in the game, and the loopholes.
+ * seventh reads when dev teams are in the game, and the loopholes. A run of one pilot (`pilot=<name>`) holds only the
+ * batch that pilot played, and what was not played reads as it does in a run with no pilots.
  */
 export interface MapPilotRuns {
-  readonly neverExpands: readonly SimMapCareer[];
+  readonly neverExpands?: readonly SimMapCareer[];
   readonly neverHires?: readonly SimMapCareer[];
   readonly loopholes: readonly { readonly name: string; readonly careers: readonly SimMapCareer[] }[];
 }
@@ -43,7 +45,7 @@ export interface MapPilotRuns {
  */
 export const checkMapTargets = (
   baseline: readonly SimMapCareer[],
-  neverExpands: readonly SimMapCareer[] | null,
+  neverExpands: readonly SimMapCareer[] | null | undefined,
   config: MapCareerConfig,
   neverHires?: readonly SimMapCareer[],
 ): MapCheck[] => {
@@ -51,7 +53,7 @@ export const checkMapTargets = (
   const bot = summarizeCareers(baseline);
   const checks: MapCheck[] = checkCareerTargets(bot, sim.targets, sim.leaderYear);
   const botShare = bot.winShare.baseline;
-  if (neverExpands !== null) {
+  if (neverExpands !== null && neverExpands !== undefined) {
     const pilot = summarizeCareers(neverExpands).winShare.baseline;
     // A baseline bot that never wins leaves nothing to be under: the check fails, and nothing is divided.
     const pass = billionths(pilot) < billionths(sim.targets.neverExpandsBelow * botShare);
@@ -85,14 +87,14 @@ export const batchWords = (batches: number): string => `${NUMBER_WORDS[batches] 
 const line = (check: CareerCheck | MapCheck): string => `  ${check.pass ? "PASS" : "FAIL"}  ${check.label.padEnd(52)} ${check.detail}`;
 
 /** What a career records of the map for each company at each checkpoint: by year, then seat. */
-type CheckpointFact = "branches" | "reached" | "teams" | "teamWork";
+type CheckpointFact = "branches" | "reached" | "teams" | "teamWork" | "teamUsers";
 
 export const formatMapReport = (careers: readonly SimMapCareer[], config: MapCareerConfig, pilots?: MapPilotRuns): string => {
   const sim = config.map.sim;
   // The career's report reads its targets and checkpoints from `config.sim`: the map career's own are read there.
   const asCareer = { ...config, sim };
   const summary = summarizeCareers(careers);
-  const checks = checkMapTargets(careers, pilots?.neverExpands ?? null, config, pilots?.neverHires);
+  const checks = checkMapTargets(careers, pilots?.neverExpands, config, pilots?.neverHires);
   const loopholes = (pilots?.loopholes ?? []).map(({ name, careers: played }) => checkLoophole(name, summarizeCareers(played), summary, sim.loopholeMargin));
   const five = checks.filter((check): check is CareerCheck => check.id !== "never-expands" && check.id !== "never-hires");
   const lines: string[] = [formatCareerReport(summary, five, loopholes, asCareer, null)];
@@ -127,8 +129,9 @@ export const formatMapReport = (careers: readonly SimMapCareer[], config: MapCar
         for (const career of careers) {
           (career.checkpoints[year] ?? []).forEach((each, id) => {
             if (each.controller !== seat || !each.inGame) return;
-            counts.push(career.map[counted][year]?.[id] ?? 0);
-            measures.push(career.map[measured][year]?.[id] ?? 0);
+            // A career that does not hold a fact reads as 0 for it.
+            counts.push(career.map[counted]?.[year]?.[id] ?? 0);
+            measures.push(career.map[measured]?.[year]?.[id] ?? 0);
           });
         }
         if (counts.length === 0) continue;
@@ -151,6 +154,17 @@ export const formatMapReport = (careers: readonly SimMapCareer[], config: MapCar
       "Dev teams as the year closes (medians of companies in the game)",
       wide("", "median", "with a team", "team work"),
       ...styleRows("teams", "teamWork", (work) => work.toFixed(1)),
+      "",
+    );
+  }
+
+  // The users the teams won by standing where they did, after the teams' block and only when some team won any: with the
+  // ground off, or in a run with no teams, no team wins a user and the report is the one of before.
+  if (careers.some((career) => Object.values(career.map.teamUsers ?? {}).some((seats) => seats.some((users) => users > 0)))) {
+    lines.push(
+      "Users the dev teams won in the year (medians of companies in the game)",
+      wide("", "median", "won any", "teams held"),
+      ...styleRows("teamUsers", "teams", (teams) => teams.toFixed(1)),
       "",
     );
   }

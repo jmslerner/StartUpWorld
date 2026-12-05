@@ -80,6 +80,12 @@ export interface SimMapCareer extends SimCareer {
     readonly teamWork: Readonly<Record<number, readonly number[]>>;
     /** The dev teams hired over the career, by every company. */
     readonly teamsHired: number;
+    /**
+     * By checkpoint year, then seat: the users the company's dev teams won that year by standing where they did (ruling
+     * 43), 0 in a run where no team has presence. Optional in the type, so that facts built by hand need not hold it,
+     * and present in every career `runMapCareer` plays.
+     */
+    readonly teamUsers?: Readonly<Record<number, readonly number[]>>;
   };
 }
 
@@ -103,6 +109,7 @@ export const runMapCareer = (seed: number, config: MapCareerConfig = MAP_CAREER,
   const reached: Record<number, number[]> = {};
   const teams: Record<number, number[]> = {};
   const teamWork: Record<number, number[]> = {};
+  const teamUsers: Record<number, number[]> = {};
   let teamsHired = 0;
   const targetedCards: { year: number; hit: boolean }[] = [];
   const targetedYears = new Set(career.dated.filter((card) => card.target !== undefined).map((card) => card.year));
@@ -131,6 +138,8 @@ export const runMapCareer = (seed: number, config: MapCareerConfig = MAP_CAREER,
       teams[year(turn)] = after.companies.map((company) => unitsOf(after.map, company.id).length);
       // A year with no team has no such block in its log (ruling 40).
       teamWork[year(turn)] = after.companies.map((company) => log.map.units?.work[company.id] ?? 0);
+      // Likewise a year with no team presence has no `won` in its log (ruling 43); the offices' own users are not counted.
+      teamUsers[year(turn)] = after.companies.map((company) => log.map.units?.won?.[company.id] ?? 0);
     }
     teamsHired += log.map.events.flat().filter((event) => event.kind === "unitHired").length;
     if (turn === leaderTurn) {
@@ -179,6 +188,7 @@ export const runMapCareer = (seed: number, config: MapCareerConfig = MAP_CAREER,
       teams,
       teamWork,
       teamsHired,
+      teamUsers,
     },
   };
 };

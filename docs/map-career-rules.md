@@ -505,9 +505,10 @@ owner's decisions, are not that trapped bot's.
    the career's own (`formatCareerReport`, read against `MAP_CAREER.map.sim`) with the map's facts under it: the map,
    the branches each style has as each checkpoint year closes with the share of the demand they reach, the dev teams
    each style holds as those years close with the Product work they added that year (only in a run where a team was
-   hired), and the wins by the type of the home city (a 1990 company's win only; the Incumbent's home is always a
-   consumer metro and is left out). The career's two blocks on what the final year and reading the timeline are worth
-   are not printed: the map career has no such pilots.
+   hired) and, in a run where a team won users, the users each style's teams won that year, and the wins by the type
+   of the home city (a 1990 company's win only; the Incumbent's home is always a consumer metro and is left out). The
+   career's two blocks on what the final year and reading the timeline are worth are not printed: the map career has
+   no such pilots.
 2. **The never-expands pilot's batch.** The baseline's plan and its dev teams, with no orders (rulings 29 and 38). It
    is the sixth target.
 3. **The never-hires pilot's batch.** The baseline bot holding no dev team (ruling 38). It is the seventh target.
@@ -533,8 +534,13 @@ batch was played. Like a flag, it is decided on 5,000 careers (ruling 38): on fe
 chance.
 
 `pilots=0` plays the baseline bot's batch alone, for trials while tuning: the loophole table reads "none run", the
-sixth target "not measured in this run", and the seventh has no line. `pilots=` is for `mode=map` and is an error with
-another mode. `strict=1` exits with code 1 when any of the six fails; the seventh, printed under them, is decided on
+sixth target "not measured in this run", and the seventh has no line. `pilot=<name>` plays the baseline bot's batch and
+that one pilot's, for the trials of a target or a row that one pilot decides (the names are `neverExpands`,
+`alwaysExpands`, `campaigner`, `poacher`, `neverHires` and `alwaysHires`): its batch stands where it stands in a full run,
+the never-expands pilot's as the sixth target, the never-hires pilot's as the seventh and any other as a one-row loophole
+table, and what was not played reads as it does with `pilots=0`. `pilot=` is refused beside `pilots=`, and a pilot about
+dev teams is refused when `units.cap.max` is 0. `pilots=` and `pilot=` are for `mode=map` and are an error with another
+mode. `strict=1` exits with code 1 when any of the six fails; the seventh, printed under them, is decided on
 5,000 careers as a flag is, and does not change the exit code. A batch of 1,000 careers takes about four minutes on the
 build machine (the saved Phase 4 baseline gives 24.2 s for a batch of 100), so the full run of seven batches takes about
 half an hour.
