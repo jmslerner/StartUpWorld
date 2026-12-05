@@ -68,6 +68,10 @@ describe("the map career's report, with dev teams", () => {
     const six = checkMapTargets(bot, won(real, 1, 10), MAP_CAREER_DESIGN);
     expect(checkMapTargets(bot, won(real, 1, 10), MAP_CAREER_DESIGN, won(real, 300, 1000)).slice(0, 6)).toEqual(six);
     expect(six.map((each) => each.id)).not.toContain("never-hires");
+    // With no never-expands batch it is still the last: the career's five, then this one.
+    const lone = checkMapTargets(bot, null, MAP_CAREER_DESIGN, won(real, 300, 1000));
+    expect(lone.map((each) => each.id)).toEqual([...six.slice(0, 5).map((each) => each.id), "never-hires"]);
+    expect(lone[5]).toEqual(seventh(300));
   }, 60_000);
 
   it("the report prints the seventh line under the sixth, and none without the pilot", () => {
