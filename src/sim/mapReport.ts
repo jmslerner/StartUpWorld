@@ -84,6 +84,9 @@ export const batchWords = (batches: number): string => `${NUMBER_WORDS[batches] 
 
 const line = (check: CareerCheck | MapCheck): string => `  ${check.pass ? "PASS" : "FAIL"}  ${check.label.padEnd(52)} ${check.detail}`;
 
+/** What a career records of the map for each company at each checkpoint: by year, then seat. */
+type CheckpointFact = "branches" | "reached" | "teams" | "teamWork";
+
 export const formatMapReport = (careers: readonly SimMapCareer[], config: MapCareerConfig, pilots?: MapPilotRuns): string => {
   const sim = config.map.sim;
   // The career's report reads its targets and checkpoints from `config.sim`: the map career's own are read there.
@@ -108,49 +111,48 @@ export const formatMapReport = (careers: readonly SimMapCareer[], config: MapCar
   lines.push(row("Median users nobody served, per career", whole(median(careers.map((career) => career.map.unserved)))));
   lines.push(row("Median private hires, per career", whole(median(careers.map((career) => career.map.privateHires)))), "");
 
-  // This table's headings are wider than the others' cells.
+  // These two tables' headings are wider than the others' cells.
   const wide = (label: string, ...cells: string[]): string => `  ${label.padEnd(42)}${cells.map((cell) => cell.padStart(16)).join("")}`;
+  /**
+   * A table's rows by checkpoint year and style, over that style's companies in the game that year: the median of
+   * `counted`, the share of them with any, and the median of `measured` as `written` gives it. A style with no company
+   * in the game that year has no row. Both tables are made of these rows, so they count the same companies.
+   */
+  const styleRows = (counted: CheckpointFact, measured: CheckpointFact, written: (median: number) => string): string[] => {
+    const rows: string[] = [];
+    for (const year of sim.checkpointYears) {
+      for (const seat of SEATS) {
+        const counts: number[] = [];
+        const measures: number[] = [];
+        for (const career of careers) {
+          (career.checkpoints[year] ?? []).forEach((each, id) => {
+            if (each.controller !== seat || !each.inGame) return;
+            counts.push(career.map[counted][year]?.[id] ?? 0);
+            measures.push(career.map[measured][year]?.[id] ?? 0);
+          });
+        }
+        if (counts.length === 0) continue;
+        rows.push(wide(`${year} ${STYLE_LABEL[seat]}`, median(counts).toFixed(1), percent(counts.filter((count) => count > 0).length / counts.length), written(median(measures))));
+      }
+    }
+    return rows;
+  };
   lines.push(
     "Branches as the year closes (medians of companies in the game)",
     `  The Incumbent starts with ${config.map.homes.incumbentBranches} branches, which these figures include.`,
     wide("", "median", "with a branch", "demand reached"),
+    ...styleRows("branches", "reached", percent),
+    "",
   );
-  for (const year of sim.checkpointYears) {
-    for (const seat of SEATS) {
-      const counts: number[] = [];
-      const reached: number[] = [];
-      for (const career of careers) {
-        (career.checkpoints[year] ?? []).forEach((each, id) => {
-          if (each.controller !== seat || !each.inGame) return;
-          counts.push(career.map.branches[year]?.[id] ?? 0);
-          reached.push(career.map.reached[year]?.[id] ?? 0);
-        });
-      }
-      if (counts.length === 0) continue;
-      lines.push(wide(`${year} ${STYLE_LABEL[seat]}`, median(counts).toFixed(1), percent(counts.filter((count) => count > 0).length / counts.length), percent(median(reached))));
-    }
-  }
-  lines.push("");
 
   // The dev teams, in the same rows: only in a batch where a team was hired, so a run with dev teams off has no block.
   if (careers.some((career) => career.map.teamsHired > 0)) {
-    lines.push("Dev teams as the year closes (medians of companies in the game)", wide("", "median", "with a team", "team work"));
-    for (const year of sim.checkpointYears) {
-      for (const seat of SEATS) {
-        const counts: number[] = [];
-        const work: number[] = [];
-        for (const career of careers) {
-          (career.checkpoints[year] ?? []).forEach((each, id) => {
-            if (each.controller !== seat || !each.inGame) return;
-            counts.push(career.map.teams[year]?.[id] ?? 0);
-            work.push(career.map.teamWork[year]?.[id] ?? 0);
-          });
-        }
-        if (counts.length === 0) continue;
-        lines.push(wide(`${year} ${STYLE_LABEL[seat]}`, median(counts).toFixed(1), percent(counts.filter((count) => count > 0).length / counts.length), median(work).toFixed(1)));
-      }
-    }
-    lines.push("");
+    lines.push(
+      "Dev teams as the year closes (medians of companies in the game)",
+      wide("", "median", "with a team", "team work"),
+      ...styleRows("teams", "teamWork", (work) => work.toFixed(1)),
+      "",
+    );
   }
 
   // Wins by the type of the home city: the three startups of 1990, then the baseline bot's seat alone. The Incumbent's
