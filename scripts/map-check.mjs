@@ -37,8 +37,8 @@ const ALLOWED_CONSOLE = /GPU stall due to ReadPixels/;
 const VIEWPORT = { width: 1280, height: 800 };
 const SIZES = ["36x25", "128x80"];
 const TILES = { "36x25": 900, "128x80": 10240 };
-/** The most draw calls a quiet map takes: ten meshes, and the seven that cast drawn again in the shadow pass. */
-const DRAW_CALLS_MOST = 17;
+/** The most draw calls a quiet map takes: eleven meshes, and the eight that cast drawn again in the shadow pass. */
+const DRAW_CALLS_MOST = 19;
 /** The phase's ceiling for a map's draw calls (MAP_DRAW_CEILING). */
 const DRAW_CALLS_CEILING = 100;
 /**
@@ -223,7 +223,7 @@ const measure = async (page, row, label) => {
   return still;
 };
 
-/** What a map at rest on "high" has to be: shadows on, between 1 and 17 draw calls, every tile drawn. */
+/** What a map at rest on "high" has to be: shadows on, between 1 and 19 draw calls, every tile drawn. */
 const checkHigh = (still, size, label) => {
   check(still.quality === "high" && still.shadows === true, `${label}: quality ${still.quality}, shadows ${still.shadows}, not high with shadows`);
   check(still.tiles === TILES[size], `${label}: ${still.tiles} tiles, not ${TILES[size]}`);

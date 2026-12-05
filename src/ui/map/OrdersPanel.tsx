@@ -4,7 +4,7 @@ import type { MapAction } from "../../map";
 import { money } from "../format";
 import { BUTTON, HINT, LABEL, PRIMARY, TONE } from "../styles";
 import { useDialog } from "../useDialog";
-import type { OrderOption, OrdersView } from "./mapOrders";
+import type { OrderOption, OrdersView, TeamsView } from "./mapOrders";
 
 interface AskProps {
   question: string;
@@ -81,16 +81,68 @@ const Group = ({ title, orders, onPick }: GroupProps) =>
     </div>
   );
 
+interface TeamsProps {
+  teams: TeamsView;
+  onPick: (order: OrderOption) => void;
+  onShow: (tile: number) => void;
+}
+
+/**
+ * The player's dev teams: how many it holds of how many it may, a row for each with a button that shows it on the map,
+ * and what the selected tile offers them. Nothing at all while dev teams are switched off.
+ */
+const Teams = ({ teams, onPick, onShow }: TeamsProps) =>
+  teams.summary === null ? null : (
+    <div className="mt-3">
+      <h3 className={LABEL}>Dev teams</h3>
+      <p className={`${HINT} mt-1.5`}>{teams.summary}</p>
+      {teams.rows.length > 0 && (
+        <>
+          <ul className="mt-1.5 space-y-1.5">
+            {teams.rows.map((row) => (
+              <li key={row.number} className="flex items-center gap-2 rounded-lg bg-steel/15 px-3 py-1.5">
+                <div className="min-w-0 flex-1">
+                  <span className="block text-sm text-gray-100">{row.name}</span>
+                  <span className={`${HINT} block`}>
+                    {row.place} · works at × {row.rate} · {row.movesLeft} {row.movesLeft === 1 ? "move" : "moves"} left
+                  </span>
+                </div>
+                <button type="button" aria-label={`Show ${row.name}`} onClick={() => onShow(row.tile)} className={`${BUTTON} shrink-0 px-2.5 py-1.5 text-xs`}>
+                  Show
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className={`${HINT} mt-1.5`}>
+            To move a team, select a tile on the map. With a team's own tile selected, the tiles it can still reach this year are drawn brighter.
+          </p>
+        </>
+      )}
+      {teams.here.length > 0 && (
+        <ul className="mt-1.5 space-y-1.5">
+          {teams.here.map((order) => (
+            <OrderButton key={order.key} order={order} onPick={onPick} />
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+
 interface OrdersPanelProps {
   view: OrdersView;
   /** A free order, taken at once. */
   onOrder: (action: MapAction) => void;
   /** An order that asks first: the screen asks its question (Ask) and gives the order on "Do it". */
   onAsk: (order: OrderOption) => void;
+  /** "Show" on a dev team's row: its tile is the one to select on the map. */
+  onShow: (tile: number) => void;
 }
 
-/** The year's orders: what the selected tile offers, funding, poaching, what has been taken, and where the plan leaves the cash. */
-export const OrdersPanel = ({ view, onOrder, onAsk }: OrdersPanelProps) => {
+/**
+ * The year's orders: what the selected tile offers, the dev teams, funding, poaching, what has been taken, and where
+ * the plan leaves the cash.
+ */
+export const OrdersPanel = ({ view, onOrder, onAsk, onShow }: OrdersPanelProps) => {
   const pick = (order: OrderOption): void => {
     if (order.confirm === null) onOrder(order.action);
     else onAsk(order);
@@ -101,6 +153,7 @@ export const OrdersPanel = ({ view, onOrder, onAsk }: OrdersPanelProps) => {
         {view.left} of {view.budget} orders left
       </h2>
       <Group title="Here" orders={view.here} onPick={pick} />
+      <Teams teams={view.teams} onPick={pick} onShow={onShow} />
       <Group title="Funding" orders={view.funding} onPick={pick} />
       <Group title="Poach from a rival" orders={view.poach} onPick={pick} />
       {view.taken.length > 0 && (

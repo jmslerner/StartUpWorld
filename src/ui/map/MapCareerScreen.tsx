@@ -55,6 +55,7 @@ import { Ask, OrdersPanel } from "./OrdersPanel";
 import { RivalMoves } from "./RivalMoves";
 import { beatLines, BEAT_MS, beatsVisible, endsAtOnce, nextBeat, resumedPlayFrom, type BeatPace } from "./rivalBeats";
 import { RivalOffices } from "./RivalOffices";
+import { teamFocus } from "./teamFocus";
 
 /** The 3D map, and three.js with it, loaded only once the map career's screen is up. */
 const MapWorldView = lazy(() => import("../../world/map/MapWorldView"));
@@ -255,7 +256,15 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
   if (asked !== null && question === null) setAsked(null);
 
   // ── The map ──
-  const scene = useMemo(() => (shown === null || seed === null ? null : mapSceneFor({ state: shown, seed, career })), [shown, seed, career]);
+  // The player is planning a year, and the rivals' moves are not on show. After End the store is planning again within
+  // moments, while the strip still shows the year as it was ended: nothing is focused until the strip is gone.
+  const planningNow = phase === "planning" && play === null;
+  // The dev team in focus: the player's on the selected tile with moves left. The map draws its reach brighter.
+  const focus = useMemo(() => teamFocus(planningNow ? state : null, tile, CONFIG), [planningNow, state, tile]);
+  const scene = useMemo(
+    () => (shown === null || seed === null ? null : mapSceneFor({ state: shown, seed, career, reach: focus.reach })),
+    [shown, seed, career, focus.reach],
+  );
   useLayoutEffect(() => {
     if (scene !== null) source.show(scene);
   }, [source, scene]);
@@ -344,7 +353,6 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
   const [tourStarted, setTourStarted] = useState(false);
   const [tabbedFor, setTabbedFor] = useState<number | null>(null);
   const steps = useMemo(() => mapTourSteps(CONFIG), []);
-  const planningNow = phase === "planning" && play === null;
   const turnNow = planningNow && state !== null ? state.turn : null;
   const allocationNow = planningNow ? (draft?.allocation ?? null) : null;
   const marketingNow = draft?.marketing ?? null;
@@ -555,7 +563,7 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
                   <>
                     <div inert={busy} className="space-y-3">
                       {/* One below-$0 warning on this tab: the projection card's, below. */}
-                      <OrdersPanel view={{ ...orders, cash: { ...orders.cash, warning: null } }} onOrder={onOrder} onAsk={onAsk} />
+                      <OrdersPanel view={{ ...orders, cash: { ...orders.cash, warning: null } }} onOrder={onOrder} onAsk={onAsk} onShow={pickTile} />
                       {orderNote !== null && <p className={`${HINT} ${TONE.caution}`}>{orderNote}</p>}
                       <PlanningPanel
                         company={company}

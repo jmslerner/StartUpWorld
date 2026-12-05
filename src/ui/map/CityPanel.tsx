@@ -7,7 +7,13 @@ interface CityPanelProps {
   view: TileView | null;
 }
 
-/** What the player knows of the selected tile: its ground, or its city and who has an office there. */
+/** "Zipp has 1 dev team here." */
+const rivalTeams = (name: string, count: number): string => `${name} has ${count} dev ${count === 1 ? "team" : "teams"} here.`;
+
+/**
+ * What the player knows of the selected tile: its ground, or its city and who has an office there; then the dev teams
+ * on it and what a team works at there, on any tile, with a city or without.
+ */
 export const CityPanel = ({ view }: CityPanelProps) => {
   if (view === null) {
     return (
@@ -17,7 +23,7 @@ export const CityPanel = ({ view }: CityPanelProps) => {
       </section>
     );
   }
-  const { city } = view;
+  const { city, teams } = view;
   return (
     <section aria-label="Selected tile" className="panel-surface rounded-xl p-3">
       <h2 className={LABEL}>{city === null ? "Tile" : city.name}</h2>
@@ -40,6 +46,15 @@ export const CityPanel = ({ view }: CityPanelProps) => {
               : `Offices: ${city.offices.map((office) => `${office.you ? "yours" : office.name}${office.hq ? " (headquarters)" : ""}`).join(", ")}.`}
           </p>
           {city.yourShare !== null && <p>Your share of the users in view round it: {percent(city.yourShare)}.</p>}
+        </div>
+      )}
+      {(teams.yours.length > 0 || teams.rivals.length > 0 || teams.rate !== null) && (
+        <div className="mt-2 space-y-1.5 text-xs text-gray-200/90">
+          {teams.yours.length > 0 && <p>Your dev teams here: {teams.yours.join(", ")}.</p>}
+          {teams.rivals.map((rival) => (
+            <p key={rival.name}>{rivalTeams(rival.name, rival.count)}</p>
+          ))}
+          {teams.rate !== null && <p>{teams.rate}</p>}
         </div>
       )}
       {view.yourUsers > 0 && <p className={`${HINT} mt-2`}>{count(view.yourUsers)} of your users are on this tile.</p>}

@@ -15,13 +15,16 @@ const Figure = ({ label, value }: { label: string; value: string }) => (
   </div>
 );
 
-/** The map's part of the year's report: offices opened and closed, users city by city, and what the map cost. */
+/**
+ * The map's part of the year's report: offices opened and closed, dev teams hired and disbanded, users city by city,
+ * what the map and the teams cost, and the teams' share of the year's Product work.
+ */
 export const MapYearLines = ({ view }: MapYearLinesProps) => (
   <section aria-label="On the map" className="mt-4">
     <h3 className={`${LABEL} mb-1.5`}>On the map</h3>
-    {view.offices.length > 0 && (
+    {view.offices.length + view.teams.lines.length > 0 && (
       <ul className="mb-2 space-y-0.5 text-gray-100">
-        {view.offices.map((line, index) => (
+        {[...view.offices, ...view.teams.lines].map((line, index) => (
           <li key={`${index}:${line}`}>{line}</li>
         ))}
       </ul>
@@ -50,8 +53,11 @@ export const MapYearLines = ({ view }: MapYearLinesProps) => (
       <Figure label="Rent" value={money(-view.rent)} />
       {view.compute > 0 && <Figure label="Compute" value={money(-view.compute)} />}
       {view.orders > 0 && <Figure label="Offices and campaigns" value={money(-view.orders)} />}
+      {view.teams.hired > 0 && <Figure label="Dev teams hired" value={money(-view.teams.hired)} />}
+      {view.teams.upkeep > 0 && <Figure label="Dev team upkeep" value={money(-view.teams.upkeep)} />}
       {view.privateHires > 0 && <Figure label="Hired from your cities' own candidates" value={count(view.privateHires)} />}
     </div>
+    {view.teams.work !== null && <p className="mt-1 text-mist">{view.teams.work}</p>}
     {view.unserved > 0 && <p className="mt-1 text-mist/70">{count(view.unserved)} new users lived where no launched product reached them, and went without.</p>}
   </section>
 );
