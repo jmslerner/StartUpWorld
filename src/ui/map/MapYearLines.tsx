@@ -15,20 +15,25 @@ const Figure = ({ label, value }: { label: string; value: string }) => (
   </div>
 );
 
+/** The year's events in words, one a line. */
+const Lines = ({ lines }: { lines: readonly string[] }) =>
+  lines.length === 0 ? null : (
+    <ul className="mb-2 space-y-0.5 text-gray-100">
+      {lines.map((line, index) => (
+        <li key={`${index}:${line}`}>{line}</li>
+      ))}
+    </ul>
+  );
+
 /**
- * The map's part of the year's report: offices opened and closed, dev teams hired and disbanded, users city by city,
- * what the map and the teams cost, the teams' share of the year's Product work and the users their presence won.
+ * The map's part of the year's report: offices opened and closed, dev teams hired and disbanded, the year's buyouts, users
+ * city by city, what the map and the teams cost, the teams' share of the year's Product work and the users their presence
+ * won. The buyouts' lines, the player's own and the rivals', stand after the offices' and the teams' in one list.
  */
 export const MapYearLines = ({ view }: MapYearLinesProps) => (
   <section aria-label="On the map" className="mt-4">
     <h3 className={`${LABEL} mb-1.5`}>On the map</h3>
-    {view.offices.length + view.teams.lines.length > 0 && (
-      <ul className="mb-2 space-y-0.5 text-gray-100">
-        {[...view.offices, ...view.teams.lines].map((line, index) => (
-          <li key={`${index}:${line}`}>{line}</li>
-        ))}
-      </ul>
-    )}
+    <Lines lines={[...view.offices, ...view.teams.lines, ...(view.buyouts ?? [])]} />
     {view.byCity.length > 0 && (
       <table className="mb-2 w-full text-left tabular-nums">
         <thead>

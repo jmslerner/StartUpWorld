@@ -1,10 +1,10 @@
-import { useId, useRef, type RefObject } from "react";
+import { useId, useRef, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { MapAction } from "../../map";
 import { money } from "../format";
 import { BUTTON, HINT, LABEL, PRIMARY, TONE } from "../styles";
 import { useDialog } from "../useDialog";
-import type { OrderOption, OrdersView, TeamRow, TeamsView } from "./mapOrders";
+import type { BuyoutOption, OrderOption, OrdersView, TeamRow, TeamsView } from "./mapOrders";
 
 interface AskProps {
   question: string;
@@ -44,10 +44,12 @@ export const Ask = ({ question, onYes, onNo }: AskProps) => {
 interface OrderButtonProps {
   order: OrderOption;
   onPick: (order: OrderOption) => void;
+  /** More under the button, after the reason it is blocked for. */
+  children?: ReactNode;
 }
 
 /** One order: a button that says what it is and what it costs; blocked, it says why, in the button's title and under it. */
-const OrderButton = ({ order, onPick }: OrderButtonProps) => (
+const OrderButton = ({ order, onPick, children }: OrderButtonProps) => (
   <li>
     <button
       type="button"
@@ -60,6 +62,7 @@ const OrderButton = ({ order, onPick }: OrderButtonProps) => (
       <span className={`${HINT} block`}>{order.detail}</span>
     </button>
     {order.blocked !== null && <p className={`${HINT} ${TONE.caution} mt-0.5 px-1`}>{order.blocked}</p>}
+    {children}
   </li>
 );
 
@@ -76,6 +79,35 @@ const Group = ({ title, orders, onPick }: GroupProps) =>
       <ul className="mt-1.5 space-y-1.5">
         {orders.map((order) => (
           <OrderButton key={order.key} order={order} onPick={onPick} />
+        ))}
+      </ul>
+    </div>
+  );
+
+interface BuyoutsProps {
+  bids: readonly BuyoutOption[];
+  onPick: (order: OrderOption) => void;
+}
+
+/**
+ * The bids for the rivals still in the game (B11): each as the other groups' buttons, and under a bid that can be given
+ * what sets its board's chance, one reason a line. A bid that is blocked says only why, as every blocked order does.
+ */
+const Buyouts = ({ bids, onPick }: BuyoutsProps) =>
+  bids.length === 0 ? null : (
+    <div className="mt-3">
+      <h3 className={LABEL}>Buy out a rival</h3>
+      <ul className="mt-1.5 space-y-1.5">
+        {bids.map((bid) => (
+          <OrderButton key={bid.key} order={bid} onPick={onPick}>
+            {bid.blocked === null && (
+              <ul className={`${HINT} mt-0.5 list-disc space-y-0.5 pl-6`}>
+                {bid.reasons.map((reason) => (
+                  <li key={reason}>{reason}</li>
+                ))}
+              </ul>
+            )}
+          </OrderButton>
         ))}
       </ul>
     </div>
@@ -149,8 +181,8 @@ interface OrdersPanelProps {
 }
 
 /**
- * The year's orders: what the selected tile offers, the dev teams, funding, poaching, what has been taken, and where
- * the plan leaves the cash.
+ * The year's orders: what the selected tile offers, the dev teams, funding, poaching, bids for the rivals, what has been
+ * taken, and where the plan leaves the cash.
  */
 export const OrdersPanel = ({ view, onOrder, onAsk, onShow, teamOrdersRef }: OrdersPanelProps) => {
   const pick = (order: OrderOption): void => {
@@ -166,6 +198,7 @@ export const OrdersPanel = ({ view, onOrder, onAsk, onShow, teamOrdersRef }: Ord
       <Teams teams={view.teams} hereRef={teamOrdersRef} onPick={pick} onShow={onShow} />
       <Group title="Funding" orders={view.funding} onPick={pick} />
       <Group title="Poach from a rival" orders={view.poach} onPick={pick} />
+      {view.buyouts !== undefined && <Buyouts bids={view.buyouts} onPick={pick} />}
       {view.taken.length > 0 && (
         <div className="mt-3">
           <h3 className={LABEL}>Taken this year</h3>

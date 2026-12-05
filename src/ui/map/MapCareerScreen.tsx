@@ -19,7 +19,7 @@ import { WorldBoundary } from "../../world/ui/WorldShell";
 import { careerHiringView } from "../careerHiring";
 import { officeMoveView } from "../careerPlan";
 import { careerReportView, rivalCareerRows } from "../careerReport";
-import { careerStatusView, datedYear, timelineView } from "../careerTimeline";
+import { buyersBySeat, careerStatusView, datedYear, timelineView } from "../careerTimeline";
 import { nextStep, observeTour, shouldStartTour, startTour, type TourState, type TourWatch } from "../careerTour";
 import { CareerStatus } from "../components/CareerStatus";
 import { CareerTour } from "../components/CareerTour";
@@ -346,6 +346,7 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
   }, [tile, teamOrderOffered]);
   const rivalRows = useMemo(() => (planningState === null ? [] : rivalsView(planningState, CONFIG)), [planningState]);
   const rivalCareers = useMemo(() => (planningState === null ? [] : rivalCareerRows(planningState, CONFIG)), [planningState]);
+  const buyers = useMemo(() => buyersBySeat(milestones), [milestones]);
   const rivalOffices = useMemo(() => (shown === null || planningState === null ? [] : rivalOfficesView(shown)), [shown, planningState]);
   const city = useMemo(() => (shown === null || tile === null || planningState === null ? null : tileView(shown, tile, CONFIG)), [shown, tile, planningState]);
   const event = useMemo(() => (planningState === null ? null : eventView(planningState.event, planningState, CONFIG)), [planningState]);
@@ -616,7 +617,7 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
                 {tab === "city" && <CityPanel view={city} />}
                 {tab === "rivals" && (
                   <>
-                    <RivalsPanel you={resource} rivals={rivalRows} words={words} careers={rivalCareers} />
+                    <RivalsPanel you={resource} rivals={rivalRows} words={words} careers={rivalCareers} buyers={buyers} />
                     <RivalOffices rows={rivalOffices} />
                   </>
                 )}

@@ -34,7 +34,18 @@
  *      ground in view; then years, the rivals' strip skipped and each report closed, until a report says "Dev teams won
  *      you N users." (a company wins users only once its product has launched, in the year it launches or after, so
  *      1990's own report may be the one: eight years at most, and the next of seeds 1 to 20 when the player goes out
- *      first or no report comes), with that report and the map with the team's tile selected in a screenshot each.
+ *      first or no report comes), with that report and the map with the team's tile selected in a screenshot each;
+ *  10. buyouts, from the bid to the takeover: a career from the first candidate, in 1990 the Orders panel's group "Buy
+ *      out a rival" with a button for each rival, each blocked ("has not closed a year yet."); in 1991, on a save
+ *      staged in the page (the player's cash $1B, every rival's $0: stageBuyout), a bid for the first rival the rules
+ *      let it make, its reasons under its button ("It is short of cash: +30%"), its question naming the price, and
+ *      the panel saying the board's answer; on a no every bid blocked ("One bid a year.") and the run begins again on
+ *      the next seed, six at most; on a yes End 1991 with the strip not skipped ("... has agreed to be bought, and
+ *      gave no orders."), the report's "You bought ", and in 1992 the Rivals tab's "bought by you in 1991", the same
+ *      after a reload and a save of this build's version; then a save from before buyouts (rewriteSave: a version 3
+ *      save with no last valuations), resumed in 1991 and saved again as this build's after one order, and the same
+ *      save made of a year stopped between two rivals' moves, which resumes with the rest of the rivals, then the
+ *      report, and saves as this build's. The group and the report in a screenshot each, at 1280x800 and 1024x768.
  *
  * A known limitation, left for the owner: a reload in the moment between End and the save that holds it (an IndexedDB
  * write, a few ms) loses the End with the page, as any unload before a write does; the save is then the year as it was
@@ -77,8 +88,9 @@ const MAP_PLAYING_KEY = "startupworld:map:playing";
 const MAP_DB = "startupworld";
 const MAP_DB_STORE = "mapCareer";
 const MAP_SAVE_ID = "current";
-/** src/state/mapSave.ts: this build's saves, and the saves from before dev teams. */
-const MAP_SAVE_VERSION = 3;
+/** src/state/mapSave.ts: this build's saves, the saves from before buyouts and the saves from before dev teams. */
+const MAP_SAVE_VERSION = 4;
+const BEFORE_BUYOUTS_VERSION = 3;
 const BEFORE_TEAMS_VERSION = 1;
 
 const FIRST_YEAR = 1990;
@@ -96,6 +108,21 @@ const GROUND_YEARS_MOST = 8;
 const GROUND_WORDS = "Your dev team gives you presence here.";
 /** src/ui/map/mapYear.ts: the year's report's line for the users the teams won, up to the count. */
 const WON_WORDS = "Dev teams won you ";
+/** Run 10: the most seeds it tries, from the first, looking for a board that says yes to its bid. */
+const BUYOUT_SEEDS_MOST = 6;
+/** Run 10, stageBuyout: the player's cash; every rival's is 0. */
+const STAGED_CASH = 1_000_000_000;
+/** src/ui/map/OrdersPanel.tsx: the title of the group of bids. */
+const BUYOUT_GROUP = "Buy out a rival";
+/** src/map/actions.ts, actionBlocker: the end of the reason a company that has closed no year gives, and the reason once a company has bid. */
+const NOT_CLOSED_WORDS = "has not closed a year yet.";
+const ONE_BID_WORDS = "One bid a year.";
+/** src/ui/map/mapOrders.ts: a reason under a bid, for a rival whose runway is under the line (map.buyout.reasons.runway, 0.3). */
+const SHORT_OF_CASH_WORDS = "It is short of cash: +30%";
+/** src/ui/map/rivalBeats.ts: after the rival's name, the line a rival that has agreed to be bought gets in the strip. */
+const BOUGHT_STRIP_WORDS = "has agreed to be bought, and gave no orders.";
+/** src/ui/map/mapYear.ts: how a report begins the lines on a company the player bought. */
+const BOUGHT_REPORT_WORDS = "You bought ";
 /** The most draw calls of a career's map at rest with a tile selected and a van on it: map-check's 19, and the ring's 2. */
 const TEAM_DRAW_CALLS_MOST = 21;
 /** The map is at rest once no frame is drawn for this long, in ms. */
@@ -110,9 +137,9 @@ const MAP_ZOOM_MAX = 8;
  */
 const ZOOM_WHEELS = 7;
 /**
- * The seeds runs 2, 8 and 9 try, in order: run 2 for one with a city to open an office in during 1990, run 8 for one that
- * leaves a rival's dev team out of the player's view in 1991, run 9 for one whose player is still in the game when a
- * report first counts the users a team won.
+ * The seeds runs 2, 8, 9 and 10 try, in order: run 2 for one with a city to open an office in during 1990, run 8 for one
+ * that leaves a rival's dev team out of the player's view in 1991, run 9 for one whose player is still in the game when a
+ * report first counts the users a team won, run 10 (its first BUYOUT_SEEDS_MOST) for one whose board says yes to a bid.
  */
 const SEEDS = Array.from({ length: 20 }, (_, i) => i + 1);
 const RACE_SEED = "20417";
@@ -337,7 +364,8 @@ const phaseIs = (page, phases, timeout = 30000) =>
  *   { kind: "home", city }: the career's home is `city`;
  *   { kind: "rivalMoved" }: the year is open, a rival is still to move, and at least one has moved;
  *   { kind: "unit", number, tile }: the player's dev team of that number stands on `tile`;
- *   { kind: "version", version }: the save is of that version.
+ *   { kind: "version", version }: the save is of that version;
+ *   { kind: "planning", turn }: the save is of that turn's planning, its report closed (`saved` is given a `year`).
  * The answer: `moved` and `waiting`, the names of this year's rivals that have moved and that are still to move.
  */
 const saveSays = ([db, storeName, id, want]) =>
@@ -375,6 +403,8 @@ const saveSays = ([db, storeName, id, want]) =>
             return (save.state.map.units ?? []).some((unit) => unit.companyId === 0 && unit.number === want.number && unit.tile === want.tile);
           case "version":
             return save.version === want.version;
+          case "planning":
+            return save.state.turn === want.turn && save.reportOpen === false;
           default:
             return false;
         }
@@ -392,8 +422,9 @@ const saveSays = ([db, storeName, id, want]) =>
       look().catch(fail);
     };
   });
-/** Waits until the map save says what `want` asks (see saveSays). */
-const saved = (page, want) => page.evaluate(saveSays, [MAP_DB, MAP_DB_STORE, MAP_SAVE_ID, want]);
+/** Waits until the map save says what `want` asks (see saveSays); a year is given to the page as the turn it is. */
+const saved = (page, want) =>
+  page.evaluate(saveSays, [MAP_DB, MAP_DB_STORE, MAP_SAVE_ID, want.kind === "planning" ? { ...want, turn: want.year - FIRST_YEAR + 1 } : want]);
 
 /**
  * For run 3 only, from the page's first script: the page's Worker, with a switch that holds the rivals. Once the check
@@ -593,15 +624,16 @@ const plantSave = (page, record) =>
   );
 
 /**
- * The map save made one from before dev teams: `units` taken out of its map and its version set to
- * BEFORE_TEAMS_VERSION, put back where it was, and the flag that a map career is in play set. All of it in the page:
- * the record holds typed arrays, which would cross `page.evaluate` only by the grace of the serializer of the
- * Playwright installed here. Answers with what the save was: its version, and how many teams its map held (null with
- * no list).
+ * The map save made one from before dev teams or before buyouts, as `version` says (BEFORE_TEAMS_VERSION or
+ * BEFORE_BUYOUTS_VERSION): `lastValuation` taken out of its map, and for the older one `units` too, its version set to
+ * `version`, put back where it was, and the flag that a map career is in play set. All of it in the page: the record
+ * holds typed arrays, which would cross `page.evaluate` only by the grace of the serializer of the Playwright installed
+ * here. Answers with what the save was: its version, how many teams its map held (null with no list) and how many last
+ * valuations (null with no list).
  */
-const rewriteSave = (page) =>
+const rewriteSave = (page, version) =>
   page.evaluate(
-    ([flagKey, db, storeName, id, version]) =>
+    ([flagKey, db, storeName, id, version, beforeTeams]) =>
       new Promise((done, fail) => {
         const request = indexedDB.open(db, 1);
         request.onerror = () => fail(request.error);
@@ -614,8 +646,10 @@ const rewriteSave = (page) =>
           get.onsuccess = () => {
             const save = get.result;
             if (save === undefined || save === null) return;
-            const { units, ...map } = save.state.map;
-            was = { version: save.version, units: Array.isArray(units) ? units.length : null };
+            const { units, lastValuation, ...rest } = save.state.map;
+            was = { version: save.version, units: Array.isArray(units) ? units.length : null, valuations: Array.isArray(lastValuation) ? lastValuation.length : null };
+            // A save from before dev teams has no teams, and none from before buyouts has last valuations.
+            const map = version === beforeTeams ? rest : { ...rest, units };
             store.put({ ...save, version, state: { ...save.state, map } }, id);
           };
           tx.oncomplete = () => {
@@ -629,7 +663,49 @@ const rewriteSave = (page) =>
           tx.onerror = () => fail(tx.error);
         };
       }),
-    [MAP_PLAYING_KEY, MAP_DB, MAP_DB_STORE, MAP_SAVE_ID, BEFORE_TEAMS_VERSION],
+    [MAP_PLAYING_KEY, MAP_DB, MAP_DB_STORE, MAP_SAVE_ID, version, BEFORE_TEAMS_VERSION],
+  );
+
+/**
+ * The map save made the board of run 10: the player's cash STAGED_CASH and every rival's 0 (a rival that burns cash
+ * then has no runway left), in the companies and in the year book's copies of them, put back where it was, and the flag
+ * that a map career is in play set. All of it in the page, as rewriteSave does. The staged save no longer replays from
+ * its record, which the run does not ask of it. Answers with the cash the companies had.
+ */
+const stageBuyout = (page) =>
+  page.evaluate(
+    ([flagKey, db, storeName, id, rich]) =>
+      new Promise((done, fail) => {
+        const request = indexedDB.open(db, 1);
+        request.onerror = () => fail(request.error);
+        request.onsuccess = () => {
+          const connection = request.result;
+          const tx = connection.transaction(storeName, "readwrite");
+          const store = tx.objectStore(storeName);
+          let was = null;
+          const get = store.get(id);
+          get.onsuccess = () => {
+            const save = get.result;
+            if (save === undefined || save === null) return;
+            // Seat 0 is the player's.
+            const cashOf = (seat) => (seat === 0 ? rich : 0);
+            was = save.state.companies.map((company) => company.cash);
+            const companies = save.state.companies.map((company, seat) => ({ ...company, cash: cashOf(seat) }));
+            const books = save.state.map.books.map((book, seat) => ({ ...book, opened: { ...book.opened, cash: cashOf(seat) } }));
+            store.put({ ...save, state: { ...save.state, companies, map: { ...save.state.map, books } } }, id);
+          };
+          tx.oncomplete = () => {
+            connection.close();
+            if (was === null) fail(new Error("there is no map save to stage"));
+            else {
+              localStorage.setItem(flagKey, "1");
+              done(was);
+            }
+          };
+          tx.onerror = () => fail(tx.error);
+        };
+      }),
+    [MAP_PLAYING_KEY, MAP_DB, MAP_DB_STORE, MAP_SAVE_ID, STAGED_CASH],
   );
 
 /**
@@ -1520,7 +1596,7 @@ const saveBeforeTeams = async (browser) => {
     const home = await probe(page, "hq");
     await saved(page, { kind: "home", city: home });
     // No order has been given, so the page writes nothing more until one is.
-    const was = await rewriteSave(page);
+    const was = await rewriteSave(page, BEFORE_TEAMS_VERSION);
     check(was.version === MAP_SAVE_VERSION && was.units === 0, `the save rewritten was of version ${was.version} with ${was.units} teams, not of version ${MAP_SAVE_VERSION} with none`);
     await page.reload();
     // A save the build refuses leaves the first screen up, with its line.
@@ -1674,6 +1750,335 @@ const groundRun = async (browser) => {
   return `seed ${found.seed}: Dev team 1 walked to tile ${found.tile}, ${found.ground} tiles of ground all in view; ${found.year}'s report counts ${found.won} users won by the teams`;
 };
 
+/** A string as a pattern that matches only itself. */
+const literal = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * The Orders panel's bids as the page draws them, one for each rival still in the game, in the panel's order: the
+ * button's label and detail, whether it is disabled, its title, the reason it gives for being blocked under it, and the
+ * reasons listed under it. Null with no "Buy out a rival" group.
+ */
+const bidsOnPage = (page) =>
+  page.evaluate((title) => {
+    const heading = [...document.querySelectorAll('section[aria-label="Orders"] h3')].find((each) => each.textContent.trim() === title);
+    if (heading === undefined) return null;
+    return [...heading.nextElementSibling.children].map((item) => {
+      const button = item.querySelector("button");
+      const spans = button.querySelectorAll("span");
+      return {
+        label: spans[0].textContent.trim(),
+        detail: spans[1].textContent.trim(),
+        disabled: button.disabled,
+        title: button.getAttribute("title"),
+        blocked: item.querySelector(":scope > p")?.textContent.trim() ?? null,
+        reasons: [...item.querySelectorAll(":scope > ul > li")].map((reason) => reason.textContent.trim()),
+      };
+    });
+  }, BUYOUT_GROUP);
+
+/**
+ * Where the group of bids stands in the Orders panel as it is: whether it is there, the elements of it that stand
+ * outside the panel's box or hold more than they show, and whether it is wholly in the window.
+ */
+const bidGroupFits = (page) =>
+  page.evaluate((title) => {
+    const orders = document.querySelector('section[aria-label="Orders"]');
+    const heading = [...orders.querySelectorAll("h3")].find((each) => each.textContent.trim() === title);
+    if (heading === undefined) return null;
+    const group = heading.parentElement;
+    const panel = orders.getBoundingClientRect();
+    const box = group.getBoundingClientRect();
+    const wide = [...group.querySelectorAll("*")]
+      .filter((element) => {
+        const at = element.getBoundingClientRect();
+        return at.right > panel.right + 0.5 || at.left < panel.left - 0.5 || element.scrollWidth > element.clientWidth + 1;
+      })
+      .map((element) => `${element.tagName.toLowerCase()} "${(element.textContent ?? "").trim().slice(0, 40)}"`);
+    return { wide, whole: box.top >= 0 && box.bottom <= window.innerHeight, box: { top: Math.round(box.top), bottom: Math.round(box.bottom), height: window.innerHeight } };
+  }, BUYOUT_GROUP);
+
+/** The title of the group of bids in the Orders panel. */
+const buyoutHeading = (page) => ordersPanel(page).locator("h3", { hasText: BUYOUT_GROUP });
+
+/** The group of bids brought to the top of the column, the Plan tab showing. */
+const bidGroupToTop = async (page) => {
+  await buyoutHeading(page).evaluate((heading) => heading.scrollIntoView({ block: "start" }));
+  await page.waitForTimeout(300);
+};
+
+/** The group of bids at both desktop sizes: it fits the panel and is in the window, one screenshot each. Ends at DESKTOP. */
+const shootBidGroup = async (page, on) => {
+  for (const [size, name] of [
+    [DESKTOP, "1280x800"],
+    [SMALL_DESKTOP, "1024x768"],
+  ]) {
+    await page.setViewportSize(size);
+    await page.waitForTimeout(800);
+    await bidGroupToTop(page);
+    const fit = await bidGroupFits(page);
+    check(fit !== null && fit.wide.length === 0, `${on}: at ${name} the group of bids stands outside the Orders panel or holds more than it shows: ${JSON.stringify(fit?.wide)}`);
+    check(fit !== null && fit.whole, `${on}: at ${name} the group of bids is not wholly in the window: ${JSON.stringify(fit?.box)}`);
+    await shot(page, `map-career-buyout-group-${name}.png`);
+  }
+  await page.setViewportSize(DESKTOP);
+  await page.waitForTimeout(800);
+};
+
+/** The year's report, open, at both desktop sizes with its map lines brought into view, one screenshot each. Ends at DESKTOP. */
+const shootBuyoutReport = async (page) => {
+  for (const [size, name] of [
+    [DESKTOP, "1280x800"],
+    [SMALL_DESKTOP, "1024x768"],
+  ]) {
+    await page.setViewportSize(size);
+    await page.waitForTimeout(800);
+    await dialog(page).locator('section[aria-label="On the map"]').scrollIntoViewIfNeeded();
+    await page.waitForTimeout(300);
+    await shot(page, `map-career-buyout-report-${name}.png`);
+  }
+  await page.setViewportSize(DESKTOP);
+  await page.waitForTimeout(800);
+};
+
+/** What the Orders panel lists under "Taken this year", in words. */
+const takenWords = async (page) => {
+  const taken = ordersPanel(page).locator("h3", { hasText: "Taken this year" }).locator("xpath=following-sibling::ul[1]");
+  await taken.waitFor({ timeout: 5000 });
+  return taken.innerText();
+};
+
+/**
+ * Run 10, steps 1 to 5, on one seed, on a page of its own: the first candidate; in 1990 the group of bids, all blocked;
+ * End 1990; in 1991 a save staged (stageBuyout), the first rival the rules let the player bid for, the bid, the board's
+ * answer; on a yes End 1991 and what the strip, the report, the Rivals tab and a reload say. Answers `{ gaveWay }`, in
+ * words, when the seed cannot carry the run (no rival is open to a bid, or the board says no); otherwise what it found.
+ */
+const buyoutOnSeed = async (browser, seed) => {
+  const { context, page, bad, urls } = await freshPage(browser);
+  // A page that gives way is closed at once; the one that carries the run through, or stops it, stays for the report.
+  let keep = true;
+  const giveWay = (why) => {
+    consoleClean(bad);
+    keep = false;
+    return { gaveWay: why };
+  };
+  try {
+    const on = `seed ${seed}`;
+    const next = FIRST_YEAR + 1;
+    await beginChoice(page, seed);
+    await chooseFromList(page);
+    await mapRunning(page);
+
+    // 1990: a bid for each rival, each blocked for want of a closed year, with the rules' reason.
+    const first = await bidsOnPage(page);
+    must(first !== null, `${on}: the Orders panel has no "${BUYOUT_GROUP}" group in ${FIRST_YEAR}`);
+    const firstBids = await probe(page, "bids");
+    check(first.length > 0 && first.length === firstBids.length, `${on}: the group of bids has ${first.length} buttons, and the probe ${firstBids.length} bids`);
+    first.forEach((bid, i) => {
+      check(bid.label.startsWith("Bid for "), `${on}: in ${FIRST_YEAR} a bid reads ${JSON.stringify(bid.label)}`);
+      check(bid.disabled, `${on}: in ${FIRST_YEAR} "${bid.label}" can be pressed`);
+      check(bid.blocked !== null && bid.blocked.endsWith(NOT_CLOSED_WORDS), `${on}: in ${FIRST_YEAR} "${bid.label}" says ${JSON.stringify(bid.blocked)}, not "… ${NOT_CLOSED_WORDS}"`);
+      check(bid.title === bid.blocked && bid.reasons.length === 0, `${on}: in ${FIRST_YEAR} "${bid.label}" has the title ${JSON.stringify(bid.title)} and the reasons ${JSON.stringify(bid.reasons)}, not its reason alone`);
+      check(firstBids[i]?.blocked === bid.blocked, `${on}: in ${FIRST_YEAR} the probe's reason for "${bid.label}" is ${JSON.stringify(firstBids[i]?.blocked)}, not the page's ${JSON.stringify(bid.blocked)}`);
+    });
+    await playYear(page, FIRST_YEAR);
+
+    // 1991: a board staged in the save, so that a rival is short of cash and the player has the cash to bid.
+    await saved(page, { kind: "planning", year: next });
+    await stageBuyout(page);
+    await page.reload();
+    await phaseIs(page, ["planning"]);
+    await endButton(page, next).waitFor({ timeout: 15000 });
+    await mapRunning(page);
+    check((await probe(page, "year")) === next, `${on}: the staged save resumed in ${await probe(page, "year")}, not ${next}`);
+
+    // The first rival, by seat, that the rules let the player bid for.
+    const bids = await probe(page, "bids");
+    const target = bids.find((bid) => bid.blocked === null);
+    if (target === undefined) return giveWay(`in ${next} no rival is open to a bid: ${JSON.stringify(bids.map((bid) => bid.blocked))}`);
+    const listed = await bidsOnPage(page);
+    must(listed !== null && listed.length === bids.length, `${on}: in ${next} the group of bids has ${listed?.length} buttons, and the probe ${bids.length} bids`);
+    const row = listed[bids.indexOf(target)];
+    const name = row.label.slice("Bid for ".length);
+    check(!row.disabled && row.blocked === null, `${on}: in ${next} "${row.label}" is blocked on the page (${JSON.stringify(row.blocked)}) and not in the probe`);
+    check(row.reasons.length > 1 && row.reasons[0].startsWith("A board starts at "), `${on}: under "${row.label}" the reasons read ${JSON.stringify(row.reasons)}, which does not start with the board's start`);
+    check(row.reasons.includes(SHORT_OF_CASH_WORDS), `${on}: under "${row.label}" the reasons read ${JSON.stringify(row.reasons)}, which does not hold "${SHORT_OF_CASH_WORDS}"`);
+    // The bids that are blocked say why, as the rules do, and list no reasons.
+    listed.forEach((bid, i) => {
+      if (bids[i].blocked === null) return;
+      check(bid.disabled && bid.blocked === bids[i].blocked && bid.reasons.length === 0, `${on}: in ${next} "${bid.label}" is ${JSON.stringify(bid)}, not blocked with the probe's reason ${JSON.stringify(bids[i].blocked)} alone`);
+    });
+    await shootBidGroup(page, on);
+
+    // The bid: its question names the price, then the board's answer, in the panel.
+    const price = /^(.+?) from your cash if its board says yes\./.exec(row.detail)?.[1];
+    must(price !== undefined, `${on}: "${row.label}" has the detail ${JSON.stringify(row.detail)}, which names no price`);
+    await giveOrder(page, new RegExp(`^Bid for ${literal(name)}`), async () => {
+      const asked = await dialog(page).innerText();
+      check(asked.includes(`Bid ${price} for ${name}?`), `${on}: the question reads ${JSON.stringify(asked)}, which does not ask "Bid ${price} for ${name}?"`);
+    });
+    const taken = await takenWords(page);
+    const answer = new RegExp(`Bid for ${literal(name)}: its board said (yes|no)`).exec(taken)?.[1];
+    must(answer !== undefined, `${on}: after the bid for ${name} "Taken this year" reads ${JSON.stringify(taken)}, which does not say the board's answer`);
+    // Whatever the answer, the player has bid once: every bid is blocked, with the rules' words.
+    const after = await probe(page, "bids");
+    check(after.length === bids.length && after.every((bid) => bid.blocked === ONE_BID_WORDS), `${on}: after the bid the probe's reasons are ${JSON.stringify(after.map((bid) => bid.blocked))}, not "${ONE_BID_WORDS}" each`);
+    const afterPage = await bidsOnPage(page);
+    check(afterPage !== null && afterPage.every((bid) => bid.disabled && bid.blocked === ONE_BID_WORDS), `${on}: after the bid the group reads ${JSON.stringify(afterPage)}, not every bid blocked with "${ONE_BID_WORDS}"`);
+    if (answer === "no") return giveWay(`${name}'s board said no`);
+
+    // End 1991 with the strip let run: the bought rival's line, then Skip, then the report.
+    await endButton(page, next).click();
+    await strip(page).waitFor({ timeout: 5000 });
+    const told = await strip(page)
+      .getByText(`${name} ${BOUGHT_STRIP_WORDS}`)
+      .waitFor({ timeout: 20000 })
+      .then(() => true, () => false);
+    check(told, `${on}: the rivals' strip never said "${name} ${BOUGHT_STRIP_WORDS}": ${JSON.stringify(await strip(page).innerText())}`);
+    await skipButton(page).click();
+    const report = dialog(page);
+    await report.waitFor({ timeout: 15000 });
+    const reportWords = await report.textContent();
+    check(reportWords.includes(BOUGHT_REPORT_WORDS), `${on}: ${next}'s report does not hold "${BOUGHT_REPORT_WORDS}"`);
+    check(reportWords.includes(`${BOUGHT_REPORT_WORDS}${name} for ${price}.`), `${on}: ${next}'s report does not say "${BOUGHT_REPORT_WORDS}${name} for ${price}."`);
+    await shootBuyoutReport(page);
+    await closeDialog(page, `Plan ${next + 1}`);
+    await endButton(page, next + 1).waitFor({ timeout: 15000 });
+
+    // 1992: the Rivals tab, the probe, and the save, after a reload.
+    const rivalsSays = async (when) => {
+      await showTab(page, "Rivals");
+      const words = await page.locator('aside[aria-label="Your company"]').innerText();
+      check(words.includes(`bought by you in ${next}`), `${on}: ${when} the Rivals tab does not say "bought by you in ${next}": ${JSON.stringify(words.slice(words.indexOf("Rivals")))}`);
+      check(!/founder fired/i.test(words), `${on}: ${when} the Rivals tab says "founder fired"`);
+      await showTab(page, "Plan");
+    };
+    check((await probe(page, "boughtBy", target.id)) === "you", `${on}: in ${next + 1} boughtBy(${target.id}) is ${JSON.stringify(await probe(page, "boughtBy", target.id))}, not "you"`);
+    await rivalsSays(`in ${next + 1}`);
+    await saved(page, { kind: "planning", year: next + 1 });
+    await saved(page, { kind: "version", version: MAP_SAVE_VERSION });
+    await page.reload();
+    await phaseIs(page, ["planning"]);
+    await endButton(page, next + 1).waitFor({ timeout: 15000 });
+    check((await probe(page, "year")) === next + 1, `${on}: after the reload the year is ${await probe(page, "year")}, not ${next + 1}`);
+    check((await probe(page, "boughtBy", target.id)) === "you", `${on}: after the reload boughtBy(${target.id}) is ${JSON.stringify(await probe(page, "boughtBy", target.id))}, not "you"`);
+    await rivalsSays("after the reload");
+
+    noLabEntry(urls);
+    consoleClean(bad);
+    return { price, name, chance: target.chance };
+  } finally {
+    if (keep) leftOpen.push(context);
+    else await context.close().catch(() => undefined);
+  }
+};
+
+/**
+ * Run 10, step 6, on a page of its own: a save from before buyouts, resumed, and saved again as this build's; then a year
+ * stopped between two rivals' moves and made such a save again, whose resume plays the rest of the rivals and closes the year.
+ */
+const saveBeforeBuyouts = async (browser) => {
+  const { context, page, bad, urls } = await freshPage(browser, { holdRivals: true });
+  try {
+    const next = FIRST_YEAR + 1;
+    await beginChoice(page, 1);
+    await chooseFromList(page);
+    await mapRunning(page);
+    const home = await probe(page, "hq");
+    await playYear(page, FIRST_YEAR);
+    await saved(page, { kind: "planning", year: next });
+    const was = await rewriteSave(page, BEFORE_BUYOUTS_VERSION);
+    check(was.version === MAP_SAVE_VERSION && was.valuations === 4, `the save rewritten was of version ${was.version} with ${was.valuations} last valuations, not of version ${MAP_SAVE_VERSION} with 4`);
+    await page.reload();
+    // A save the build refuses leaves the first screen up, with its line.
+    const resumed = await phaseIs(page, ["planning"]).then(() => true, () => false);
+    must(resumed, `the save from before buyouts was not resumed${(await page.getByText(REFUSED_LINE).count()) > 0 ? `: the first screen says "${REFUSED_LINE}"` : ""}`);
+    await endButton(page, next).waitFor({ timeout: 15000 });
+    await mapRunning(page);
+    check((await probe(page, "year")) === next, `the save from before buyouts resumed in ${await probe(page, "year")}, not ${next}`);
+    check((await probe(page, "hq")) === home, `the save from before buyouts resumed with the home ${await probe(page, "hq")}, not ${home}`);
+    const bids = await probe(page, "bids");
+    check(bids.length === 3 && bids.every((bid) => bid.price > 0), `the save from before buyouts resumed with the bids ${JSON.stringify(bids)}, not a priced bid for each of 3 rivals`);
+    // A resume writes nothing: the record read was the old one, and it is the old one still.
+    const old = await saved(page, { kind: "version", version: BEFORE_BUYOUTS_VERSION }).then(() => true, () => false);
+    check(old, `after the resume, before any order, the save is no longer of version ${BEFORE_BUYOUTS_VERSION}`);
+
+    // One order: the next save is this build's.
+    await clickTile(page, await probe(page, "cityTile", home));
+    const scoutButton = ordersPanel(page).getByRole("button", { name: /^Scout round this tile/ });
+    await scoutButton.waitFor({ timeout: 5000 });
+    await scoutButton.click();
+    await saved(page, { kind: "scout" });
+    await saved(page, { kind: "version", version: MAP_SAVE_VERSION });
+
+    // The year ends and stops between two rivals' moves (run 3's hold), and the save is made one from before buyouts
+    // again: the resume plays each rival still to move, none again that moved, then the report; the next save is this build's.
+    await page.evaluate(() => {
+      window.__rivalHold.after = 1;
+    });
+    const stopped = saved(page, { kind: "rivalMoved" });
+    stopped.catch(() => undefined);
+    await endButton(page, next).click();
+    const { moved, waiting } = await stopped;
+    const again = await rewriteSave(page, BEFORE_BUYOUTS_VERSION);
+    check(again.version === MAP_SAVE_VERSION && again.valuations === 4, `the save stopped after ${moved.join(", ")} was of version ${again.version} with ${again.valuations} last valuations, not of version ${MAP_SAVE_VERSION} with 4`);
+    await page.reload();
+    await page.waitForFunction(() => window.__mapCareer !== undefined, null, { timeout: 30000 });
+    const first = await page
+      .waitForFunction(
+        () => (document.querySelector('section[aria-label="Your rivals move"]') !== null ? "strip" : document.querySelector('[role="dialog"]') !== null ? "report" : false),
+        null,
+        { timeout: 20000 },
+      )
+      .then((handle) => handle.jsonValue());
+    must(first === "strip", `a save from before buyouts with ${moved.join(", ")} moved and ${waiting.join(", ")} to move opened the report before the rest of the rivals' moves`);
+    const shownAll = await page
+      .waitForFunction(
+        (names) => {
+          const text = document.querySelector('section[aria-label="Your rivals move"]')?.textContent ?? "";
+          return names.every((name) => text.includes(name)) ? text : false;
+        },
+        waiting,
+        { timeout: 15000 },
+      )
+      .then((handle) => handle.jsonValue())
+      .catch(() => null);
+    check(shownAll !== null, `the resumed strip never showed every rival still to move (${waiting.join(", ")})`);
+    const shownTwice = shownAll === null ? [] : moved.filter((name) => shownAll.includes(name));
+    check(shownTwice.length === 0, `the resumed strip shows again ${shownTwice.join(", ")}, who moved before the reload: ${JSON.stringify(shownAll)}`);
+    await dialog(page).waitFor({ timeout: 20000 });
+    check((await probe(page, "year")) === next + 1, `with the report open the year is ${await probe(page, "year")}, not ${next + 1}`);
+    await closeDialog(page, `Plan ${next + 1}`);
+    await endButton(page, next + 1).waitFor({ timeout: 5000 });
+    await saved(page, { kind: "planning", year: next + 1 });
+    await saved(page, { kind: "version", version: MAP_SAVE_VERSION });
+
+    noLabEntry(urls);
+    consoleClean(bad);
+    return `a save of version ${BEFORE_BUYOUTS_VERSION} with no last valuations resumed in ${next}, and a scout saved it as version ${MAP_SAVE_VERSION}; one stopped after ${moved.join(", ")} moved resumed with ${waiting.join(", ")}, then the report, and saved as version ${MAP_SAVE_VERSION}`;
+  } finally {
+    leftOpen.push(context);
+  }
+};
+
+/** 10. Buyouts: from the bid to the takeover, and a save from before them. */
+const buyoutRun = async (browser) => {
+  const gaveWay = [];
+  let found = null;
+  for (const each of SEEDS.slice(0, BUYOUT_SEEDS_MOST)) {
+    const result = await buyoutOnSeed(browser, each);
+    if (result.gaveWay === undefined) {
+      found = { seed: each, ...result };
+      break;
+    }
+    gaveWay.push(`seed ${each}: ${result.gaveWay}`);
+    console.log(`  run 10, seed ${each}: ${result.gaveWay}`);
+  }
+  must(found !== null, `no seed of ${SEEDS[0]} to ${SEEDS[BUYOUT_SEEDS_MOST - 1]} says yes to the bid: ${gaveWay.join("; ")}`);
+  const oldSave = await saveBeforeBuyouts(browser);
+  return `seed ${found.seed}: a bid for each rival blocked in ${FIRST_YEAR}; in ${FIRST_YEAR + 1} ${found.name}'s board (${Math.round(found.chance * 100)}%) said yes to ${found.price}, the strip, the report, the Rivals tab and a reload told the takeover; ${oldSave}`;
+};
+
 // ---------------------------------------------------------------------------------------------------------------
 
 const RUNS = [
@@ -1686,6 +2091,7 @@ const RUNS = [
   [7, "A phone and a machine without WebGL", phoneRun],
   [8, "Dev teams", teamsRun],
   [9, "Dev teams take ground", groundRun],
+  [10, "Buyouts", buyoutRun],
 ];
 
 const main = async () => {
