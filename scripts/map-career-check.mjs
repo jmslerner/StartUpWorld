@@ -21,7 +21,11 @@
  *      reopens ahead of the classic save (Decision 10), and both resume buttons;
  *   6. the race: no map career chunk, no lab entry, none of its scripts holding the map career's words or three's
  *      renderer;
- *   7. a phone ("iPhone 13") and a desktop without WebGL: no "Classic career", and Career is today's career, no canvas.
+ *   7. a phone ("iPhone 13") and a desktop without WebGL: no "Classic career", and Career is today's career, no canvas;
+ *   8. dev teams: a hire on the canvas (the van's two draw calls, the reach drawn, the map at 1280x800 and 1024x768), a
+ *      walk to the farthest tile in reach, a reload mid-year, the year's report with what the teams cost, the rivals'
+ *      vans only on tiles in view, a new year's reach, and none while the rivals' strip is up; then a save from before
+ *      dev teams (rewriteSave), resumed with no team and saved again as this build's, and the van from near.
  *
  * A known limitation, left for the owner: a reload in the moment between End and the save that holds it (an IndexedDB
  * write, a few ms) loses the End with the page, as any unload before a write does; the save is then the year as it was
@@ -64,6 +68,9 @@ const MAP_PLAYING_KEY = "startupworld:map:playing";
 const MAP_DB = "startupworld";
 const MAP_DB_STORE = "mapCareer";
 const MAP_SAVE_ID = "current";
+/** src/state/mapSave.ts: this build's saves, and the saves from before dev teams. */
+const MAP_SAVE_VERSION = 3;
+const BEFORE_TEAMS_VERSION = 1;
 
 const FIRST_YEAR = 1990;
 const LAST_YEAR = 2038;
@@ -72,7 +79,20 @@ const MOST_YEARS = LAST_YEAR - FIRST_YEAR + 1;
 const RIVAL_MS = 200;
 /** A dialog ignores a click this soon after it opens (src/ui/useDialog.ts, SETTLE_MS), with a margin. */
 const SETTLE_MS = 600;
-/** The seeds run 2 tries, in order, for one with a city to open an office in during 1990. */
+/** src/config.ts, MAP_CAREER.map.units.moves: the hexes a dev team walks in a year. */
+const TEAM_MOVES = 3;
+/** The most draw calls of a career's map at rest with a tile selected and a van on it: map-check's 19, and the ring's 2. */
+const TEAM_DRAW_CALLS_MOST = 21;
+/** The map is at rest once no frame is drawn for this long, in ms. */
+const REST_MS = 1000;
+/** One wheel event zooms by 240 px of travel at most (src/world/interaction/Interaction.ts, MAX_WHEEL_STEP_PX). */
+const WHEEL_STEP_PX = 240;
+/** Six such events bring the camera about ten times nearer, or to its limit. */
+const ZOOM_WHEELS = 6;
+/**
+ * The seeds runs 2 and 8 try, in order: run 2 for one with a city to open an office in during 1990, run 8 for one that
+ * leaves a rival's dev team out of the player's view in 1991.
+ */
 const SEEDS = Array.from({ length: 20 }, (_, i) => i + 1);
 const RACE_SEED = "20417";
 
@@ -294,7 +314,9 @@ const phaseIs = (page, phases, timeout = 30000) =>
  * the year's movers stand in it. `want` is one of:
  *   { kind: "scout" }: this year's orders hold a scout;
  *   { kind: "home", city }: the career's home is `city`;
- *   { kind: "rivalMoved" }: the year is open, a rival is still to move, and at least one has moved.
+ *   { kind: "rivalMoved" }: the year is open, a rival is still to move, and at least one has moved;
+ *   { kind: "unit", number, tile }: the player's dev team of that number stands on `tile`;
+ *   { kind: "version", version }: the save is of that version.
  * The answer: `moved` and `waiting`, the names of this year's rivals that have moved and that are still to move.
  */
 const saveSays = ([db, storeName, id, want]) =>
@@ -327,6 +349,11 @@ const saveSays = ([db, storeName, id, want]) =>
             const { turnOrder, mover, open } = save.state.map;
             return open && mover < turnOrder.length && turnOrder[mover] !== 0 && movers(save).moved.length >= 1;
           }
+          case "unit":
+            // A save from before dev teams has no list.
+            return (save.state.map.units ?? []).some((unit) => unit.companyId === 0 && unit.number === want.number && unit.tile === want.tile);
+          case "version":
+            return save.version === want.version;
           default:
             return false;
         }
@@ -418,6 +445,50 @@ const clickTile = async (page, tile) => {
 };
 
 /**
+ * The map's figures (the probe's `stats()`) once it has come to rest: the pointer is moved off the map, onto the
+ * company's name, so no tile is hovered and no hover ring drawn; then the first REST_MS in which no frame is drawn,
+ * within 15 s. `rested` says whether one came. Null with no world.
+ */
+const mapAtRest = async (page) => {
+  const title = await page.locator('aside[aria-label="Your company"] h1').boundingBox();
+  must(title !== null, "the page has no company name to rest the pointer on");
+  await page.mouse.move(title.x + 4, title.y + title.height / 2);
+  return page.evaluate(
+    ([restMs, patienceMs]) =>
+      new Promise((done) => {
+        const until = Date.now() + patienceMs;
+        let last = null;
+        const look = () => {
+          const stats = window.__mapCareer?.stats() ?? null;
+          if (stats !== null && stats.framesDrawn === last) done({ ...stats, rested: true });
+          else if (Date.now() > until) done(stats === null ? null : { ...stats, rested: false });
+          else {
+            last = stats?.framesDrawn ?? null;
+            setTimeout(look, restMs);
+          }
+        };
+        look();
+      }),
+    [REST_MS, 15000],
+  );
+};
+
+/**
+ * Zoom in on a tile: the pointer over it, then ZOOM_WHEELS wheel events toward it, then the pointer off the map and the
+ * map at rest. Nothing is clicked, so the selection stays; the screen has no control that gives the camera back.
+ */
+const zoomOn = async (page, tile) => {
+  const point = await probe(page, "project", tile);
+  must(point !== null, `tile ${tile} has no point on the canvas`);
+  const canvas = await mapCanvas(page).boundingBox();
+  must(canvas !== null, "the map has no canvas");
+  must(point.x >= 0 && point.y >= 0 && point.x <= canvas.width && point.y <= canvas.height, `tile ${tile} is drawn at ${JSON.stringify(point)}, off the canvas (${canvas.width}x${canvas.height})`);
+  await page.mouse.move(canvas.x + point.x, canvas.y + point.y);
+  for (let i = 0; i < ZOOM_WHEELS; i++) await page.mouse.wheel(0, -WHEEL_STEP_PX);
+  await mapAtRest(page);
+};
+
+/**
  * An order for the tile selected: its button, then "Do it" once the question takes clicks. Returns the button's words.
  * `whileAsked`, if given, runs while the question is open.
  */
@@ -489,6 +560,46 @@ const plantSave = (page, record) =>
         };
       }),
     [MAP_PLAYING_KEY, MAP_DB, MAP_DB_STORE, MAP_SAVE_ID, record],
+  );
+
+/**
+ * The map save made one from before dev teams: `units` taken out of its map and its version set to
+ * BEFORE_TEAMS_VERSION, put back where it was, and the flag that a map career is in play set. All of it in the page:
+ * the record holds typed arrays, which would cross `page.evaluate` only by the grace of the serializer of the
+ * Playwright installed here. Answers with what the save was: its version, and how many teams its map held (null with
+ * no list).
+ */
+const rewriteSave = (page) =>
+  page.evaluate(
+    ([flagKey, db, storeName, id, version]) =>
+      new Promise((done, fail) => {
+        const request = indexedDB.open(db, 1);
+        request.onerror = () => fail(request.error);
+        request.onsuccess = () => {
+          const connection = request.result;
+          const tx = connection.transaction(storeName, "readwrite");
+          const store = tx.objectStore(storeName);
+          let was = null;
+          const get = store.get(id);
+          get.onsuccess = () => {
+            const save = get.result;
+            if (save === undefined || save === null) return;
+            const { units, ...map } = save.state.map;
+            was = { version: save.version, units: Array.isArray(units) ? units.length : null };
+            store.put({ ...save, version, state: { ...save.state, map } }, id);
+          };
+          tx.oncomplete = () => {
+            connection.close();
+            if (was === null) fail(new Error("there is no map save to rewrite"));
+            else {
+              localStorage.setItem(flagKey, "1");
+              done(was);
+            }
+          };
+          tx.onerror = () => fail(tx.error);
+        };
+      }),
+    [MAP_PLAYING_KEY, MAP_DB, MAP_DB_STORE, MAP_SAVE_ID, BEFORE_TEAMS_VERSION],
   );
 
 /**
@@ -1027,6 +1138,232 @@ const phoneRun = async (browser) => {
   }
 };
 
+/** Two answers of the probe hold the same. */
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+/** The summary line of the Orders panel's "Dev teams" group: "1 of 1 dev team · $50K a year". */
+const teamsSummary = (page) => ordersPanel(page).locator("h3", { hasText: "Dev teams" }).locator("xpath=following-sibling::p[1]");
+/** A tab of the column: "Plan" (the orders), "City" (the selected tile) or "Rivals". */
+const showTab = (page, name) => page.getByRole("group", { name: "Show" }).getByRole("button", { name, exact: true }).click();
+/** Of `tiles`, those the player does not have in view. */
+const notInView = (page, tiles) => page.evaluate((tiles) => tiles.filter((tile) => !window.__mapCareer.inView(tile)), tiles);
+
+/**
+ * Run 8's first year on `seed`, from the first screen to 1991's planning: steps 1 to 3, then "End 1990" and its
+ * report. Returns the tile the team stands on, how many of the rivals' teams stand out of the player's view in 1991,
+ * and what the year did, in words.
+ */
+const firstTeamYear = async (page, seed) => {
+  const on = `seed ${seed}`;
+  await beginChoice(page, seed);
+  await chooseFromList(page);
+  await mapRunning(page);
+  const home = await probe(page, "hq");
+  const hqTile = await probe(page, "cityTile", home);
+  must(hqTile !== null, `${on}: the headquarters' city, ${home}, has no tile`);
+
+  // 1. A hire on the canvas. Nothing has a van yet: the player moves first, and has hired nobody.
+  await clickTile(page, hqTile);
+  const before = await mapAtRest(page);
+  must(before !== null, `${on}: the map has no figures`);
+  check(before.rested, `${on}: before the hire the map never came to rest`);
+  const vansBefore = await probe(page, "sceneUnits");
+  check(same(vansBefore, []), `${on}: before any hire the map draws the vans ${JSON.stringify(vansBefore)}`);
+  const hireable = await probe(page, "hireable");
+  check(same(hireable, [home]), `${on}: hireable() is ${JSON.stringify(hireable)}, not the headquarters' city alone, ${home}`);
+  const ordersBefore = await probe(page, "ordersLeft");
+  await giveOrder(page, /^Hire a dev team here/);
+  await page.waitForFunction((tile) => window.__mapCareer.sceneUnits()?.some((van) => van.seat === 0 && van.tile === tile), hqTile, { timeout: 5000 }).catch(() => undefined);
+  const hired = await probe(page, "units");
+  check(same(hired, [{ number: 1, tile: hqTile, movesLeft: TEAM_MOVES }]), `${on}: after the hire units() is ${JSON.stringify(hired)}, not Dev team 1 on tile ${hqTile} with ${TEAM_MOVES} moves`);
+  check((await probe(page, "ordersLeft")) === ordersBefore - 1, `${on}: after the hire ${await probe(page, "ordersLeft")} orders are left, not ${ordersBefore - 1}`);
+  const vans = await probe(page, "sceneUnits");
+  check(Array.isArray(vans) && vans.some((van) => van.seat === 0 && van.tile === hqTile), `${on}: the map draws no van of the player's on tile ${hqTile}: ${JSON.stringify(vans)}`);
+  const reach = await probe(page, "reachable", 1);
+  const reachDrawn = await probe(page, "sceneReach");
+  check(same(reachDrawn, reach), `${on}: with the headquarters selected the map draws the reach ${JSON.stringify(reachDrawn)}, not reachable(1), ${JSON.stringify(reach)}`);
+
+  // What a van costs: its mesh, and the same once more in the shadow pass. The count itself is the career's, not pinned.
+  const after = await mapAtRest(page);
+  must(after !== null, `${on}: the map has no figures after the hire`);
+  check(after.rested, `${on}: after the hire the map never came to rest`);
+  const lit = before.shadows && after.shadows;
+  const unlit = !before.shadows && !after.shadows;
+  check(lit || unlit, `${on}: the shadows went off between the readings before and after the hire (${before.drawCalls} and ${after.drawCalls} draw calls), which then do not say what a van costs`);
+  if (lit || unlit) {
+    const more = lit ? 2 : 1;
+    check(after.drawCalls === before.drawCalls + more, `${on}: with a van the map takes ${after.drawCalls} draw calls, not ${before.drawCalls} + ${more} (shadows ${lit ? "on" : "off"})`);
+  }
+  check(after.drawCalls <= TEAM_DRAW_CALLS_MOST, `${on}: with a van and a tile selected the map takes ${after.drawCalls} draw calls, more than ${TEAM_DRAW_CALLS_MOST}`);
+
+  // The whole map at both desktop sizes, the headquarters selected and the reach on.
+  await page.waitForTimeout(500);
+  await shot(page, "map-career-teams-1280x800.png");
+  await page.setViewportSize(SMALL_DESKTOP);
+  await page.waitForTimeout(800);
+  await shot(page, "map-career-teams-1024x768.png");
+  await page.setViewportSize(DESKTOP);
+  await page.waitForTimeout(300);
+
+  // 2. A walk to the farthest tile in reach. Its button asks nothing.
+  const far = await probe(page, "farthest", 1);
+  must(far !== null, `${on}: Dev team 1 can walk nowhere from the headquarters`);
+  await clickTile(page, far);
+  const walk = ordersPanel(page).getByRole("button", { name: /^Move Dev team 1 here/ });
+  await walk.waitFor({ timeout: 5000 });
+  const walkWords = (await walk.locator("span").first().innerText()).trim();
+  const cost = walkWords.match(/\((\d+) of (\d+) moves\)$/);
+  must(cost !== null, `${on}: the walk's button reads "${walkWords}", with no cost`);
+  must(await walk.isEnabled(), `${on}: "${walkWords}" is blocked: ${await walk.getAttribute("title")}`);
+  await walk.click();
+  await page.waitForFunction((tile) => window.__mapCareer.sceneUnits()?.some((van) => van.seat === 0 && van.tile === tile), far, { timeout: 5000 }).catch(() => undefined);
+  check((await dialog(page).count()) === 0, `${on}: "${walkWords}" asked a question`);
+  const walked = await probe(page, "units");
+  const movesLeft = Number(cost[2]) - Number(cost[1]);
+  check(same(walked, [{ number: 1, tile: far, movesLeft }]), `${on}: after "${walkWords}" units() is ${JSON.stringify(walked)}, not Dev team 1 on tile ${far} with ${movesLeft} moves left`);
+  const sight = await probe(page, "sight", 1);
+  const unseen = await notInView(page, sight);
+  check(sight.length > 0 && unseen.length === 0, `${on}: of the ${sight.length} tiles in Dev team 1's sight, ${unseen.length} are not in view: ${unseen.join(", ")}`);
+  await showTab(page, "City");
+  const tileWords = await page.locator('section[aria-label="Selected tile"]').textContent();
+  check(tileWords.includes("Your dev teams here: 1."), `${on}: the City panel does not say "Your dev teams here: 1.": ${JSON.stringify(tileWords)}`);
+  await showTab(page, "Plan");
+  // The team's tile is still the one selected: the reach drawn is what its moves left allow, and none with none left.
+  const reachLeft = await probe(page, "reachable", 1);
+  const reachLeftDrawn = (await probe(page, "sceneReach")) ?? [];
+  check(same(reachLeftDrawn, reachLeft), `${on}: after the walk the map draws the reach ${JSON.stringify(reachLeftDrawn)}, not reachable(1), ${JSON.stringify(reachLeft)}`);
+
+  // 3. A reload mid-year: the team where it stands, with its moves left.
+  await saved(page, { kind: "unit", number: 1, tile: far });
+  await page.reload();
+  await phaseIs(page, ["planning"]);
+  await endButton(page, FIRST_YEAR).waitFor({ timeout: 15000 });
+  check((await probe(page, "year")) === FIRST_YEAR, `${on}: after the reload the year is ${await probe(page, "year")}, not ${FIRST_YEAR}`);
+  check(same(await probe(page, "units"), walked), `${on}: after the reload units() is ${JSON.stringify(await probe(page, "units"))}, not ${JSON.stringify(walked)}`);
+  const summary = (await teamsSummary(page).textContent()).trim();
+  check(/^1 of 1 dev team\b/.test(summary), `${on}: after the reload the "Dev teams" group says "${summary}", not "1 of 1 dev team"`);
+
+  // 4, its first half. 1990 ends: the report shows what the team cost; then the rivals' vans, only where the player sees.
+  const report = await endYear(page, FIRST_YEAR);
+  const reportWords = await report.textContent();
+  for (const line of ["Dev teams hired", "Dev team upkeep"]) check(reportWords.includes(line), `${on}: ${FIRST_YEAR}'s report has no "${line}"`);
+  await closeDialog(page, `Plan ${FIRST_YEAR + 1}`);
+  await endButton(page, FIRST_YEAR + 1).waitFor();
+  await mapRunning(page);
+  const rivalVans = ((await probe(page, "sceneUnits")) ?? []).filter((van) => van.seat !== 0);
+  const outOfView = await notInView(page, rivalVans.map((van) => van.tile));
+  check(outOfView.length === 0, `${on}: the map draws a rival's van on tiles the player does not have in view: ${outOfView.join(", ")}`);
+  const hidden = await probe(page, "hiddenRivalUnits");
+  return { tile: far, hidden, words: `"${walkWords}", ${after.drawCalls} draw calls with the van (${before.drawCalls} before it); ${rivalVans.length} of the rivals' vans in view in ${FIRST_YEAR + 1}, ${hidden} teams out of view` };
+};
+
+/** Run 8, steps 1 to 4, on one page. */
+const teamsOnTheMap = async (browser) => {
+  const { context, page, bad, urls } = await freshPage(browser);
+  try {
+    // The first seed that leaves a rival's dev team out of the player's view in 1991.
+    let found = null;
+    for (const each of SEEDS) {
+      const year = await firstTeamYear(page, each);
+      if (year.hidden > 0) {
+        found = { seed: each, ...year };
+        break;
+      }
+      // Every rival's team is in view: this career is given up and the next seed tried.
+      await page.getByRole("button", { name: "New game", exact: true }).click();
+      await closeDialog(page, "Abandon game");
+    }
+    must(found !== null, `no seed of ${SEEDS[0]} to ${SEEDS[SEEDS.length - 1]} leaves a rival's dev team out of the player's view in ${FIRST_YEAR + 1}`);
+    if (found.seed !== 1) console.log(`  run 8 plays seed ${found.seed}: on seed 1 every rival's dev team is in the player's view in ${FIRST_YEAR + 1}`);
+
+    // 4, the rest. The team's tile selected in 1991: the reach drawn is a new year's.
+    await clickTile(page, found.tile);
+    await page.waitForFunction(() => window.__mapCareer.sceneReach() !== null, null, { timeout: 5000 }).catch(() => undefined);
+    const reach = await probe(page, "reachable", 1);
+    const reachDrawn = await probe(page, "sceneReach");
+    check(reach.length > 0 && same(reachDrawn, reach), `in ${FIRST_YEAR + 1}, the team's tile selected, the map draws the reach ${JSON.stringify(reachDrawn)}, not reachable(1), ${JSON.stringify(reach)}`);
+
+    // A rival's van from near, if one is in view. The zoom moves the camera and not the selection, and nothing after
+    // it on this page clicks the canvas.
+    const rival = ((await probe(page, "sceneUnits")) ?? []).find((van) => van.seat !== 0);
+    if (rival !== undefined) {
+      await zoomOn(page, rival.tile);
+      await shot(page, "map-career-teams-rival-1280x800.png");
+      check(same(await probe(page, "sceneReach"), reach), `after the zoom the map draws the reach ${JSON.stringify(await probe(page, "sceneReach"))}: the team's tile is no longer the one selected`);
+    }
+
+    // "End 1991" with the team's tile still selected. The store is planning 1992 within moments, the team's moves new,
+    // while the strip still shows 1991's moves: no reach is drawn until the strip is gone.
+    await endButton(page, FIRST_YEAR + 1).click();
+    await page.waitForFunction((year) => window.__mapCareer.phase() === "planning" && window.__mapCareer.year() === year, FIRST_YEAR + 2, { timeout: 15000 });
+    const ended = await page.evaluate(() => ({
+      strip: document.querySelector('section[aria-label="Your rivals move"]') !== null,
+      reach: window.__mapCareer.sceneReach(),
+    }));
+    check(ended.strip, `once ${FIRST_YEAR + 2} was open the rivals' strip was gone already: nothing was read with it up`);
+    check(ended.reach === null, `with the rivals' strip up after "End ${FIRST_YEAR + 1}" the map draws the reach ${JSON.stringify(ended.reach)}`);
+    await skipButton(page).click();
+
+    noLabEntry(urls);
+    consoleClean(bad);
+    return `seed ${found.seed}: ${found.words}; a new year's reach of ${reach.length} tiles, ${rival === undefined ? "no rival's van in view to zoom in on" : `a rival's van on tile ${rival.tile} from near`}, no reach with the strip up`;
+  } finally {
+    leftOpen.push(context);
+  }
+};
+
+/** Run 8, step 5, on its own page: a save from before dev teams, then the van from near. */
+const saveBeforeTeams = async (browser) => {
+  const { context, page, bad, urls } = await freshPage(browser);
+  try {
+    await beginChoice(page, 1);
+    await chooseFromList(page);
+    const home = await probe(page, "hq");
+    await saved(page, { kind: "home", city: home });
+    // No order has been given, so the page writes nothing more until one is.
+    const was = await rewriteSave(page);
+    check(was.version === MAP_SAVE_VERSION && was.units === 0, `the save rewritten was of version ${was.version} with ${was.units} teams, not of version ${MAP_SAVE_VERSION} with none`);
+    await page.reload();
+    // A save the build refuses leaves the first screen up, with its line.
+    const resumed = await phaseIs(page, ["planning"]).then(() => true, () => false);
+    must(resumed, `the save from before dev teams was not resumed${(await page.getByText(REFUSED_LINE).count()) > 0 ? `: the first screen says "${REFUSED_LINE}"` : ""}`);
+    await endButton(page, FIRST_YEAR).waitFor({ timeout: 15000 });
+    check((await probe(page, "year")) === FIRST_YEAR, `the save from before dev teams resumed in ${await probe(page, "year")}, not ${FIRST_YEAR}`);
+    check((await probe(page, "hq")) === home, `the save from before dev teams resumed with the home ${await probe(page, "hq")}, not ${home}`);
+    check(same(await probe(page, "units"), []), `the save from before dev teams resumed with the teams ${JSON.stringify(await probe(page, "units"))}`);
+    // A resume writes nothing: the record read was the old one, and it is the old one still.
+    const old = await saved(page, { kind: "version", version: BEFORE_TEAMS_VERSION }).then(() => true, () => false);
+    check(old, `after the resume, before any order, the save is no longer of version ${BEFORE_TEAMS_VERSION}`);
+
+    // One hire: the next save holds the team, and is this build's.
+    await mapRunning(page);
+    const hqTile = await probe(page, "cityTile", home);
+    await clickTile(page, hqTile);
+    await giveOrder(page, /^Hire a dev team here/);
+    await saved(page, { kind: "unit", number: 1, tile: hqTile });
+    await saved(page, { kind: "version", version: MAP_SAVE_VERSION });
+
+    // The van beside the headquarters' banner, from near, at both desktop sizes: this page's last act.
+    await zoomOn(page, hqTile);
+    await shot(page, "map-career-teams-zoom-1280x800.png");
+    await page.setViewportSize(SMALL_DESKTOP);
+    await page.waitForTimeout(800);
+    await shot(page, "map-career-teams-zoom-1024x768.png");
+
+    noLabEntry(urls);
+    consoleClean(bad);
+    return `a save of version ${BEFORE_TEAMS_VERSION} with no teams resumed in ${FIRST_YEAR} with none, and a hire saved it as version ${MAP_SAVE_VERSION}`;
+  } finally {
+    leftOpen.push(context);
+  }
+};
+
+/** 8. Dev teams. */
+const teamsRun = async (browser) => {
+  const onTheMap = await teamsOnTheMap(browser);
+  const oldSave = await saveBeforeTeams(browser);
+  return `${onTheMap}; ${oldSave}`;
+};
+
 // ---------------------------------------------------------------------------------------------------------------
 
 const RUNS = [
@@ -1037,6 +1374,7 @@ const RUNS = [
   [5, "The classic career beside it", classicRun],
   [6, "The race", raceRun],
   [7, "A phone and a machine without WebGL", phoneRun],
+  [8, "Dev teams", teamsRun],
 ];
 
 const main = async () => {

@@ -46,7 +46,7 @@ quarter you were planning in a race, and the year you were planning in a career.
 | `node scripts/office-check.mjs [--no-build] [--shots <dir>] [--only n,n]` | Builds the app and plays the career through its 3D office and market in headless Chromium: every era's look, the market, the sounds, the fallbacks and the draw calls. |
 | `node scripts/world-check.mjs` | Builds the app and checks each office on the office lab page: draw calls, rest, a year played out, a lost context. |
 | `node scripts/map-check.mjs [--no-build] [--shots <dir>] [--json <file>]` | Builds the app and checks the map on the map lab page: draw calls at both sizes with shadows, hover, rest, another map in a live page, a lost context. |
-| `node scripts/map-career-check.mjs [--no-build] [--shots <dir>] [--only n,n]` | Builds the app and plays the map career in headless Chromium: the home choice, orders, three years, a reload mid-year, a whole career, the classic career beside it, and the race and phones untouched. |
+| `node scripts/map-career-check.mjs [--no-build] [--shots <dir>] [--only n,n]` | Builds the app and plays the map career in headless Chromium: the home choice, orders, three years, a reload mid-year, a whole career, the classic career beside it, the race and phones untouched, and dev teams: a hire and a walk on the canvas, a reload, rivals' teams only in view, and a save from before teams. |
 | `npx tsx scripts/career-fixtures.ts` | Prints the career saves the browser checks load (one per era, an office move, a listing and others). |
 
 The browser checks need a Chromium that Playwright can launch; they are not part of `npm test` and take minutes.
