@@ -30,6 +30,7 @@ import { ProjectionCard } from "../components/ProjectionCard";
 import { QuarterReport } from "../components/QuarterReport";
 import { ResourceBar } from "../components/ResourceBar";
 import { RivalsPanel } from "../components/RivalsPanel";
+import { SoundMenu } from "../components/SoundMenu";
 import { Timeline } from "../components/Timeline";
 import { YearSummary } from "../components/YearSummary";
 import { moneyInBillions } from "../format";
@@ -53,6 +54,7 @@ import { mapHelp } from "./mapHelp";
 import { offersTeamOrder, ordersView, type OrderOption, type TeamRow } from "./mapOrders";
 import { mapPlanningView } from "./mapPlan";
 import { installMapProbe } from "./mapProbe";
+import { createMapSound, mapPan } from "./mapSound";
 import { mapTabFor, mapTourSteps, readMapTourSeen, writeMapTourSeen } from "./mapTour";
 import { mapYearView } from "./mapYear";
 import { MapYearLines } from "./MapYearLines";
@@ -222,6 +224,9 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
   const scrolledFor = useRef<number | null>(null);
   const [avoid] = useState<readonly RefObject<HTMLElement | null>[]>(() => [stripRef]);
   const [source] = useState(shownScene);
+  // Sound: the Classic career's, for what happens on the map. It reads the store and never writes it.
+  const [sound] = useState(() => createMapSound({ store }));
+  useEffect(() => sound.watch(mapPan(() => viewRef.current.handle, () => boxRef.current?.clientWidth ?? 0)), [sound]);
 
   // The career asked for: started, or resumed. A resume with no save it can play closes the screen at once.
   const begun = useRef(false);
@@ -395,6 +400,15 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
   const yearLines = useMemo(() => (reading && lastLog !== null && state !== null ? mapYearView(state, lastLog) : null), [reading, state, lastLog]);
   const datedNext = useMemo(() => (lastLog === null ? null : datedYear(lastLog.career.nextEvent, lastLog.career.turn + 1, CONFIG)), [lastLog]);
   const ended = over && !reportOpen && play === null && state !== null;
+  // The rivals' moves sound as the strip shows them, and the year's cue as its report opens.
+  const soundShown = useRef(0);
+  useEffect(() => {
+    sound.shown(beats, soundShown.current, visible);
+    soundShown.current = visible;
+  }, [sound, beats, visible]);
+  useEffect(() => {
+    if (reading) sound.reportOpened();
+  }, [sound, reading]);
 
   // ── The start tour, as the career's: once, in the first year, before any report, in a browser that has not seen it ──
   const [seenBefore] = useState(() => readMapTourSeen(browserStorage()));
@@ -448,7 +462,7 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
   }, [tourWatch]);
 
   // ── What the player does ──
-  const onOrder = useCallback((action: MapAction) => setOrderNote(store.getState().act(action)), [store]);
+  const onOrder = useCallback((action: MapAction) => setOrderNote(sound.answer(store.getState().act(action))), [store, sound]);
   /** The store's year and career now, and whether an order can be given: the screen is not showing the rivals' moves. */
   const momentNow = useCallback((): OrderMoment => {
     const game = store.getState();
@@ -488,10 +502,12 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
     if (store.getState().phase !== "rivals") setPlay(null);
   }, [store]);
   const onCloseReport = useCallback(() => {
+    // The ending's sound belongs to the click that reveals it.
+    sound.reportClosed();
     if (fullReport) titleRef.current?.focus({ preventScroll: true });
     setFullReport(false);
     closeReport();
-  }, [closeReport, fullReport]);
+  }, [closeReport, fullReport, sound]);
   const showFullReport = useCallback(() => setFullReport(true), []);
   const closeHelp = useCallback(() => setHelpOpen(false), []);
   const keepPlaying = useCallback(() => {
@@ -593,6 +609,7 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
               {companyName}{" "}
               <span className="font-normal text-mist/70">· {choosing ? "Choose your home" : (status?.heading ?? yearWords)}</span>
             </h1>
+            <SoundMenu className="shrink-0" />
             <button type="button" onClick={() => setHelpOpen(true)} className={`${BUTTON} shrink-0 px-2 py-1 text-[0.65rem]`}>
               How to play
             </button>

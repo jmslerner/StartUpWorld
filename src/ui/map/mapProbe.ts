@@ -10,6 +10,7 @@ import type { MapState, MapUnit } from "../../map";
 import type { MapGame, MapPhase } from "../../state/mapStore";
 import type { RivalRunner } from "../../state/mapRivals";
 import { PLAYER_ID } from "../../state/player";
+import { soundsHeard } from "../careerSound";
 import { buyersBySeat } from "../careerTimeline";
 import type { ScreenPoint } from "../../world/types/handle";
 import type { MapScene, MapWorldStats } from "../../world/types/map";
@@ -78,6 +79,8 @@ export interface MapCareerProbe {
   walkPath(): readonly number[] | null;
   /** The number of the dev team whose chip is being dragged now, from the 6th px to the drop; null when none is. */
   walkDrag(): number | null;
+  /** The last sounds asked for, oldest first (at most twenty): the career's, which the map's cues go through. */
+  sounds(): readonly string[];
   where(): "worker" | "main";
 }
 
@@ -211,6 +214,7 @@ export const createMapProbe = ({ game, view, scene, rivals, config, card, path, 
   hoverCard: () => card?.() ?? null,
   walkPath: () => path?.() ?? null,
   walkDrag: () => drag?.() ?? null,
+  sounds: () => soundsHeard(),
   where: () => rivals.where(),
 });
 
