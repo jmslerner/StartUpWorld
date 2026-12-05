@@ -8,6 +8,8 @@ import { placeCard } from "./cardPlace";
 import { cardOrNone, type HoverCard } from "./hoverCard";
 import type { HoverStore } from "./hoverStore";
 import type { TeamRow } from "./mapOrders";
+import type { TeamFocus } from "./teamFocus";
+import { walkPreview } from "./walkPath";
 
 interface MapHoverCardProps {
   /** What the pointer is over: written by the screen as the map and the team chips tell it. */
@@ -16,6 +18,8 @@ interface MapHoverCardProps {
   state: MapCareerState | null;
   /** The player's teams as the panels list them, for a chip's card. */
   rows: readonly TeamRow[];
+  /** The team in focus: a tile's card opens with what its walk there costs. */
+  focus: TeamFocus;
   /** Whether cards may show now: a fine pointer, the player planning, and no strip, dialog, report or tour over the map. */
   enabled: boolean;
   /** The box that holds the map: the card stays inside it and follows the pointer over it. */
@@ -37,11 +41,16 @@ const noop = (): void => undefined;
  * again only when either is resized or the words change. Not a target (`pointer-events-none`) and hidden from screen
  * readers: the City tab and the Orders panel say the same. Under the rivals' strip, an order's question and every dialog.
  */
-export const MapHoverCard = ({ store, state, rows, enabled, boxRef, config, onCard }: MapHoverCardProps) => {
+export const MapHoverCard = ({ store, state, rows, focus, enabled, boxRef, config, onCard }: MapHoverCardProps) => {
   const hover = useSyncExternalStore(store.subscribe, store.get);
   // The player's view of the state, made once for each state shown: a hover then costs one tile's reading.
   const view = useMemo(() => (enabled && state !== null ? mapViewFor(state, PLAYER_ID) : null), [enabled, state]);
-  const card = useMemo(() => (state === null || view === null ? null : cardOrNone(state, view, hover, rows, config)), [state, view, hover, rows, config]);
+  // The words of the focused team's walk to the tile under the pointer, if it has one.
+  const walk = useMemo(() => walkPreview(focus, hover.tile)?.text ?? null, [focus, hover.tile]);
+  const card = useMemo(
+    () => (state === null || view === null ? null : cardOrNone(state, view, hover, rows, config, walk)),
+    [state, view, hover, rows, config, walk],
+  );
 
   const cardEl = useRef<HTMLDivElement | null>(null);
   const placeNow = useRef<() => void>(noop);

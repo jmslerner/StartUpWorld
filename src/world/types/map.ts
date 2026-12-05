@@ -114,6 +114,12 @@ export interface MapWorldHandle {
    * glides to it at the zoom it has; otherwise nothing moves. A tile the map lacks, or no map: nothing.
    */
   showTile(tile: number): void;
+  /**
+   * Draw these tiles as a walk's path, in the path's colour through the tiles' own colours (no mesh, no draw call); the
+   * last path's tiles go back to their own. Null or none clears it. It is kept as the map changes within a run and ends
+   * with another map; a tile not explored yet stays as the fog draws it. Asks for a frame only when the path changed.
+   */
+  setPath(tiles: readonly number[] | null): void;
   /** Pause/resume the render loop (tab hidden, canvas off-screen). */
   setPaused(paused: boolean): void;
   stats(): MapWorldStats;

@@ -2,7 +2,8 @@
  * The map career's hex map, drawn in eleven instanced meshes at any size: the tiles in three (water, land and hills;
  * a tile not explored yet is land, in the fog's colour), the cities in one per type, every company's banners in one,
  * and every dev team's van in one. So a frame costs the same few draw calls on a 36 × 25 map as on a 128 × 80 one.
- * The reach of the focused team costs none: it is drawn through the tiles' own colours.
+ * The reach of the focused team and the path of the walk it would take cost none: both are drawn through the tiles' own
+ * colours.
  *
  * It is not an office frame: applyFrame does nothing, and nothing on it moves. The world hands it a map scene (show),
  * and asks it what lies under a ground point (hitAt) and where a tile stands (locate): the interaction layer's ground
@@ -27,6 +28,7 @@ import {
   type MapMarks,
 } from "./mapLayout";
 import { CITY_SEEN, PLAYER_COLOUR, tileColour } from "./mapLook";
+import { PathPaint } from "./mapPath";
 import { bannerGeometry, cityGeometry, tileGeometry, unitGeometry } from "./mapPieces";
 import { MAP_WORDS } from "./mapWords";
 
@@ -59,6 +61,8 @@ export class HexMapSystem implements WorldSystem {
   private banners: THREE.InstancedMesh | null = null;
   /** The dev teams' vans: made when first needed and anew only to hold more, as the banners' is. */
   private units: THREE.InstancedMesh | null = null;
+  /** The path of a walk, if one is shown, drawn through the tiles' colours. */
+  private readonly route = new PathPaint();
   private readonly matrix = new THREE.Matrix4();
   private readonly colour = new THREE.Color();
   private readonly position = new THREE.Vector3();
@@ -83,12 +87,16 @@ export class HexMapSystem implements WorldSystem {
       plan = mapLayout(scene.width, scene.height);
       this.plan = plan;
       this.makeTerrain(scene.width * scene.height);
+      // The tiles of a path are tiles of the map it was shown on.
+      this.route.forget();
     }
     this.scene = scene;
     this.columns = pickColumns(plan, scene);
     this.cityOnTile = new Map();
     for (const city of scene.cities) if (!this.cityOnTile.has(city.tile)) this.cityOnTile.set(city.tile, city);
     this.drawTiles(scene, plan);
+    // Every tile was written in its own colour: a path shown goes over them again.
+    this.route.repaint(this.terrain, (tile, onPath) => this.tileHex(scene, tile, onPath));
     this.drawCities(scene, plan);
     this.drawBanners(scene, plan);
     this.drawUnits(scene, plan);
@@ -96,6 +104,16 @@ export class HexMapSystem implements WorldSystem {
 
   layout(): MapLayout | null {
     return this.plan;
+  }
+
+  /**
+   * Draw these tiles as a walk's path, the last path's back in their own colours; null or none clears it. The path
+   * is kept through every map of the same run, and ends with another. True when the map drawn changed (a frame is then
+   * to be drawn), false when the path was the path already, with no map shown, and once taken down.
+   */
+  setPath(tiles: readonly number[] | null): boolean {
+    const { scene } = this;
+    return scene !== null && this.route.set(tiles, this.terrain, (tile, onPath) => this.tileHex(scene, tile, onPath));
   }
 
   /** The tile drawn at the pixel whose ground point (y = 0) is `point`: the city's name on it, else its ground's. */
@@ -162,6 +180,7 @@ export class HexMapSystem implements WorldSystem {
     this.plan = null;
     this.columns = [];
     this.cityOnTile = new Map();
+    this.route.forget();
     this.root.removeFromParent();
   }
 
@@ -180,23 +199,30 @@ export class HexMapSystem implements WorldSystem {
 
   // ── Drawing ───────────────────────────────────────────────────────────────
 
+  /** A tile's colour on this map: its ground's, the fog's and its owner's, the reach's lightening, and the path's colour on a path. */
+  private tileHex(scene: MapScene, tile: number, onPath: boolean): number {
+    const owner = scene.owner[tile];
+    const tint = owner >= 0 ? companyColour(scene, owner) : null;
+    return tileColour(scene.ground[tile] as MapGround, scene.fog[tile], tint, scene.reach?.[tile] === 1, onPath);
+  }
+
   /**
    * Every tile an instance, in tile order, of its ground's mesh, at its centre, in its ground's, fog's and owner's
    * colour: brighter where the scene's reach is 1.
    */
   private drawTiles(scene: MapScene, plan: MapLayout): void {
     const counts = [0, 0, 0];
+    this.route.reset(scene.width * scene.height);
     for (let tile = 0; tile < scene.width * scene.height; tile++) {
       const ground = scene.ground[tile] as MapGround;
       const kind = ground === 3 ? 1 : ground;
       const mesh = this.terrain[kind];
       const index = counts[kind];
       counts[kind] = index + 1;
+      this.route.put(tile, kind, index);
       const c = tileCentre(plan, tile);
       mesh.setMatrixAt(index, this.matrix.makeTranslation(c.x, 0, c.z));
-      const owner = scene.owner[tile];
-      const tint = owner >= 0 ? companyColour(scene, owner) : null;
-      mesh.setColorAt(index, this.colour.setHex(tileColour(ground, scene.fog[tile], tint, scene.reach?.[tile] === 1)));
+      mesh.setColorAt(index, this.colour.setHex(this.tileHex(scene, tile, false)));
     }
     this.terrain.forEach((mesh, kind) => this.drawn(mesh, counts[kind]));
   }

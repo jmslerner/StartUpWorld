@@ -5,7 +5,8 @@
  * A tile's card is made from `tileView` and from nothing else, so the panels' fog rule is the card's: unexplored ground
  * says only that it is unexplored, a city only where the player may be told of it, a rival's dev team only on ground in
  * view. A rival's chip says whose team it is, and only while the player has that team in view. Words are years and
- * moves, never "turn" or "quarter", and the numbers are the panels' own.
+ * moves, never "turn" or "quarter", and the numbers are the panels' own. With a dev team in focus, a tile's card opens
+ * with the words of the walk there (walkPath.ts), which the screen gives it; unexplored ground never says one.
  */
 import type { MapCareerConfig } from "../../config";
 import type { MapCareerState, MapCompanyView, TileIndex } from "../../map";
@@ -55,16 +56,23 @@ const teamLines = ({ yours, rivals }: TileTeams): string[] => {
  * The card of a tile, from the player's view of `state` (`mapViewFor(state, 0)`, made once for each state shown). Unexplored
  * ground: its one line and no more. A seen city: its name, its kind, its offices, what a branch costs, then the teams on
  * it. Other ground: its name, what a team would work at there, then the teams on it, and the presence the player's own
- * teams give it.
+ * teams give it. `walk`, the words of the focused team's walk to the tile, comes before all of these, which give way to it
+ * at four lines.
  */
-export const tileCard = (state: MapCareerState, view: MapCompanyView, tile: TileIndex, config: MapCareerConfig): HoverCard => {
+export const tileCard = (
+  state: MapCareerState,
+  view: MapCompanyView,
+  tile: TileIndex,
+  config: MapCareerConfig,
+  walk: string | null = null,
+): HoverCard => {
   const at = tileView(state, tile, config, view);
   if (at.fog === 0) return { title: at.ground, lines: [] };
   const rate = at.teams.rate === null ? [] : [bare(at.teams.rate)];
   const presence = at.teams.ground === undefined ? [] : [bare(at.teams.ground)];
   const teams = teamLines(at.teams);
   const lines = at.city === null ? [...rate, ...teams, ...presence] : [...cityLines(at.city), ...teams, ...rate, ...presence];
-  return { title: at.city?.name ?? at.ground, lines: lines.slice(0, MAX_CARD_LINES) };
+  return { title: at.city?.name ?? at.ground, lines: (walk === null ? lines : [walk, ...lines]).slice(0, MAX_CARD_LINES) };
 };
 
 /** The card of the player's team: where it works and at what rate, its moves left, and what a crowd does to its rate. */
@@ -84,8 +92,9 @@ export const rivalTeamCard = (name: string): HoverCard => ({ title: `${name}'s d
 const YOUR_TEAM: HoverCard = Object.freeze({ title: "Your dev team", lines: Object.freeze([]) });
 
 /**
- * The card for what the pointer is over, or null for nothing: a chip first, else its tile. A rival's chip is a card only
- * while the rival has a team in view on the chip's tile, so a chip held over from an earlier map says nothing.
+ * The card for what the pointer is over, or null for nothing: a chip first, else its tile, with the walk's words if
+ * there are any. A rival's chip is a card only while the rival has a team in view on the chip's tile, so a chip held
+ * over from an earlier map says nothing.
  */
 export const cardFor = (
   state: MapCareerState,
@@ -93,6 +102,7 @@ export const cardFor = (
   hover: HoverValue,
   rows: readonly TeamRow[],
   config: MapCareerConfig,
+  walk: string | null = null,
 ): HoverCard | null => {
   const { chip } = hover;
   if (chip !== null) {
@@ -104,7 +114,7 @@ export const cardFor = (
     const inView = view.units.some((unit) => unit.companyId === chip.seat && unit.tile === chip.tile);
     return name === undefined || !inView ? null : rivalTeamCard(name);
   }
-  return hover.tile === null ? null : tileCard(state, view, hover.tile, config);
+  return hover.tile === null ? null : tileCard(state, view, hover.tile, config, walk);
 };
 
 /** `cardFor`, but a card that cannot be made is no card, and is told: a hover must never take the screen down. */
@@ -114,9 +124,10 @@ export const cardOrNone = (
   hover: HoverValue,
   rows: readonly TeamRow[],
   config: MapCareerConfig,
+  walk: string | null = null,
 ): HoverCard | null => {
   try {
-    return cardFor(state, view, hover, rows, config);
+    return cardFor(state, view, hover, rows, config, walk);
   } catch (error) {
     console.error("The hover card could not be made.", error);
     return null;

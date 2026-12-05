@@ -46,6 +46,7 @@ import { createHoverStore, type ChipHover } from "./hoverStore";
 import { MapCityLabels } from "./MapCityLabels";
 import { MapHoverCard } from "./MapHoverCard";
 import { MapTeamMarks } from "./MapTeamMarks";
+import { MapWalkPath } from "./MapWalkPath";
 import { tileView, rivalOfficesView } from "./mapCity";
 import { mapHelp } from "./mapHelp";
 import { offersTeamOrder, ordersView, type OrderOption, type TeamRow } from "./mapOrders";
@@ -200,6 +201,8 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
   const [fine] = useState(hasFinePointer);
   // The card the page shows now, for the browser checks' probe.
   const cardRef = useRef<HoverCard | null>(null);
+  // The path of a walk the page has given the map now, for the probe.
+  const pathRef = useRef<readonly number[] | null>(null);
   const [tile, setTile] = useState<number | null>(null);
   const viewRef = useRef<MapViewState>(NO_VIEW);
   // The stage's select, with the world it was handed over by: a reloaded view's new stage hands over its own.
@@ -239,7 +242,7 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
   }, []);
 
   useEffect(
-    () => installMapProbe({ game: () => store.getState(), view: () => viewRef.current, scene: source.peek, rivals, config: CONFIG, card: () => cardRef.current }),
+    () => installMapProbe({ game: () => store.getState(), view: () => viewRef.current, scene: source.peek, rivals, config: CONFIG, card: () => cardRef.current, path: () => pathRef.current }),
     [store, rivals, source],
   );
 
@@ -305,6 +308,9 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
   const onChip = useCallback((chip: ChipHover | null) => hovers.set({ chip }), [hovers]);
   const onCard = useCallback((card: HoverCard | null) => {
     cardRef.current = card;
+  }, []);
+  const onPath = useCallback((path: readonly number[] | null) => {
+    pathRef.current = path;
   }, []);
   const onSelect = useCallback((target: InteractableTarget | null, select: (target: InteractableTarget | null) => void) => {
     const handle = viewRef.current.handle;
@@ -555,7 +561,8 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
             onPick={showTeam}
             onChip={onChip}
           />
-          <MapHoverCard store={hovers} state={shown} rows={orders?.teams.rows ?? NO_ROWS} enabled={cardsOn} boxRef={boxRef} config={CONFIG} onCard={onCard} />
+          <MapHoverCard store={hovers} state={shown} rows={orders?.teams.rows ?? NO_ROWS} focus={focus} enabled={cardsOn} boxRef={boxRef} config={CONFIG} onCard={onCard} />
+          <MapWalkPath store={hovers} focus={focus} handle={view.status === "running" ? view.handle : null} enabled={cardsOn} onPath={onPath} />
           {play !== null &&
             (play.mode === "still" ? (
               <RivalMoves beats={beatsShown} year={words.when(play.from.turn)} action="Continue" ready={yearDone} onAction={onContinue} stripRef={stripRef} />

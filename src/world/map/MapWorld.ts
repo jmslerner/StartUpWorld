@@ -124,6 +124,7 @@ class MapWorld {
       mapMarks: () => this.mapMarks(),
       resetCamera: () => this.resetCamera(),
       showTile: (tile) => this.showTile(tile),
+      setPath: (tiles) => this.setPath(tiles),
       setPaused: (paused) => this.setPaused(paused),
       stats: () => this.stats(),
       loseContext: () => this.loseContext(),
@@ -210,6 +211,11 @@ class MapWorld {
     if (inside) return;
     this.rig.focus({ x: hit.at.x, z: hit.at.z });
     this.loop.wake();
+  }
+
+  private setPath(tiles: readonly number[] | null): void {
+    if (this.disposed) return;
+    if (this.map.setPath(tiles)) this.loop.wake();
   }
 
   private setPaused(paused: boolean): void {

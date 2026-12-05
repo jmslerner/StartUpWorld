@@ -74,6 +74,8 @@ export interface MapCareerProbe {
   rivalTimes(): readonly number[];
   /** The hover card the page shows now, as the player reads it; null when it shows none. A pointer's: a check moves it first. */
   hoverCard(): HoverCard | null;
+  /** The tiles of the walk's path the page has given the map now, the first step first; null when none is shown. */
+  walkPath(): readonly number[] | null;
   where(): "worker" | "main";
 }
 
@@ -85,6 +87,8 @@ export interface MapProbeLink {
   readonly config: MapCareerConfig;
   /** What the hover card shows now; absent where there is no card to read. */
   readonly card?: () => HoverCard | null;
+  /** The path shown on the map now; absent where there is no path to read. */
+  readonly path?: () => readonly number[] | null;
 }
 
 declare global {
@@ -102,7 +106,7 @@ const playerTeam = (game: MapGame, n: number): { readonly map: MapState; readonl
 };
 
 /** The probe on a link: `installMapProbe` puts one on `window`, and a test makes one from a link made by hand. */
-export const createMapProbe = ({ game, view, scene, rivals, config, card }: MapProbeLink): MapCareerProbe => ({
+export const createMapProbe = ({ game, view, scene, rivals, config, card, path }: MapProbeLink): MapCareerProbe => ({
   phase: () => game().phase,
   year: () => {
     const { state } = game();
@@ -201,6 +205,7 @@ export const createMapProbe = ({ game, view, scene, rivals, config, card }: MapP
   boughtBy: (seat) => buyersBySeat(game().milestones)[seat] ?? null,
   rivalTimes: () => rivals.timings().slice(),
   hoverCard: () => card?.() ?? null,
+  walkPath: () => path?.() ?? null,
   where: () => rivals.where(),
 });
 
