@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 import type { CompanyId } from "../../engine/types";
 import { actionBlocker } from "../../map/actions";
+import { refreshView } from "../../map/fog";
 import { act, boardTile, endTurns, newMapCareer, teamBoard, TEAMS, teamStrip, withMap, withMapCompany, withTeams } from "../../map/testKit";
 import type { TeamSpec } from "../../map/testKit";
 import type { CityType, MapAction, MapCareerState, TileIndex } from "../../map/types";
@@ -73,6 +74,30 @@ const seenBoard = (turn: number, teams: readonly TeamSpec[]): MapCareerState => 
 
 /** teamStrip, where the player has seen every tile and has none in view, in this year, with these teams. */
 const strip = (turn: number, teams: readonly TeamSpec[], config = TEAMS): MapCareerState => withTeams({ ...teamStrip({}, config), turn }, teams, config);
+
+/** The state a year on, as far as a walk reads it: the next year, with every team's moves set again. */
+const aYearOn = (state: MapCareerState): MapCareerState => ({
+  ...state,
+  turn: state.turn + 1,
+  map: { ...state.map, units: state.map.units.map((unit) => ({ ...unit, movesLeft: TEAMS.map.units.moves })) },
+});
+
+/**
+ * Where the player's team 1 stands as each of these years ends, walking as walkChoice has it. The player's view is the
+ * rules' own: in view where its offices reach and its teams see, worked out as the first year opens and again by each
+ * walk, so a tile comes into view and drops out of it as the team passes.
+ */
+const yearsWalked = (state: MapCareerState, years: number): TileIndex[] => {
+  let now: MapCareerState = { ...state, map: refreshView(state.map, PLAYER, TEAMS) };
+  const stood: TileIndex[] = [];
+  for (let year = 0; year < years; year++) {
+    const walk = walkChoice(now, PLAYER, 1, TEAMS);
+    if (walk !== null) now = after(now, PLAYER, walk);
+    stood.push(unitOf(now.map, PLAYER, 1)?.tile as TileIndex);
+    now = aYearOn(now);
+  }
+  return stood;
+};
 
 describe("a bot's policy for its dev teams", () => {
   it("a rival's policy is its style's, the player's seat the baseline's", () => {
@@ -377,6 +402,28 @@ describe("where a bot's dev team walks", () => {
 });
 
 describe("a bot and the fog", () => {
+  it("a crowd that comes into a team's own sight does not turn it round: it walks on, arrives and stays", () => {
+    // The strip with the player's HQ in a university town (× 1.5) on column 0, which reaches to column 3, and three of
+    // the Incumbent's teams on the tech valley (× 2) on column 9: out of the player's reach, so in its view only while
+    // one of its teams stands within 2 hexes. Unseen, the tech valley is worth far more than home (in 1990, 47 × 2 +
+    // 1 against 49 × 1.5); as a crowd of 4 it is worth less (2 × 0.5 a year).
+    const crowded = (from: TileIndex): MapCareerState => retyped(strip(1, [team(from), ...crowd(INCUMBENT, 9, 3)]), 0, "universityTown");
+    const view = (state: MapCareerState): number[] => Array.from(refreshView(state.map, PLAYER, TEAMS).fog[PLAYER] as Uint8Array);
+    expect(view(crowded(0))).toEqual([2, 2, 2, 2, 1, 1, 1, 1, 1, 1]);
+    expect(view(crowded(7))).toEqual([2, 2, 2, 2, 1, 2, 2, 2, 2, 2]);
+
+    // From its HQ it is there in three years, and there it stays. A team that counted the crowd whenever it had the
+    // tech valley in view would leave once it stood there, lose sight of it 3 tiles out, and come back: columns 9 and
+    // 6 in turn, year after year.
+    expect(yearsWalked(crowded(0), 10)).toEqual([3, 6, 9, 9, 9, 9, 9, 9, 9, 9]);
+    // From column 1 its second walk ends on column 7, with the tech valley in sight. It walks on. Counting the crowd
+    // it would turn back for home, lose sight of the tech valley on column 4 and turn again: columns 7 and 4 in turn.
+    expect(yearsWalked(crowded(1), 10)).toEqual([4, 7, 9, 9, 9, 9, 9, 9, 9, 9]);
+    // With no crowd there the walks are the same: what its own sight shows of rivals changes none of them.
+    expect(yearsWalked(retyped(strip(1, [team(0)]), 0, "universityTown"), 10)).toEqual(yearsWalked(crowded(0), 10));
+    expect(yearsWalked(retyped(strip(1, [team(1)]), 0, "universityTown"), 10)).toEqual(yearsWalked(crowded(1), 10));
+  });
+
   it("what the company cannot see changes nothing", () => {
     // The player has scouted round the tech valley, which it has seen and does not have in view, and opened a branch
     // in the finance hub. It holds one team at its HQ, from an earlier year, and $250,000.
@@ -412,16 +459,20 @@ describe("a bot and the fog", () => {
     expect(turn.actions[0]).toEqual(walk);
     expect(takeBaselineTurn(hidden, PLAYER, 1, TEAMS).actions).toEqual(turn.actions);
 
-    // The same teams on a tile it has in view do change its choices, so the lines above could have failed: with the
-    // tech valley in view the team stays, and with them on the finance hub the hire goes to the HQ (1 × 0.75 against
-    // 1 × 0.5).
-    expect(walkChoice(withFogAt(hidden, PLAYER, VALLEY, 2), PLAYER, 1, TEAMS)).toBeNull();
+    // The same teams where it can count them do change its choices, so the lines above could have failed. With a
+    // branch of its own in the tech valley, which it then has in view, the team sets off as before; with the three
+    // teams there it stays at its HQ (47 × 2 × 0.5 + 1 = 48 against 49). And with them on the finance hub the hire
+    // goes to the HQ (1 × 0.75 against 1 × 0.5).
+    const reached = withTeams(after(teamBoard(), PLAYER, scout(VALLEY), open(1)), [{ companyId: PLAYER, number: 1, tile: HQ, hiredTurn: 0 }]);
+    expect((reached.map.fog[PLAYER] as Uint8Array)[VALLEY]).toBe(2);
+    expect(walkChoice(reached, PLAYER, 1, TEAMS)).toEqual(walk);
+    expect(walkChoice(withTeams(reached, crowd(INCUMBENT, VALLEY, 3)), PLAYER, 1, TEAMS)).toBeNull();
     expect(hireChoice(withTeams(seen, crowd(INCUMBENT, HUB, 3)), PLAYER, careful, TEAMS)).toEqual(hire(0));
   });
 
-  it("a rival's team counts only on a tile in view, where the company hires and where its team stands too", () => {
-    // In play a company has its own offices' tiles and its teams' tiles in view. The fog is set by hand here: the
-    // choices read the crowd through the fog and nothing else.
+  it("a rival's team counts only on a tile in view, and in a walk only where the company's offices reach too", () => {
+    // In play a company has its offices' reach in view, and its teams' sight. The fog is set by hand here: the
+    // choices read the crowd through the fog, and a walk through the offices' reach as well.
     // A hire: the player's branch in the tech valley, three of the Incumbent's teams on it. In view they make it a
     // tie with the HQ, which the lower id wins; out of view the tech valley is worth its × 2.
     const branched = withTeams(after(teamBoard(), PLAYER, scout(VALLEY), open(1)), crowd(INCUMBENT, VALLEY, 3));
@@ -429,11 +480,35 @@ describe("a bot and the fog", () => {
     expect(hireChoice(branched, PLAYER, FREE, TEAMS)).toEqual(hire(0));
     expect(hireChoice(withFogAt(branched, PLAYER, VALLEY, 1), PLAYER, FREE, TEAMS)).toEqual(hire(1));
 
-    // Staying: the last year on the strip, a team on column 5 with one of the Incumbent's beside it. Out of view,
-    // staying is worth open ground's 0.5, as either city is, and it stays. In view the two crowd each other, 0.5 ×
-    // 0.75, and it sets off for the nearer city.
-    const shared = strip(LAST_YEAR, [team(5), { companyId: INCUMBENT, number: 1, tile: 5 }]);
+    // A walk to a city: the same board with the player's team at its HQ. The branch reaches the tech valley and has
+    // it in view, so the three teams there count: 47 × 2 × 0.5 + 1 = 48, against 49 for staying. Out of view they do
+    // not, and the team sets off: 47 × 2 + 1.
+    const home = withTeams(branched, [team(HQ)]);
+    expect(walkChoice(home, PLAYER, 1, TEAMS)).toBeNull();
+    const toValley = walkChoice(withFogAt(home, PLAYER, VALLEY, 1), PLAYER, 1, TEAMS);
+    expect(toValley).not.toBeNull();
+    // Nor do they count where no office of the company reaches, in view or not: with no branch, the tech valley is
+    // 7 hexes from the HQ, which reaches 3. In play only a team's own sight would have it in view.
+    const noBranch = withTeams(after(teamBoard(), PLAYER, scout(VALLEY)), [team(HQ), ...crowd(INCUMBENT, VALLEY, 3)]);
+    expect((noBranch.map.fog[PLAYER] as Uint8Array)[VALLEY]).toBe(1);
+    expect(walkChoice(noBranch, PLAYER, 1, TEAMS)).toEqual(toValley);
+    expect(walkChoice(withFogAt(noBranch, PLAYER, VALLEY, 2), PLAYER, 1, TEAMS)).toEqual(toValley);
+
+    // Staying: the last year on the strip, a team on column 5 with one of the Incumbent's beside it. Alone, staying
+    // is worth open ground's 0.5, as either city is, and it stays; counted, the two crowd each other, 0.5 × 0.75, and
+    // it sets off for the nearer city. The player's HQ on column 0 reaches to column 3: the Incumbent's team is not
+    // counted, out of view or in view as the team's own sight has it in play.
+    const beside: TeamSpec[] = [team(5), { companyId: INCUMBENT, number: 1, tile: 5 }];
+    const shared = strip(LAST_YEAR, beside);
     expect(walkChoice(shared, PLAYER, 1, TEAMS)).toBeNull();
-    expect(walkChoice(withFogAt(shared, PLAYER, 5, 2), PLAYER, 1, TEAMS)).toEqual(move(1, 8));
+    expect(walkChoice(withFogAt(shared, PLAYER, 5, 2), PLAYER, 1, TEAMS)).toBeNull();
+    // An HQ that reaches 5 hexes has column 5 in its reach: in view the Incumbent's team counts, and out of view not.
+    const far = withMap({ reach: { hqRadius: 5 } }, TEAMS);
+    const within = strip(LAST_YEAR, beside, far);
+    expect(walkChoice(withFogAt(within, PLAYER, 5, 2), PLAYER, 1, far)).toEqual(move(1, 8));
+    expect(walkChoice(within, PLAYER, 1, far)).toBeNull();
+    // One hex short of it, not.
+    const short = withMap({ reach: { hqRadius: 4 } }, TEAMS);
+    expect(walkChoice(withFogAt(strip(LAST_YEAR, beside, short), PLAYER, 5, 2), PLAYER, 1, short)).toBeNull();
   });
 });

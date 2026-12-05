@@ -1,8 +1,9 @@
 // The bots' unit step in whole turns and careers (docs/map-career-rules.md, ruling 37): where the step stands in a
-// turn, who hires, that every hire, walk and disband was the rules' and the policy's to take, that a turn is a pure
-// function of its state, that the careers replay, and that with no team allowed a career is the one it was before
-// dev teams. The careers are played on TEAMS_DESIGN, the design's numbers with dev teams switched on: never on
-// MAP_CAREER, whose numbers the tuning moves.
+// turn, who hires, that every hire, walk and disband was the rules' and the policy's to take, that no walk reads what
+// a team's own sight shows of rivals and no team paces between two tiles, that a turn is a pure function of its
+// state, that the careers replay, and that with no team allowed a career is the one it was before dev teams. The
+// careers are played on TEAMS_DESIGN, the design's numbers with dev teams switched on: never on MAP_CAREER, whose
+// numbers the tuning moves.
 
 import { describe, expect, it } from "vitest";
 import type { MapCareerConfig } from "../../config";
@@ -10,20 +11,24 @@ import { isCpuKind, yearOf } from "../../engine/career";
 import { FOUR_SEATS } from "../../engine/testKit";
 import type { Company, CompanyId } from "../../engine/types";
 import { applyAction } from "../../map/actions";
+import { presenceOf } from "../../map/reach";
 import { replayMapCareer } from "../../map/replay";
 import { boardTile, endTurns, MAP_TEST, newMapCareer, teamBoard, TEAMS, TEAMS_DESIGN, withMap, withMapCompany, withTeams } from "../../map/testKit";
-import type { MapAction, MapCareerRecord, MapCareerState, MapYearLog } from "../../map/types";
+import type { MapAction, MapCareerRecord, MapCareerState, MapYearLog, TileIndex } from "../../map/types";
 import { unitCap, unitPrice, unitsOf, unitUpkeep } from "../../map/units";
 import { endYear, startYear } from "../../map/year";
 import { leavesRunway, orderRunway } from "./mapLayer";
 import { botTurn, takeBaselineTurn, takeRivalTurn } from "./takeTurn";
 import type { MapTurn } from "./takeTurn";
-import { unitPolicyOf } from "./unitLayer";
+import { unitPolicyOf, walkChoice } from "./unitLayer";
 import type { UnitPolicy } from "./unitLayer";
 
 const YEARS = 10;
 const SEEDS = 20;
 const INCUMBENT = 3;
+/** A whole career, 1990 to 2038, and the seeds whose careers are played to their end for the teams' walks. */
+const CAREER_YEARS = 49;
+const WHOLE_CAREERS = 16;
 
 const company = (state: MapCareerState, id: CompanyId): Company => state.companies[id] as Company;
 
@@ -79,7 +84,15 @@ const sweep = (): Year[][] => {
 
 const allTurns = (): Turn[] => sweep().flatMap((career) => career.flatMap((year) => year.turns));
 
-/** Each action of a turn of the sweep with the state it was taken in. */
+let wholeCache: Year[][] | null = null;
+
+/** 16 careers played to their end, on the same maps as the sweep's first 16; worked out once for the tests. */
+const wholeCareers = (): Year[][] => {
+  wholeCache ??= Array.from({ length: WHOLE_CAREERS }, (_, at) => playCareer(at + 1, CAREER_YEARS, TEAMS_DESIGN));
+  return wholeCache;
+};
+
+/** Each action of a turn of these careers with the state it was taken in. */
 const replayed = (turn: Turn): { action: MapAction; before: MapCareerState }[] => {
   let now = turn.before;
   return turn.actions.map((action) => {
@@ -87,6 +100,16 @@ const replayed = (turn: Turn): { action: MapAction; before: MapCareerState }[] =
     now = applyAction(now, turn.id, action, turn.seed, TEAMS_DESIGN).state;
     return { action, before };
   });
+};
+
+/**
+ * The state with one company's view narrowed to what its offices give it: a tile it has in view only through a team's
+ * sight (none of its offices reaches it) is seen, and no longer in view.
+ */
+const withoutTeamSight = (state: MapCareerState, id: CompanyId, config: MapCareerConfig): MapCareerState => {
+  const presence = presenceOf(state.map, id, config);
+  const fog = (state.map.fog[id] as Uint8Array).map((level, tile) => (level === 2 && (presence[tile] as number) === 0 ? 1 : level));
+  return { ...state, map: { ...state.map, fog: state.map.fog.map((own, owner) => (owner === id ? fog : own)) } };
 };
 
 const UNIT_KINDS: readonly MapAction["kind"][] = ["disbandUnit", "hireUnit", "moveUnit"];
@@ -281,6 +304,86 @@ describe("a bot's turn with dev teams", () => {
         }
       }
       expect(walks).toBeGreaterThan(SEEDS);
+    },
+    120_000,
+  );
+
+  it(
+    "what a company's teams have in sight changes no walk, nor what it cannot see: a rival's team counts only where its offices reach",
+    () => {
+      // Every choice of a walk in the whole careers, made again twice: with the company's view narrowed to its
+      // offices' reach, and with every rival's team it has not in view taken off the map. A team's own sight moves
+      // with its walk, so a walk that read it could change with every step.
+      let choices = 0;
+      let inSightOnly = 0;
+      let outOfView = 0;
+      for (const turn of wholeCareers().flatMap((career) => career.flatMap((year) => year.turns))) {
+        for (const { before } of replayed(turn)) {
+          const teams = unitsOf(before.map, turn.id).filter((team) => team.movesLeft === TEAMS_DESIGN.map.units.moves);
+          if (teams.length === 0) continue;
+          const narrowed = withoutTeamSight(before, turn.id, TEAMS_DESIGN);
+          const fog = before.map.fog[turn.id] as Uint8Array;
+          const less = narrowed.map.fog[turn.id] as Uint8Array;
+          const rivals = before.map.units.filter((unit) => unit.companyId !== turn.id);
+          // What a walk must not read: a rival's team on a city the company has in view only through one of its own
+          // teams, and a rival's team on a city it has not in view at all.
+          const onCity = (tile: TileIndex): boolean => (before.map.grid.cityAt[tile] as number) >= 0;
+          if (rivals.some((unit) => onCity(unit.tile) && fog[unit.tile] === 2 && less[unit.tile] === 1)) inSightOnly += 1;
+          if (rivals.some((unit) => onCity(unit.tile) && (fog[unit.tile] as number) === 1)) outOfView += 1;
+          const seen = before.map.units.filter((unit) => unit.companyId === turn.id || fog[unit.tile] === 2);
+          const unseenGone: MapCareerState = { ...before, map: { ...before.map, units: seen } };
+          for (const team of teams) {
+            choices += 1;
+            const walk = walkChoice(before, turn.id, team.number, TEAMS_DESIGN);
+            const where = `seed ${turn.seed}, ${yearOf(before.turn, TEAMS_DESIGN.career)}, company ${turn.id}, team ${team.number}`;
+            expect(walkChoice(narrowed, turn.id, team.number, TEAMS_DESIGN), where).toEqual(walk);
+            expect(walkChoice(unseenGone, turn.id, team.number, TEAMS_DESIGN), where).toEqual(walk);
+          }
+        }
+      }
+      expect(choices).toBeGreaterThan(1_000);
+      expect(inSightOnly).toBeGreaterThan(100);
+      expect(outOfView).toBeGreaterThan(100);
+    },
+    120_000,
+  );
+
+  it(
+    "no team paces between two tiles: none is back on the tile it left two years before, four years running",
+    () => {
+      // Whole careers, since a team that turns round at what its own walk shows it does so for as long as it lives.
+      let teams = 0;
+      let walked = 0;
+      let lastYears = 0;
+      wholeCareers().forEach((career, at) => {
+        const seed = at + 1;
+        if (career.length === CAREER_YEARS) lastYears += 1;
+        // The tile each team stood on as each year's moves ended; a team is its company's, by its number and the year
+        // it was hired in.
+        const stood = new Map<string, TileIndex[]>();
+        for (const year of career) {
+          const moved = (year.turns[year.turns.length - 1] as Turn).state;
+          for (const unit of moved.map.units) {
+            const key = `company ${unit.companyId}, team ${unit.number} hired in ${yearOf(unit.hiredTurn, TEAMS_DESIGN.career)}`;
+            stood.set(key, [...(stood.get(key) ?? []), unit.tile]);
+          }
+        }
+        for (const [key, tiles] of stood) {
+          teams += 1;
+          if (new Set(tiles).size > 1) walked += 1;
+          let run = 0;
+          let longest = 0;
+          for (let year = 2; year < tiles.length; year++) {
+            run = tiles[year] === tiles[year - 2] && tiles[year] !== tiles[year - 1] ? run + 1 : 0;
+            longest = Math.max(longest, run);
+          }
+          expect(longest, `seed ${seed}, ${key}: ${tiles.join(" ")}`).toBeLessThan(4);
+        }
+      });
+      // Careers that reached their last year, and teams that walked in them.
+      expect(lastYears).toBeGreaterThan(WHOLE_CAREERS / 2);
+      expect(teams).toBeGreaterThan(WHOLE_CAREERS);
+      expect(walked).toBeGreaterThan(WHOLE_CAREERS);
     },
     120_000,
   );

@@ -5,13 +5,15 @@
 //
 // Nothing here draws a number: every choice is a pure function of the state, so a bot's turn is the same in a replay.
 // A bot counts its own teams wherever they stand, and a rival's only on a tile it has in view (`teamsOn` with a
-// viewer); it walks over ground it has seen, toward cities it has seen.
+// viewer). For a walk, a rival's teams count only where the company's offices reach as well: a team's own sight moves
+// with its walk, and a team that read it would turn round when a crowded city came into its sight, and round again
+// when the city dropped out of it. A bot walks over ground it has seen, toward cities it has seen.
 
 import type { MapCareerConfig } from "../../config";
 import { isCpuKind, rulesForTurn } from "../../engine/career";
 import type { Company, CompanyId } from "../../engine/types";
 import { actionBlocker } from "../../map/actions";
-import { cityOf, officesOf } from "../../map/reach";
+import { cityOf, officesOf, presenceOf } from "../../map/reach";
 import type { MapAction, MapCareerState, TileIndex } from "../../map/types";
 import { teamsOn, teamWorkAt, unitCap, unitOf, unitPrice, unitsOf, unitUpkeep, walkCosts } from "../../map/units";
 import { mapViewFor } from "../../map/view";
@@ -90,11 +92,17 @@ export const hireChoice = (state: MapCareerState, companyId: CompanyId, policy: 
  * The walk one of the company's teams takes this year, or null: none for a team that has spent any of its moves.
  *
  * The team weighs every city the company has seen that it can walk to over seen ground, and staying where it is. A
- * city is worth (the years left − the years on the way) × the team's work there, joining the teams the company can
- * see there, + the years on the way × its work on open ground. The years left count this one. The years on the way
- * are those that end with the team still walking: a city reached within this year's moves is worked this year.
- * Staying is worth the years left × its work where it stands. The best wins; a tie goes to staying, then to the
- * shorter walk, then to the lower city id. The team walks the cheapest way there, as far as its moves reach.
+ * city is worth (the years left − the years on the way) × the team's work there, joining the teams counted there, +
+ * the years on the way × its work on open ground. The years left count this one. The years on the way are those that
+ * end with the team still walking: a city reached within this year's moves is worked this year. Staying is worth the
+ * years left × its work where it stands. The best wins; a tie goes to staying, then to the shorter walk, then to the
+ * lower city id. The team walks the cheapest way there, as far as its moves reach.
+ *
+ * The teams counted on a tile are the company's own and, where its offices reach, the rivals' it has in view there.
+ * A rival's team that the company sees only through a team of its own is not counted, on the tile where the team
+ * stands either: that view comes and goes with the walk, so a place's worth would rise and fall as the team neared
+ * it and left it, and the team would pace between two tiles for years. What the offices show does not move with a
+ * walk, and it is the view the hire reads too.
  */
 export const walkChoice = (state: MapCareerState, companyId: CompanyId, unit: number, config: MapCareerConfig): MapAction | null => {
   const { map, turn } = state;
@@ -103,11 +111,15 @@ export const walkChoice = (state: MapCareerState, companyId: CompanyId, unit: nu
   if (team === null || team.movesLeft !== moves) return null;
 
   const viewer = { companyId, fog: map.fog[companyId] as Uint8Array };
+  const own = unitsOf(map, companyId);
+  const presence = presenceOf(map, companyId, config);
+  const counted = (tile: TileIndex): number =>
+    (presence[tile] as number) > 0 ? teamsOn(map, tile, viewer) : own.filter((other) => other.tile === tile).length;
   const yearsLeft = rulesForTurn(config, turn).game.maxTurns - turn + 1;
   const { cost, prev } = walkCosts(map, companyId, team.tile, Infinity, config);
   const open = devTeam.work * devTeam.openGround;
 
-  const staying = yearsLeft * teamWorkAt(map, team.tile, teamsOn(map, team.tile, viewer), config);
+  const staying = yearsLeft * teamWorkAt(map, team.tile, counted(team.tile), config);
   let best: { readonly value: number; readonly cost: number; readonly tile: TileIndex } = { value: staying, cost: 0, tile: team.tile };
   const cities = [...mapViewFor(state, companyId).cities].sort((a, b) => a.id - b.id);
   for (const city of cities) {
@@ -115,7 +127,7 @@ export const walkChoice = (state: MapCareerState, companyId: CompanyId, unit: nu
     const walk = cost[city.tile] as number;
     if (walk <= 0) continue;
     const onTheWay = Math.min(yearsLeft, Math.max(0, Math.ceil(walk / moves) - 1));
-    const work = teamWorkAt(map, city.tile, teamsOn(map, city.tile, viewer) + 1, config);
+    const work = teamWorkAt(map, city.tile, counted(city.tile) + 1, config);
     const value = (yearsLeft - onTheWay) * work + onTheWay * open;
     // A tie goes to the shorter walk, and to the city found first, the lower id, when the walks are as long. Staying
     // costs no move, so no walk wins a tie with it.
