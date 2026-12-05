@@ -31,8 +31,9 @@ this plan): `.superpowers/sdd/2026-12-05-map-career-interactivity/scout-{world,u
    camera today, and the chip already sits under the van. The `Interaction` layer, which the office world shares, is
    not touched. A drop on a tile the preview shows as reachable sends the same `moveUnit` order the button sends;
    anywhere else, or Escape, cancels. The button stays: it is the keyboard's and touch's way.
-4. **Hover only with a fine pointer, and only while the player is planning** (not during the rivals' strip, a
-   dialog, the tour or the report). Cards are hidden from assistive technology like the city labels: the City tab and
+4. **Hover only with a fine pointer, and only while the player is planning or choosing a home** (not during the
+   rivals' strip, a dialog, the tour or the report; the choosing phase was added by Task 1's ruling, since the map is
+   how a home is chosen). Cards are hidden from assistive technology like the city labels: the City tab and
    the Orders panel hold the same facts.
 5. **Nothing may reveal what the fog hides:** a card, a path, a cue or a glide is built from what the player's own
    view shows, by the same rule the rivals' strip uses.

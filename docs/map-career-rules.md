@@ -557,6 +557,45 @@ machine (the eight batches of a run of 100, with everything on, took 462 s, the 
 of 1,000 takes about ten minutes, the spec's limit (C4), and the full run of eight, with buyouts on, about an hour and
 a quarter.
 
+## Interactivity (5 Dec 2026)
+
+Five things make the map career feel alive on a desktop browser. None of them writes the rules' state or the save, and
+each is off for a touch screen (hover and drag need a fine pointer; the Orders buttons stay). The plan is
+`docs/superpowers/plans/2026-12-05-map-career-interactivity.md`.
+
+- **Hover cards.** A small card beside the pointer for the tile under it or a dev team's chip, built from the same
+  view the City panel reads, so it never tells what the fog hides: unexplored ground says only "Not explored yet", a
+  rival's chip says only "<Rival>'s dev team". At most four lines. Shown while the player is planning and while a
+  home is being chosen; never over the rivals' strip, an open report, an order's question, a dialog or the tour.
+- **A path preview.** With one of the player's teams selected, the tiles of its cheapest walk to the tile under the
+  pointer are drawn in violet, and the card gives the cost ("Dev team 1: 3 of 3 moves") or says "Too far: 4 moves, 3
+  left". It recolours tiles, so it costs no draw call.
+- **Drag to walk.** Pick up the selected team's chip and drop it on a tile inside its reach: the team walks, at the
+  price the button charges. A drop anywhere else, Escape, the mouse wheel or a lost pointer cancels. The camera never
+  moves during a drag.
+- **Sound.** The Classic career's sound engine and menu, in the map career's header: cues for hiring and walking a
+  team, opening and closing an office, a campaign, a scout, a raise, going public, a poach, a bid and its answer, a
+  refused order, the year's close and the ending. A rival's move is heard only if the strip tells it, and a walk
+  only if it began and ended in view. The cue picks are first guesses kept in one table (`mapSound.ts`) to be
+  auditioned in the audio lab; nobody has heard them yet. A muted game asks for no sound.
+- **Rival motion.** A rival's team glides between two tiles the player can see (about a third of a second inside the
+  strip's window), and an office opened or a campaign pulses its city. A walk with an unseen end grows or shrinks in
+  place. Skip, reduced motion, a resume and a new map show the final scene at once. Walks between two seen tiles are
+  rare (about 3 in 160 seed-years), so most rival moves show as a van appearing or leaving.
+
+Not built: the optional postprocessing outline. The map is instanced meshes, so an outline pass cannot single out one
+van or city, it would render the scene about three times a frame (the draw-call check would stop meaning anything) and
+the selection ring already outlines the ground.
+
+The one review of this work (four readers; two independent checkers for each serious finding) found no Critical
+defect. Four findings were graded Important by their readers and Minor by both checkers; three small defects were fixed
+(a touch screen is no longer told to drag; a motion that fails mid-frame ends as the scene stands; two stale comments).
+Left, named: run 11's sound part never sees a rival's cue or a year's cue and its dialog-gate checks could not fail for
+that gate; `--parts` with a misspelt name runs nothing and still reports passed; the ending's sting replays once on the
+first close of a reloaded last report; the header's title is cut to 140 px at 1024 px; How to play does not mention
+hovering, the path, dragging or sound, and four older help tests pin that the help never says "sound" (changing it means
+changing them).
+
 ## Tuning log
 
 One number is tuned so far (below). `MAP_CAREER_DESIGN` is the starting values; the simulator lists any number that
