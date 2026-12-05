@@ -3,7 +3,7 @@
  * The browser check of the map career: builds the app, serves `dist` with `vite preview`, and plays the map career in
  * headless Chromium through the first screen, the map's canvas and `window.__mapCareer` (src/ui/map/mapProbe.ts).
  *
- *   node scripts/map-career-check.mjs [--no-build] [--shots <dir>] [--only <n,n>]
+ *   node scripts/map-career-check.mjs [--no-build] [--shots <dir>] [--only <n,n>] [--parts <name,name>]
  *
  * The runs, each on a fresh page at 1280x800 whose browser reports eight cores (the map on "high"), the tours marked
  * seen:
@@ -46,6 +46,31 @@
  *      save with no last valuations), resumed in 1991 and saved again as this build's after one order, and the same
  *      save made of a year stopped between two rivals' moves, which resumes with the rest of the rivals, then the
  *      report, and saves as this build's. The group and the report in a screenshot each, at 1280x800 and 1024x768.
+ *  11. hover, path, sound, motion and drag (four parts, each on pages of its own, `--parts hover,path,sound,motion`
+ *      plays some of them): hover: a card over a candidate city while choosing, over the headquarters naming it with
+ *      "Offices: yours", over a city the saved game says was never seen ("Not explored yet" and no more), inside the
+ *      map's box at the canvas's corners once zoomed, none while the map is panned, with the pointer off the map, over
+ *      the rivals' strip (which stands over the card's layer), an open report, an order's question or the start tour's
+ *      card, and the same draw calls at rest after the hovers as before; path: with Dev team 1 focused, the pointer over
+ *      a tile in reach gives the map a path that ends there and the card the walk's words, which match the walk
+ *      button's cost once the tile is clicked, "Too far: n moves, m left" and no path beyond the moves left, no path
+ *      with no team in focus or the pointer off the map; a drag from the team's chip past 6 px names the team to the
+ *      probe, carries the chip under the pointer, shows the path and the words, and its drop walks the team as the
+ *      button does (no order taken, the camera still, the team saved and kept by a reload); Escape, a drop on the
+ *      team's own tile and one on the panel send nothing, and a drag on the empty map still pans; sound: the cues the
+ *      probe says were asked for are a home's, a hire's, a walk's and End's, each once and in that order, none by a
+ *      hover or a selection, none for the report's closing or a reload with the report open; the header holds its title
+ *      and its three buttons whole, in one row, at both sizes; from the menu's "Mute all" the same orders, a year and
+ *      its report ask for nothing, and with the sound on again End asks again (the probe records the asks, not what
+ *      the speakers play); motion: one dev team hired and the years played at their own pace on seed 5 or 13 until a
+ *      year in which a rival's dev team walks between two tiles the player has in view: its chip moves over several
+ *      frames, no motion lasts more than a move's 900 ms, the map is not animating when the report opens and then
+ *      draws no frame in a quiet second, a rival's chip's card names its company and no more, every rival's turn
+ *      stays under 200 ms in the worker, and the map with the vans and a tile selected takes 21 draw calls at the
+ *      most; that year again with "Skip" pressed in the frame the chip is seen moving ends the motion at once, the
+ *      chips where they stop, the report and the team as without; and again under reduced motion (a "Continue", no
+ *      motion at all, the same report and team). Screenshots at 1280x800 are named map-career-hover, -hover-corner,
+ *      -path, -too-far, -drag, -glide and -header, and 1024x768 map-career-sound.
  *
  * A known limitation, left for the owner: a reload in the moment between End and the save that holds it (an IndexedDB
  * write, a few ms) loses the End with the page, as any unload before a write does; the save is then the year as it was
@@ -169,6 +194,9 @@ const shotsArg = argValue("--shots");
 const shotsDir = shotsArg === null ? null : resolve(shotsArg);
 const onlyArg = argValue("--only");
 const only = onlyArg === null ? null : new Set(onlyArg.split(",").map(Number));
+const partsArg = argValue("--parts");
+/** Run 11's parts to play (default all four): "hover", "path", "sound", "motion". */
+const onlyParts = partsArg === null ? null : new Set(partsArg.split(","));
 const build = !process.argv.includes("--no-build");
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -2081,6 +2109,1126 @@ const buyoutRun = async (browser) => {
 };
 
 // ---------------------------------------------------------------------------------------------------------------
+// Run 11: hover, path, sound, motion and drag
+
+/** src/ui/map/rivalBeats.ts, BEAT_MS: how long each rival's move is on show, and so the most a motion on the map may take. */
+const BEAT_MS = 900;
+/** How long a hover waits for the map to pick the tile under the pointer (the world looks again every 0.25 s at rest). */
+const HOVER_WAIT_MS = 2000;
+/** A chip has moved when it is this far, in CSS px, from where it was; the chip of a van that stands does not move at all. */
+const MOVED_PX = 2;
+/**
+ * The seeds the "motion" part tries, in order, for a year in which a rival's dev team walks between two tiles the player
+ * has in view, with one dev team hired at the headquarters and nothing else ordered, from the first home offered: 1993
+ * on seed 5, 1996 on seed 13.
+ */
+const GLIDE_SEEDS = [5, 13];
+/** The most years from the first it plays a seed looking for such a walk. */
+const GLIDE_YEARS_MOST = 8;
+/** src/ui/map/walkPath.ts: the card's words for a walk within the moves left, and for one beyond them. */
+const CARD_WALK = /^Dev team (\d+): (\d+) of (\d+) moves?$/;
+const CARD_TOO_FAR = /^Too far: (\d+) moves?, (\d+) left$/;
+/** src/ui/map/mapOrders.ts: the walk button's words end with its cost: "Move Dev team 1 here (3 of 5 moves)". */
+const BUTTON_COST = /\((\d+) of (\d+) moves?\)$/;
+/** What nothing a player reads says (How to play and the tour are held to the same words). */
+const FORBIDDEN_WORDS = /\b(quarters?|quarterly|turns?)\b|\bQ\d/i;
+/** src/ui/map/mapCity.ts: the card's words for ground the player has never seen. */
+const UNEXPLORED_WORDS = "Not explored yet";
+/** src/ui/map/mapSound.ts: the cues the player's own orders ask for (names of src/audio/sounds.ts): a home, a hire, a walk, End. */
+const HOME_CUE = "setup-complete";
+const HIRE_CUE = "hire-arrival";
+const WALK_CUE = "footsteps";
+const END_CUE = "tick";
+/** The most the header may be tall, in CSS px: its title and three buttons stand in one row. */
+const HEADER_ROW_MOST_PX = 40;
+/** The least of its width the company's name keeps, in CSS px, with the sound menu beside it. */
+const TITLE_LEAST_PX = 48;
+
+/** A tile's point on the page, where the live world draws it; the run stops when it is not `margin` px inside the canvas. */
+const tilePoint = async (page, tile, margin = 0) => {
+  const point = await probe(page, "project", tile);
+  must(point !== null, `tile ${tile} has no point on the canvas`);
+  const canvas = await mapCanvas(page).boundingBox();
+  must(canvas !== null, "the map has no canvas");
+  must(
+    point.x >= margin && point.y >= margin && point.x <= canvas.width - margin && point.y <= canvas.height - margin,
+    `tile ${tile} is drawn at ${JSON.stringify(point)}, not ${margin} px inside the canvas (${canvas.width}x${canvas.height})`,
+  );
+  return { x: canvas.x + point.x, y: canvas.y + point.y };
+};
+/** The pointer onto a tile of the canvas; where it stands, in page px. */
+const pointerOn = async (page, tile, margin = 0) => {
+  const at = await tilePoint(page, tile, margin);
+  await page.mouse.move(at.x, at.y, { steps: 3 });
+  return at;
+};
+/** The pointer off the map, onto the company's name. */
+const pointerOff = async (page) => {
+  const title = await page.locator('aside[aria-label="Your company"] h1').boundingBox();
+  must(title !== null, "the page has no company name to rest the pointer on");
+  await page.mouse.move(title.x + 4, title.y + title.height / 2, { steps: 4 });
+};
+/** Of `tiles`, those the live world draws `margin` px or more inside the canvas. */
+const insideCanvas = (page, tiles, margin) =>
+  page.evaluate(
+    ([tiles, margin]) => {
+      const frame = document.querySelector('[data-tutorial="map"] canvas')?.getBoundingClientRect();
+      if (frame === undefined) return [];
+      return tiles.filter((tile) => {
+        const point = window.__mapCareer.project(tile);
+        return point !== null && point.x >= margin && point.y >= margin && point.x <= frame.width - margin && point.y <= frame.height - margin;
+      });
+    },
+    [tiles, margin],
+  );
+/** `tiles` as the live world draws them, the nearest to the tile `origin` first. */
+const nearestFirst = (page, tiles, origin) =>
+  page.evaluate(
+    ([tiles, origin]) => {
+      const probe = window.__mapCareer;
+      const from = probe.project(origin);
+      const away = (tile) => {
+        const point = probe.project(tile);
+        return from === null || point === null ? Infinity : Math.hypot(point.x - from.x, point.y - from.y);
+      };
+      return tiles
+        .map((tile) => ({ tile, away: away(tile) }))
+        .sort((a, b) => a.away - b.away || a.tile - b.tile)
+        .map((each) => each.tile);
+    },
+    [tiles, origin],
+  );
+/**
+ * The tile the live world draws nearest each corner of the canvas, among those 8 px or more inside it, and how far from
+ * the corner: [top left, top right, bottom left, bottom right].
+ */
+const cornerTiles = (page) =>
+  page.evaluate(() => {
+    const frame = document.querySelector('[data-tutorial="map"] canvas').getBoundingClientRect();
+    const probe = window.__mapCareer;
+    const corners = [
+      [0, 0],
+      [frame.width, 0],
+      [0, frame.height],
+      [frame.width, frame.height],
+    ];
+    const best = corners.map(() => ({ tile: null, away: Infinity }));
+    const count = probe.stats().tiles;
+    for (let tile = 0; tile < count; tile++) {
+      const point = probe.project(tile);
+      if (point === null || point.x < 8 || point.y < 8 || point.x > frame.width - 8 || point.y > frame.height - 8) continue;
+      corners.forEach(([x, y], index) => {
+        const away = Math.hypot(point.x - x, point.y - y);
+        if (away < best[index].away) best[index] = { tile, away: Math.round(away) };
+      });
+    }
+    return best;
+  });
+/** The hover card the page shows, once `ok` holds of it, within HOVER_WAIT_MS; the last one read if it never does. */
+const cardWhen = async (page, ok) => {
+  const until = Date.now() + HOVER_WAIT_MS;
+  let card = await probe(page, "hoverCard");
+  while (!ok(card) && Date.now() < until) {
+    await sleep(40);
+    card = await probe(page, "hoverCard");
+  }
+  return card;
+};
+/** The card's element: whether it shows, its words, and where it stands against the map's box and the strip. */
+const cardElement = (page) =>
+  page.evaluate(() => {
+    const element = document.querySelector("[data-hover-card]");
+    const frame = document.querySelector('[data-tutorial="map"]')?.getBoundingClientRect();
+    if (element === null || frame === undefined) return null;
+    const style = getComputedStyle(element);
+    const box = element.getBoundingClientRect();
+    const strip = document.querySelector('section[aria-label="Your rivals move"]');
+    return {
+      shown: !element.hidden && element.getClientRects().length > 0 && style.visibility !== "hidden",
+      ariaHidden: element.getAttribute("aria-hidden"),
+      pointerEvents: style.pointerEvents,
+      zIndex: Number(style.zIndex),
+      stripZIndex: strip === null ? null : Number(getComputedStyle(strip).zIndex),
+      text: element.textContent ?? "",
+      inside: box.left >= frame.left - 1.5 && box.top >= frame.top - 1.5 && box.right <= frame.right + 1.5 && box.bottom <= frame.bottom + 1.5,
+      box: { left: Math.round(box.left), top: Math.round(box.top), right: Math.round(box.right), bottom: Math.round(box.bottom) },
+      frame: { left: Math.round(frame.left), top: Math.round(frame.top), right: Math.round(frame.right), bottom: Math.round(frame.bottom) },
+    };
+  });
+/** The tiles of the cities seat 0 has never seen, read from the saved game: the ground truth the card's fog rule is held to. */
+const unexploredCityTiles = (page) =>
+  page.evaluate(
+    ([db, storeName, id]) =>
+      new Promise((done, fail) => {
+        const request = indexedDB.open(db, 1);
+        request.onerror = () => fail(request.error);
+        request.onsuccess = () => {
+          const connection = request.result;
+          const get = connection.transaction(storeName, "readonly").objectStore(storeName).get(id);
+          get.onsuccess = () => {
+            connection.close();
+            const save = get.result;
+            if (save === undefined || save === null) {
+              fail(new Error("there is no map save to read"));
+              return;
+            }
+            const fog = save.state.map.fog[0];
+            done(save.state.map.cities.map((city) => city.tile).filter((tile) => fog[tile] === 0));
+          };
+          get.onerror = () => fail(get.error);
+        };
+      }),
+    [MAP_DB, MAP_DB_STORE, MAP_SAVE_ID],
+  );
+/** Where the tiles given are drawn: equal readings are a camera that has not moved. */
+const cameraAt = (page, tiles) => Promise.all(tiles.map((tile) => probe(page, "project", tile)));
+/** The year's report, as the player reads it, in one line. */
+const reportText = async (page) => ((await dialog(page).textContent()) ?? "").replace(/\s+/g, " ").trim();
+/** The sounds asked for so far; none with no probe. */
+const soundsNow = async (page) => (await probe(page, "sounds")) ?? [];
+/** Whether `names` come in `heard` in that order, others between them allowed. */
+const inOrder = (heard, names) => {
+  let at = 0;
+  for (const name of heard) if (name === names[at]) at += 1;
+  return at >= names.length;
+};
+/** Waits, 3 s at most, until the sounds asked for hold `names` in order; the sounds then. */
+const heardInOrder = async (page, names) => {
+  const until = Date.now() + 3000;
+  let heard = await soundsNow(page);
+  while (!inOrder(heard, names) && Date.now() < until) {
+    await sleep(50);
+    heard = await soundsNow(page);
+  }
+  return heard;
+};
+/** The header over the column: its title and buttons, where each stands, and the viewport. */
+const headerPlaced = (page) =>
+  page.evaluate(() => {
+    const header = document.querySelector('aside[aria-label="Your company"] header');
+    const rect = (element) => {
+      const box = element.getBoundingClientRect();
+      return { left: box.left, right: box.right, top: box.top, bottom: box.bottom, width: box.width };
+    };
+    return {
+      aside: rect(header.parentElement),
+      header: rect(header),
+      items: [...header.children].map((element) => ({ name: (element.textContent ?? "").trim(), ...rect(element) })),
+      viewport: { width: window.innerWidth, height: window.innerHeight },
+    };
+  });
+/** The header's buttons whole inside the column and the window, side by side, the company's name keeping some room. */
+const headerHolds = (placed, label) => {
+  const { aside, header, items, viewport } = placed;
+  check(items.length === 4, `at ${label} the header holds ${items.length} things, ${JSON.stringify(items.map((item) => item.name))}, not a title and three buttons`);
+  const names = items.slice(1).map((item) => item.name);
+  check(same(names.map((name) => name.replace(/^Sound (ON|OFF)$/, "Sound")), ["Sound", "How to play", "New game"]), `at ${label} the header's buttons read ${JSON.stringify(names)}`);
+  for (const item of items) {
+    check(item.left >= aside.left - 0.5 && item.right <= aside.right + 0.5, `at ${label} "${item.name}" stands at ${Math.round(item.left)} to ${Math.round(item.right)}, outside the column, ${Math.round(aside.left)} to ${Math.round(aside.right)}`);
+    check(item.left >= 0 && item.right <= viewport.width, `at ${label} "${item.name}" is outside the window`);
+  }
+  items.slice(1).forEach((item, index) => check(item.left >= items[index].right - 0.5, `at ${label} "${item.name}" overlaps "${items[index].name}"`));
+  check(header.bottom - header.top <= HEADER_ROW_MOST_PX, `at ${label} the header is ${Math.round(header.bottom - header.top)} px tall, more than one row, ${HEADER_ROW_MOST_PX}`);
+  check(items[0].width >= TITLE_LEAST_PX, `at ${label} the company's name keeps ${Math.round(items[0].width)} px, less than ${TITLE_LEAST_PX}`);
+  return `${Math.round(items[0].width)} px of name`;
+};
+
+/**
+ * A part of run 11: its failures are its own, and a part that cannot go on says so without taking the parts after it.
+ * Returns the part's line.
+ */
+const part = async (name, run) => {
+  const whole = current;
+  current = `${whole} (${name})`;
+  try {
+    return `${name}: ${await run()}`;
+  } catch (error) {
+    const at = String(error?.stack ?? "").match(/map-career-check\.mjs:(\d+)/);
+    const message = `${error instanceof Stop ? error.message : String(error?.message ?? error).split("\n")[0]}${at === null ? "" : ` (line ${at[1]})`}`;
+    failures.push(`${current}: ${message}`);
+    try {
+      if (lastPage !== null && !lastPage.isClosed()) await lastPage.screenshot({ path: join(reportShots, `stopped-run-11-${name}.png`) });
+    } catch {
+      // The page is gone: no picture.
+    }
+    return `${name}: stopped: ${message}`;
+  } finally {
+    current = whole;
+  }
+};
+
+/** A browser that has not seen the start tour: its card is up over the map, and no hover card shows until it is gone. */
+const hoverUnderTheTour = async (browser, seed) => {
+  const { context, page, bad } = await freshPage(browser, { tour: true });
+  try {
+    await beginChoice(page, seed);
+    await chooseFromList(page);
+    await mapRunning(page);
+    const tour = page.locator('section[aria-label="Tour"]');
+    await tour.waitFor({ timeout: 10000 });
+    const hqTile = await probe(page, "cityTile", await probe(page, "hq"));
+    await pointerOn(page, hqTile, 20);
+    await page.waitForTimeout(600);
+    check((await probe(page, "hoverCard")) === null, `a card shows with the start tour's card up: ${JSON.stringify(await probe(page, "hoverCard"))}`);
+    await tour.getByRole("button", { name: "Skip the tour", exact: true }).click();
+    await tour.waitFor({ state: "detached", timeout: 5000 });
+    await page.mouse.move(640, 600, { steps: 3 });
+    await pointerOn(page, hqTile, 20);
+    const after = await cardWhen(page, (card) => card !== null);
+    check(after !== null, "no card shows over the map once the start tour is skipped");
+    consoleClean(bad);
+    return "none under the start tour";
+  } finally {
+    leftOpen.push(context);
+  }
+};
+
+/** Run 11, "hover": the card on the map. */
+const hoverPart = async (browser) => {
+  const { context, page, bad, urls } = await freshPage(browser);
+  try {
+    const seed = careerSeed ?? SEEDS[0];
+    const candidates = await beginChoice(page, seed);
+    // While choosing a home a candidate's card names its city, as the small chip at the bottom left did.
+    const candidateTile = await probe(page, "cityTile", candidates[0]);
+    await pointerOn(page, candidateTile, 20);
+    const candidateLabel = ((await page.locator(`[data-map-label="city:${candidates[0]}"]`).textContent()) ?? "").trim();
+    const choosing = await cardWhen(page, (card) => card !== null && card.title !== "" && candidateLabel.startsWith(card.title));
+    check(choosing !== null && candidateLabel.startsWith(choosing.title), `while choosing, the card over candidate ${candidates[0]}, "${candidateLabel}", is ${JSON.stringify(choosing)}`);
+    await chooseFromList(page);
+    await mapRunning(page);
+    await saved(page, { kind: "home", city: candidates[0] });
+    const rest0 = await mapAtRest(page);
+    must(rest0 !== null, "the map has no figures");
+    check(rest0.rested, "the map never came to rest before the hovers");
+    let restZoomed = null;
+
+    // A city of the player's: its card names it and says the offices there are its own.
+    const hq = await probe(page, "hq");
+    const hqTile = await probe(page, "cityTile", hq);
+    const hqLabel = ((await page.locator(`[data-map-label="city:${hq}"]`).textContent()) ?? "").trim();
+    await pointerOn(page, hqTile, 20);
+    const named = await cardWhen(page, (card) => card !== null && card.title !== "" && hqLabel.startsWith(card.title));
+    check(named !== null && named.title !== "" && hqLabel.startsWith(named.title), `hovering the headquarters, "${hqLabel}", the card is ${JSON.stringify(named)}`);
+    check(named !== null && named.lines.length >= 1 && named.lines.length <= 4, `the headquarters' card has ${named?.lines.length} lines, not 1 to 4: ${JSON.stringify(named)}`);
+    check(named !== null && named.lines.some((line) => line.startsWith("Offices: yours")), `the headquarters' card does not say the offices are yours: ${JSON.stringify(named)}`);
+    const element = await cardElement(page);
+    check(element !== null && element.shown, `the card's element does not show over the headquarters: ${JSON.stringify(element)}`);
+    if (element !== null) {
+      check(element.ariaHidden === "true", `the card is not hidden from assistive technology: aria-hidden is ${element.ariaHidden}`);
+      check(element.pointerEvents === "none", `the card takes the pointer: pointer-events is ${element.pointerEvents}`);
+      check(element.inside, `the card is not inside the map's box: ${JSON.stringify(element.box)} in ${JSON.stringify(element.frame)}`);
+      check(named !== null && element.text.includes(named.title), `the card's text, "${element.text}", does not name the city`);
+      check(!FORBIDDEN_WORDS.test(element.text), `the card says a word a player never reads: "${element.text}"`);
+    }
+    await page.waitForTimeout(300);
+    await shot(page, "map-career-hover-1280x800.png");
+
+    // A city the player has never seen: no name, and nothing but that it is unexplored. The saved game says which are.
+    const unseen = await insideCanvas(page, await unexploredCityTiles(page), 20);
+    check(unseen.length > 0, "no city the player has never seen is on the canvas to hover");
+    if (unseen.length > 0) {
+      await pointerOn(page, unseen[0], 20);
+      const hidden = await cardWhen(page, (card) => card !== null && card.title === UNEXPLORED_WORDS);
+      check(hidden !== null && hidden.title === UNEXPLORED_WORDS && hidden.lines.length === 0, `hovering a city never seen (tile ${unseen[0]}) the card is ${JSON.stringify(hidden)}, not "${UNEXPLORED_WORDS}" and no more`);
+    }
+
+    // A press and a drag on the canvas is a pan: no card shows while it lasts.
+    {
+      const at = await pointerOn(page, hqTile, 60);
+      await page.mouse.down();
+      await page.mouse.move(at.x + 40, at.y + 30, { steps: 6 });
+      await page.waitForTimeout(400);
+      check((await probe(page, "hoverCard")) === null, `a card shows while the map is panned: ${JSON.stringify(await probe(page, "hoverCard"))}`);
+      await page.mouse.up();
+    }
+    // A zoom does not take the cards away; the map then reaches the corners of the canvas, where the card stays inside.
+    {
+      const at = await pointerOn(page, hqTile, 20);
+      for (let i = 0; i < 3; i++) await page.mouse.wheel(0, -WHEEL_STEP_PX);
+      await page.mouse.move(at.x + 2, at.y + 2, { steps: 2 });
+      await page.waitForTimeout(700);
+      const zoomed = await cardWhen(page, (card) => card !== null);
+      check(zoomed !== null, "no card shows after the wheel zoomed the map");
+      // The map as zoomed, with the pointer off it: what it takes at rest, for the hovers at the corners to be held to.
+      await pointerOff(page);
+      restZoomed = await mapAtRest(page);
+      const corners = await cornerTiles(page);
+      const names = ["top left", "top right", "bottom left", "bottom right"];
+      const away = [];
+      for (const [index, corner] of corners.entries()) {
+        if (corner.tile === null) continue;
+        const where = await pointerOn(page, corner.tile, 6);
+        await page.waitForTimeout(350);
+        const at2 = await cardElement(page);
+        away.push(corner.away);
+        check(at2 !== null && at2.shown && at2.inside, `at the canvas's ${names[index]} corner (${Math.round(where.x)},${Math.round(where.y)}) the card is ${JSON.stringify(at2)}`);
+        if (index === 3) await shot(page, "map-career-hover-corner-1280x800.png");
+      }
+      check(away.length === 4, `${away.length} of the canvas's four corners have a tile to hover`);
+    }
+
+    // The pointer off the map: no card, and the same draw calls at rest as before any hover.
+    await pointerOff(page);
+    const rest1 = await mapAtRest(page);
+    check((await probe(page, "hoverCard")) === null, "the card is still up with the pointer off the map");
+    const gone = await cardElement(page);
+    check(gone !== null && !gone.shown, `the card's element still shows with the pointer off the map: ${JSON.stringify(gone)}`);
+    must(rest1 !== null, "the map has no figures after the hovers");
+    check(rest1.rested, "the map never came to rest after the hovers");
+    if (rest0.shadows === rest1.shadows) check(rest1.drawCalls === rest0.drawCalls, `after the hovers the map takes ${rest1.drawCalls} draw calls at rest, not the ${rest0.drawCalls} it took before them`);
+    // The quality governor may shed the shadows while the hovers go on: then the zoomed map's own reading is the one to hold to.
+    if (restZoomed !== null && restZoomed.shadows === rest1.shadows) check(rest1.drawCalls === restZoomed.drawCalls, `after the hovers at the corners the map takes ${rest1.drawCalls} draw calls at rest, not the ${restZoomed.drawCalls} it took before them`);
+
+    // Over the rivals' strip, and over an open report, no card shows; the strip stands over the card where they meet.
+    await endButton(page, FIRST_YEAR).click();
+    await strip(page).waitFor({ timeout: 5000 });
+    {
+      const box = await strip(page).boundingBox();
+      must(box !== null, "the strip has no box");
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 });
+      await page.waitForTimeout(400);
+      check((await probe(page, "hoverCard")) === null, `a card shows over the rivals' strip: ${JSON.stringify(await probe(page, "hoverCard"))}`);
+      const under = await cardElement(page);
+      check(under !== null && !under.shown, `the card's element shows over the rivals' strip: ${JSON.stringify(under)}`);
+      check(under !== null && under.stripZIndex !== null && under.zIndex < under.stripZIndex, `the card (z-index ${under?.zIndex}) is not under the strip (z-index ${under?.stripZIndex})`);
+      const corners = await cornerTiles(page);
+      if (corners[3].tile !== null) {
+        await pointerOn(page, corners[3].tile, 6);
+        await page.waitForTimeout(400);
+        check((await probe(page, "hoverCard")) === null, `a card shows on the map while the rivals' strip is up: ${JSON.stringify(await probe(page, "hoverCard"))}`);
+      }
+    }
+    await skipButton(page).click();
+    await dialog(page).waitFor({ timeout: 15000 });
+    await page.mouse.move(640, 400, { steps: 3 });
+    await page.waitForTimeout(400);
+    check((await probe(page, "hoverCard")) === null, `a card shows with the year's report open: ${JSON.stringify(await probe(page, "hoverCard"))}`);
+    await closeDialog(page, `Plan ${FIRST_YEAR + 1}`);
+    await endButton(page, FIRST_YEAR + 1).waitFor();
+    // And the cards are back once the report is closed.
+    await pointerOn(page, hqTile, 6);
+    const back = await cardWhen(page, (card) => card !== null);
+    check(back !== null, "no card shows over the map again after the report was closed");
+    // An order's question over the map: no card either, and Escape closes it.
+    await clickTile(page, hqTile);
+    await ordersPanel(page).getByRole("button", { name: /^Run a campaign in / }).first().click();
+    await dialog(page).waitFor({ timeout: 5000 });
+    await page.mouse.move(640, 400, { steps: 3 });
+    await page.waitForTimeout(400);
+    check((await probe(page, "hoverCard")) === null, `a card shows with an order's question open: ${JSON.stringify(await probe(page, "hoverCard"))}`);
+    await page.keyboard.press("Escape");
+    await dialog(page).waitFor({ state: "detached", timeout: 5000 });
+    await page.waitForTimeout(SETTLE_MS);
+    await pointerOff(page);
+    consoleClean(bad);
+    noLabEntry(urls);
+    const tour = await hoverUnderTheTour(browser, seed);
+    return `"${hqLabel}" named, its offices "yours", a city never seen "${UNEXPLORED_WORDS}", the card inside the map's box at the corners, none over the strip, an open report, an order's question, a pan or off the map, ${tour}; ${rest1.drawCalls} draw calls at rest after the hovers (${rest0.drawCalls} before the zoom${restZoomed === null ? "" : `, ${restZoomed.drawCalls} after it`}; the shadows ${rest0.shadows} then ${restZoomed?.shadows} then ${rest1.shadows})`;
+  } finally {
+    leftOpen.push(context);
+  }
+};
+
+/** Run 11, "path": the walk's path and its words on the card, and the drag from the team's chip. */
+const pathPart = async (browser) => {
+  const { context, page, bad, urls } = await freshPage(browser);
+  try {
+    const seed = careerSeed ?? SEEDS[0];
+    await beginChoice(page, seed);
+    await chooseFromList(page);
+    await mapRunning(page);
+    const hq = await probe(page, "hq");
+    const hqTile = await probe(page, "cityTile", hq);
+    await clickTile(page, hqTile);
+    await giveOrder(page, /^Hire a dev team here/);
+    await page.waitForFunction(() => window.__mapCareer.units().length === 1, null, { timeout: 5000 });
+    // The tiles bigger, the headquarters in the middle of the zoom.
+    {
+      const at = await pointerOn(page, hqTile, 20);
+      for (let i = 0; i < 3; i++) await page.mouse.wheel(0, -WHEEL_STEP_PX);
+      await page.mouse.move(at.x + 1, at.y + 1);
+    }
+    const rest0 = await mapAtRest(page);
+    must(rest0 !== null, "the map has no figures");
+    check(rest0.rested, "with a team and the headquarters selected the map never came to rest");
+    const reach = await probe(page, "reachable", 1);
+    const reachOnCanvas = await nearestFirst(page, await insideCanvas(page, reach, 30), hqTile);
+    must(reachOnCanvas.length >= 2, `${reachOnCanvas.length} of the ${reach.length} tiles in Dev team 1's reach are on the canvas`);
+    const far = reachOnCanvas[reachOnCanvas.length - 1];
+    const near = reachOnCanvas[0];
+    const camera0 = await cameraAt(page, [hqTile, far, near]);
+
+    // 1. The pointer over a tile in reach: the path to it, and the walk's words on the card.
+    const farAt = await pointerOn(page, far, 30);
+    const handle = await page.waitForFunction(() => window.__mapCareer.walkPath(), null, { timeout: HOVER_WAIT_MS }).catch(() => null);
+    const path = handle === null ? null : await handle.jsonValue();
+    check(path !== null, `hovering tile ${far}, in Dev team 1's reach, no path is given to the map`);
+    const walkCard = await cardWhen(page, (card) => card !== null && CARD_WALK.test(card.lines[0] ?? ""));
+    const words = walkCard?.lines[0] ?? "";
+    const cardCost = CARD_WALK.exec(words);
+    check(cardCost !== null, `hovering tile ${far}, in reach, the card's first line is "${words}", not "Dev team 1: n of m moves"`);
+    const cost = cardCost === null ? 0 : Number(cardCost[2]);
+    const left = cardCost === null ? 0 : Number(cardCost[3]);
+    if (path !== null) {
+      const drawn = (await probe(page, "sceneReach")) ?? [];
+      check(path.length >= 1 && path[path.length - 1] === far, `the path ends at ${path[path.length - 1]}, not the tile hovered, ${far}: ${JSON.stringify(path)}`);
+      check(!path.includes(hqTile), `the path holds the team's own tile: ${JSON.stringify(path)}`);
+      check(new Set(path).size === path.length, `the path crosses itself: ${JSON.stringify(path)}`);
+      check(path.length <= cost, `the path is ${path.length} tiles, more than its cost, ${cost} moves`);
+      check(path.every((tile) => drawn.includes(tile)), `the path leaves the reach drawn: ${JSON.stringify(path)} not in ${JSON.stringify(drawn)}`);
+    }
+    await page.waitForTimeout(200);
+    await shot(page, "map-career-path-1280x800.png");
+    // The cost the card tells is the one the walk's button prints once the tile is clicked.
+    await page.mouse.click(farAt.x, farAt.y);
+    const button = ordersPanel(page).getByRole("button", { name: /^Move Dev team 1 here/ });
+    await button.waitFor({ timeout: 5000 });
+    const buttonWords = ((await button.locator("span").first().innerText()) ?? "").trim();
+    const buttonCost = BUTTON_COST.exec(buttonWords);
+    check(buttonCost !== null && Number(buttonCost[1]) === cost && Number(buttonCost[2]) === left, `the card said "${words}" and the button says "${buttonWords}"`);
+    // With that tile clicked no team is in focus: no path to another tile, and the card tells no walk.
+    await pointerOn(page, near, 30);
+    await page.waitForTimeout(600);
+    check((await probe(page, "walkPath")) === null, `with no team in focus a path is given to the map: ${JSON.stringify(await probe(page, "walkPath"))}`);
+    const plain = await probe(page, "hoverCard");
+    check(plain === null || !CARD_WALK.test(plain.lines[0] ?? ""), `with no team in focus the card tells a walk: ${JSON.stringify(plain)}`);
+    // The team's own tile selected again: the reach and the focus are back.
+    await clickTile(page, hqTile);
+    await page.waitForFunction(() => window.__mapCareer.sceneReach() !== null, null, { timeout: 5000 });
+
+    // 2. A tile beyond the moves left says so and draws no path.
+    let tooFar = null;
+    {
+      const all = await page.evaluate(() => Array.from({ length: window.__mapCareer.stats().tiles }, (_, tile) => tile));
+      const beyond = (await insideCanvas(page, all, 30)).filter((tile) => tile !== hqTile && !reach.includes(tile));
+      const asked = (await nearestFirst(page, beyond, hqTile)).slice(0, 60);
+      let tried = 0;
+      for (const tile of asked) {
+        await pointerOn(page, tile, 30);
+        await page.waitForTimeout(220);
+        tried += 1;
+        const card = await probe(page, "hoverCard");
+        if (card !== null && CARD_TOO_FAR.test(card.lines[0] ?? "")) {
+          tooFar = { tile, words: card.lines[0] };
+          break;
+        }
+      }
+      check(tooFar !== null, `none of ${tried} tiles beyond Dev team 1's reach, nearest first, showed "Too far: n moves, m left"`);
+      if (tooFar !== null) {
+        const [, needs, have] = CARD_TOO_FAR.exec(tooFar.words);
+        check(Number(needs) > Number(have), `"${tooFar.words}" does not say the walk is longer than the moves left`);
+        check((await probe(page, "walkPath")) === null, `a path is drawn to tile ${tooFar.tile}, beyond the reach: ${JSON.stringify(await probe(page, "walkPath"))}`);
+        await shot(page, "map-career-too-far-1280x800.png");
+      }
+    }
+    // The pointer off the map: no path.
+    await pointerOff(page);
+    await page.waitForFunction(() => window.__mapCareer.walkPath() === null && window.__mapCareer.hoverCard() === null, null, { timeout: HOVER_WAIT_MS }).catch(() => undefined);
+    check((await probe(page, "walkPath")) === null, "the path stays with the pointer off the map");
+
+    // 3. Drag the team's chip to a tile in reach: the path and the walk's words follow, and the drop walks the team.
+    const chip = page.locator('[data-team-mark][data-team-unit="1"]');
+    await chip.waitFor({ timeout: 5000 });
+    check(/cursor-grab/.test((await chip.getAttribute("class")) ?? ""), "the focused team's chip does not show a hand");
+    const centre = async (locator) => {
+      const box = await locator.boundingBox();
+      must(box !== null, "a chip has no box");
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    };
+    const ordersBefore = await probe(page, "ordersLeft");
+    const unitBefore = (await probe(page, "units"))[0];
+    {
+      // A press that moves under 6 px is a click, not a drag.
+      const press = await centre(chip);
+      await page.mouse.move(press.x, press.y);
+      await page.mouse.down();
+      await page.mouse.move(press.x + 2, press.y + 1);
+      check((await probe(page, "walkDrag")) === null, "a press moved 2 px is a drag");
+      await page.mouse.up();
+      await page.waitForTimeout(200);
+    }
+    const from = await centre(chip);
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 3, from.y + 2);
+    check((await probe(page, "walkDrag")) === null, "a press moved 3 px is a drag");
+    const dropAt = await tilePoint(page, near, 30);
+    await page.mouse.move(dropAt.x, dropAt.y, { steps: 8 });
+    await page.waitForTimeout(300);
+    check((await probe(page, "walkDrag")) === 1, `pressed and moved past 6 px, the probe names the team dragged as ${await probe(page, "walkDrag")}, not 1`);
+    const carried = await centre(chip);
+    check(Math.abs(carried.x - dropAt.x) < 8 && Math.abs(carried.y - dropAt.y) < 8, `the chip is at (${Math.round(carried.x)},${Math.round(carried.y)}), not under the pointer (${Math.round(dropAt.x)},${Math.round(dropAt.y)})`);
+    const dragPath = await probe(page, "walkPath");
+    check(Array.isArray(dragPath) && dragPath[dragPath.length - 1] === near, `while dragging, the path is ${JSON.stringify(dragPath)}, not one to tile ${near}`);
+    const dragCard = await probe(page, "hoverCard");
+    const dragWords = CARD_WALK.exec(dragCard?.lines[0] ?? "");
+    check(dragWords !== null, `while dragging, the card's first line is "${dragCard?.lines[0]}", not the walk's words`);
+    check(same(await cameraAt(page, [hqTile, far, near]), camera0), "the camera moved during the drag");
+    await shot(page, "map-career-drag-1280x800.png");
+    await page.mouse.up();
+    await page.waitForFunction((tile) => window.__mapCareer.units()[0]?.tile === tile, near, { timeout: 5000 }).catch(() => undefined);
+    const unitAfter = (await probe(page, "units"))[0];
+    const dragCost = dragWords === null ? 0 : Number(dragWords[2]);
+    check(unitAfter?.tile === near && unitAfter.movesLeft === unitBefore.movesLeft - dragCost, `after the drop Dev team 1 is ${JSON.stringify(unitAfter)}, not on tile ${near} with ${unitBefore.movesLeft - dragCost} moves left`);
+    check((await probe(page, "ordersLeft")) === ordersBefore, `a walk took an order: ${await probe(page, "ordersLeft")} left, not ${ordersBefore}`);
+    check((await dialog(page).count()) === 0, "the drop asked a question");
+    check((await probe(page, "walkDrag")) === null, "the drag does not end with the drop");
+    check(same(await cameraAt(page, [hqTile, far, near]), camera0), "the camera moved with the drop");
+    await saved(page, { kind: "unit", number: 1, tile: near });
+
+    // The team's tile again, for the drags that do nothing: Escape, a drop on the team's own tile, a drop on the panel.
+    await page.waitForTimeout(400);
+    const walked = (await probe(page, "units"))[0];
+    check(walked.movesLeft > 0, `the drop left Dev team 1 with ${walked.movesLeft} moves, none for the drags after it`);
+    const chip2 = page.locator('[data-team-mark][data-team-unit="1"]');
+    await chip2.waitFor({ timeout: 5000 });
+    {
+      const at = await centre(chip2);
+      await page.mouse.click(at.x, at.y);
+    }
+    await page.waitForFunction(() => window.__mapCareer.sceneReach() !== null, null, { timeout: 5000 }).catch(() => undefined);
+    const reach2 = await probe(page, "reachable", 1);
+    const target2 = (await insideCanvas(page, reach2, 30)).find((tile) => tile !== near);
+    if (target2 === undefined) check(false, "after the drop no tile in reach is on the canvas for the drags that do nothing");
+    else {
+      const stands = async () => (await probe(page, "units"))[0];
+      const was = await stands();
+      // Escape ends the drag at once, the chip goes back, and the button coming up sends nothing.
+      {
+        const start = await centre(chip2);
+        await page.mouse.move(start.x, start.y);
+        await page.mouse.down();
+        const to = await tilePoint(page, target2, 30);
+        await page.mouse.move(to.x, to.y, { steps: 6 });
+        await page.waitForTimeout(250);
+        check((await probe(page, "walkDrag")) === 1, "a second drag is not under way before Escape");
+        await page.keyboard.press("Escape");
+        await page.waitForTimeout(200);
+        check((await probe(page, "walkDrag")) === null, "Escape does not end the drag");
+        const back = await centre(chip2);
+        check(Math.abs(back.x - start.x) < 2 && Math.abs(back.y - start.y) < 2, `after Escape the chip is at (${Math.round(back.x)},${Math.round(back.y)}), not back at (${Math.round(start.x)},${Math.round(start.y)})`);
+        await page.mouse.move(to.x + 4, to.y + 4, { steps: 3 });
+        await page.mouse.up();
+        await page.waitForTimeout(300);
+        check(same(await stands(), was), `Escape and the button coming up changed Dev team 1: ${JSON.stringify(await stands())}, was ${JSON.stringify(was)}`);
+      }
+      // A drop on the team's own tile.
+      {
+        const start = await centre(chip2);
+        await page.mouse.move(start.x, start.y);
+        await page.mouse.down();
+        await page.mouse.move(start.x + 40, start.y - 40, { steps: 4 });
+        await page.mouse.move(start.x + 1, start.y - 12, { steps: 4 });
+        await page.mouse.up();
+        await page.waitForTimeout(300);
+        check(same(await stands(), was), `a drop on the team's own tile changed Dev team 1: ${JSON.stringify(await stands())}, was ${JSON.stringify(was)}`);
+      }
+      // A drop on the panel on the right.
+      {
+        const title = await page.locator('aside[aria-label="Your company"] h1').boundingBox();
+        must(title !== null, "the page has no company name");
+        const start = await centre(chip2);
+        await page.mouse.move(start.x, start.y);
+        await page.mouse.down();
+        await page.mouse.move(title.x + 20, title.y + 20, { steps: 8 });
+        await page.waitForTimeout(250);
+        check((await probe(page, "walkPath")) === null, "over the panel the path is up");
+        await page.mouse.up();
+        await page.waitForTimeout(300);
+        check(same(await stands(), was), `a drop on the panel changed Dev team 1: ${JSON.stringify(await stands())}, was ${JSON.stringify(was)}`);
+      }
+      check(same(await cameraAt(page, [hqTile, far, near]), camera0), "the camera moved in the drags that sent nothing");
+    }
+    // A drag that starts on the map and not on a chip still pans the camera.
+    {
+      const before = await probe(page, "project", hqTile);
+      const canvas = await mapCanvas(page).boundingBox();
+      must(canvas !== null, "the map has no canvas");
+      const x = canvas.x + canvas.width * 0.8;
+      const y = canvas.y + canvas.height * 0.8;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x - 90, y - 70, { steps: 6 });
+      await page.mouse.up();
+      await page.waitForTimeout(400);
+      const after = await probe(page, "project", hqTile);
+      check(before !== null && after !== null && Math.hypot(after.x - before.x, after.y - before.y) > 20, `a drag on the canvas, off any chip, did not pan the map: ${JSON.stringify(before)} then ${JSON.stringify(after)}`);
+    }
+    // Draw calls at rest are what a team and a selection cost, and no more, after the path and the drags.
+    const rest1 = await mapAtRest(page);
+    must(rest1 !== null, "the map has no figures after the drags");
+    check(rest1.rested, "after the paths and the drags the map never came to rest");
+    check(rest1.drawCalls <= TEAM_DRAW_CALLS_MOST, `with a van and a tile selected the map takes ${rest1.drawCalls} draw calls, more than ${TEAM_DRAW_CALLS_MOST}`);
+    if (rest0.shadows === rest1.shadows) check(rest1.drawCalls === rest0.drawCalls, `after the paths and the drags the map takes ${rest1.drawCalls} draw calls at rest, not the ${rest0.drawCalls} it took before them`);
+    // The drop is kept: a reload brings the team back where it was dropped.
+    await page.reload();
+    await phaseIs(page, ["planning"]);
+    await endButton(page, FIRST_YEAR).waitFor({ timeout: 15000 });
+    check((await probe(page, "units"))[0]?.tile === near, `after a reload Dev team 1 is on tile ${(await probe(page, "units"))[0]?.tile}, not where the drag left it, ${near}`);
+    consoleClean(bad);
+    noLabEntry(urls);
+    return `a path of ${path === null ? 0 : path.length} tiles to tile ${far} and "${words}" (the button: "${buttonWords}"), "${tooFar?.words}" beyond the reach, a drag from the chip to tile ${near} walked the team (${unitBefore.movesLeft} to ${unitAfter?.movesLeft} moves, no order taken), Escape, a drop on its own tile and on the panel sent nothing, the camera still, ${rest1.drawCalls} draw calls at rest (${rest0.drawCalls} before)`;
+  } finally {
+    leftOpen.push(context);
+  }
+};
+
+/** Run 11, "sound": the cues asked for with the sound on, and none with it off. */
+const soundPart = async (browser) => {
+  const seed = careerSeed ?? SEEDS[0];
+  const menu = (page) => page.getByRole("button", { name: /^Sound (ON|OFF)$/ });
+  const popover = (page) => page.getByRole("dialog", { name: "Sound settings" });
+  /** "Mute all" in the menu: opens it, toggles, closes it again. Returns the button's words after. */
+  const toggleMute = async (page) => {
+    await menu(page).click();
+    await popover(page).getByRole("button", { name: "Mute all" }).click();
+    const words = ((await menu(page).innerText()) ?? "").trim();
+    await page.keyboard.press("Escape");
+    await popover(page).waitFor({ state: "detached", timeout: 5000 });
+    return words;
+  };
+  /** The orders of 1990 up to End: a home, a hire, a walk; the sounds asked for after each, by `on`. */
+  const ordersOf1990 = async (page, afterEach) => {
+    await chooseFromList(page);
+    await mapRunning(page);
+    await afterEach("the home", [HOME_CUE]);
+    const hqTile = await probe(page, "cityTile", await probe(page, "hq"));
+    await clickTile(page, hqTile);
+    await giveOrder(page, /^Hire a dev team here/);
+    await afterEach("the hire", [HOME_CUE, HIRE_CUE]);
+    const far = await probe(page, "farthest", 1);
+    must(far !== null, "Dev team 1 can walk nowhere from the headquarters");
+    await columnToTop(page);
+    await clickTile(page, far);
+    const walk = ordersPanel(page).getByRole("button", { name: /^Move Dev team 1 here/ });
+    await walk.waitFor({ timeout: 5000 });
+    await walk.click();
+    await page.waitForFunction((tile) => window.__mapCareer.units()[0]?.tile === tile, far, { timeout: 5000 });
+    await afterEach("the walk", [HOME_CUE, HIRE_CUE, WALK_CUE]);
+  };
+
+  // The sound on: what each order asks for, once, and what End and the year ask for.
+  let onLine;
+  {
+    const { context, page, bad, urls } = await freshPage(browser);
+    try {
+      await beginChoice(page, seed);
+      check(same(await soundsNow(page), []), `choosing a home asked for sounds: ${JSON.stringify(await soundsNow(page))}`);
+      check((await menu(page).innerText()).trim() === "Sound ON", `the header's sound button reads "${(await menu(page).innerText()).trim()}", not "Sound ON"`);
+      await ordersOf1990(page, async (what, names) => {
+        // Once the cue has come, a moment more: a cue asked for twice would show.
+        await heardInOrder(page, names);
+        await page.waitForTimeout(300);
+        const after = await soundsNow(page);
+        check(same(after, names), `after ${what} the sounds asked for are ${JSON.stringify(after)}, not ${JSON.stringify(names)}`);
+      });
+      // The header holds the sound menu with the company's name, at both desktop sizes.
+      const wide = headerHolds(await headerPlaced(page), "1280x800");
+      await page.setViewportSize(SMALL_DESKTOP);
+      await page.waitForTimeout(800);
+      const narrow = headerHolds(await headerPlaced(page), "1024x768");
+      await menu(page).click();
+      await popover(page).waitFor({ timeout: 5000 });
+      await page.waitForTimeout(300);
+      await shot(page, "map-career-sound-1024x768.png");
+      await page.keyboard.press("Escape");
+      await popover(page).waitFor({ state: "detached", timeout: 5000 });
+      await page.setViewportSize(DESKTOP);
+      await page.waitForTimeout(500);
+      await shot(page, "map-career-header-1280x800.png");
+      // End: a tick, then what the rivals' told moves and the year's close ask for, none of them twice.
+      const before = (await soundsNow(page)).length;
+      await endYear(page, FIRST_YEAR);
+      const heard = await heardInOrder(page, [HOME_CUE, HIRE_CUE, WALK_CUE, END_CUE]);
+      check(inOrder(heard, [HOME_CUE, HIRE_CUE, WALK_CUE, END_CUE]), `End did not ask for "${END_CUE}" after the orders: ${JSON.stringify(heard)}`);
+      check(!heard.includes("ui-denied"), `a refusal was asked for in a year of orders the rules accepted: ${JSON.stringify(heard)}`);
+      await page.waitForTimeout(1200);
+      const reading = await soundsNow(page);
+      await closeDialog(page, `Plan ${FIRST_YEAR + 1}`);
+      await endButton(page, FIRST_YEAR + 1).waitFor();
+      await page.waitForTimeout(1200);
+      const closed = await soundsNow(page);
+      check(same(reading, closed), `closing the report asked for more sounds: ${JSON.stringify(reading)} then ${JSON.stringify(closed)}`);
+      // Another year, left with its report open, and a reload: nothing of it is played again.
+      await endYear(page, FIRST_YEAR + 1);
+      await heardInOrder(page, [END_CUE, END_CUE]);
+      const counted = (await soundsNow(page)).filter((name) => name === END_CUE).length;
+      check(counted === 2, `two Ends asked for "${END_CUE}" ${counted} times`);
+      await page.waitForTimeout(1500);
+      await page.reload();
+      await phaseIs(page, ["planning"]);
+      await mapRunning(page);
+      await page.waitForTimeout(1500);
+      const resumed = await soundsNow(page);
+      check(same(resumed, []), `a reload with the report open asked for sounds: ${JSON.stringify(resumed)}`);
+      const reopened = (await dialog(page).count()) === 1;
+      consoleClean(bad);
+      noLabEntry(urls);
+      onLine = `on: ${JSON.stringify([HOME_CUE, HIRE_CUE, WALK_CUE])} for the home, the hire and the walk, "${END_CUE}" for End, ${before} sounds before End and ${closed.length} after the year, none twice, none on a reload (${reopened ? "the report open again" : "no report open"}); the header holds the menu and ${wide} (${narrow} at 1024x768)`;
+    } finally {
+      leftOpen.push(context);
+    }
+  }
+
+  // The sound off, from the header's menu: nothing is asked for, and the sound on again asks again.
+  let offLine;
+  {
+    const { context, page, bad, urls } = await freshPage(browser);
+    try {
+      await beginChoice(page, seed);
+      const off = await toggleMute(page);
+      check(off === "Sound OFF", `after "Mute all" the header's sound button reads "${off}", not "Sound OFF"`);
+      await ordersOf1990(page, async (what) => {
+        await page.waitForTimeout(300);
+        const heard = await soundsNow(page);
+        check(same(heard, []), `with the sound off, ${what} asked for ${JSON.stringify(heard)}`);
+      });
+      await endYear(page, FIRST_YEAR);
+      await page.waitForTimeout(1200);
+      check(same(await soundsNow(page), []), `with the sound off, a year asked for ${JSON.stringify(await soundsNow(page))}`);
+      await closeDialog(page, `Plan ${FIRST_YEAR + 1}`);
+      await endButton(page, FIRST_YEAR + 1).waitFor();
+      const on = await toggleMute(page);
+      check(on === "Sound ON", `after "Mute all" again the header's sound button reads "${on}", not "Sound ON"`);
+      await endButton(page, FIRST_YEAR + 1).click();
+      await strip(page).waitFor({ timeout: 5000 });
+      const again = await heardInOrder(page, [END_CUE]);
+      check(inOrder(again, [END_CUE]), `with the sound on again, End asked for ${JSON.stringify(again)}, not "${END_CUE}"`);
+      await skipButton(page).click();
+      await dialog(page).waitFor({ timeout: 15000 });
+      consoleClean(bad);
+      noLabEntry(urls);
+      offLine = `off: the same orders, a year and its report asked for nothing, and with the sound on again End asked for "${END_CUE}"`;
+    } finally {
+      leftOpen.push(context);
+    }
+  }
+  return `${onLine}; ${offLine}`;
+};
+
+/**
+ * In the page, from now on: every frame's `animating()` and the map's frames drawn, and the centre of every rival's
+ * chip. `moved` turns true when a rival's chip moves between two frames while the map animates (a chip follows its van).
+ */
+const startRecording = (page) =>
+  page.evaluate(() => {
+    const log = { running: true, frames: [], moved: false };
+    const rivalChips = () =>
+      [...document.querySelectorAll("[data-team-mark]")]
+        .filter((chip) => chip.dataset.teamSeat !== "0")
+        .map((chip) => {
+          const box = chip.getBoundingClientRect();
+          return [chip.dataset.teamMark, box.left + box.width / 2, box.top + box.height / 2];
+        });
+    let last = new Map();
+    const look = () => {
+      if (!log.running) return;
+      const probe = window.__mapCareer;
+      const chips = rivalChips();
+      const animating = probe?.animating() ?? false;
+      if (animating && chips.some(([key, x, y]) => last.has(key) && Math.hypot(x - last.get(key)[0], y - last.get(key)[1]) > 1)) log.moved = true;
+      last = new Map(chips.map(([key, x, y]) => [key, [x, y]]));
+      log.frames.push({ t: performance.now(), animating, drawn: probe?.stats()?.framesDrawn ?? null, chips });
+      requestAnimationFrame(look);
+    };
+    window.__motionLog = log;
+    requestAnimationFrame(look);
+  });
+const stopRecording = (page) =>
+  page.evaluate(() => {
+    const log = window.__motionLog;
+    log.running = false;
+    return log.frames;
+  });
+/**
+ * What a recording says: how long each stretch of frames in which the map animated lasted, whether it was still at the
+ * last frame, and each rival's chip that was away from where it ended, and moved, while it did.
+ */
+const readRecording = (frames) => {
+  const stretches = [];
+  let open = null;
+  for (const frame of frames) {
+    if (frame.animating) {
+      open = open ?? { start: frame.t, end: frame.t };
+      open.end = frame.t;
+    } else if (open !== null) {
+      stretches.push(open);
+      open = null;
+    }
+  }
+  const stillAtTheEnd = open !== null;
+  if (open !== null) stretches.push(open);
+  const last = frames[frames.length - 1];
+  const finalAt = new Map((last?.chips ?? []).map(([key, x, y]) => [key, [x, y]]));
+  const duringMotion = new Map();
+  for (const frame of frames) {
+    if (!frame.animating) continue;
+    for (const [key, x, y] of frame.chips) {
+      const list = duringMotion.get(key) ?? [];
+      list.push([x, y]);
+      duringMotion.set(key, list);
+    }
+  }
+  const glides = [];
+  for (const [key, positions] of duringMotion) {
+    const end = finalAt.get(key);
+    if (end === undefined) continue;
+    let spread = 0;
+    let away = 0;
+    for (const [x, y] of positions) {
+      away = Math.max(away, Math.hypot(x - end[0], y - end[1]));
+      for (const [x2, y2] of positions) spread = Math.max(spread, Math.hypot(x - x2, y - y2));
+    }
+    if (spread > MOVED_PX && away > MOVED_PX) glides.push({ key, spread: Math.round(spread), away: Math.round(away), frames: positions.length });
+  }
+  return { longest: Math.round(Math.max(0, ...stretches.map((each) => each.end - each.start))), count: stretches.length, stillAtTheEnd, glides, frames: frames.length };
+};
+/**
+ * "End", the strip, and the rivals' moves left to play at their own pace until the report opens: the frames recorded
+ * from before End, and whether a picture was taken as a chip moved (`shotName`).
+ */
+const playPacedYear = async (page, year, shotName = null) => {
+  await startRecording(page);
+  await endButton(page, year).click();
+  await strip(page).waitFor({ timeout: 5000 });
+  let shotTaken = false;
+  const until = Date.now() + 30000;
+  while ((await dialog(page).count()) === 0 && Date.now() < until) {
+    if (!shotTaken && shotName !== null && (await page.evaluate(() => window.__motionLog.moved))) {
+      shotTaken = true;
+      await shot(page, shotName);
+    }
+    await sleep(10);
+  }
+  must((await dialog(page).count()) === 1, `the year ${year}'s report did not open within 30 s of End`);
+  return { frames: await stopRecording(page), shotTaken };
+};
+/**
+ * In the page: clicks "Skip" in the very frame in which a rival's chip is seen to move while the map animates, and
+ * keeps the next few frames. `window.__skipOnMotion` holds what it saw.
+ */
+const skipWhenMoving = (page) =>
+  page.evaluate(() => {
+    const seen = { clicked: false, animatingAfter: null, after: [], stop: false };
+    window.__skipOnMotion = seen;
+    const rivalChips = () =>
+      new Map(
+        [...document.querySelectorAll("[data-team-mark]")]
+          .filter((chip) => chip.dataset.teamSeat !== "0")
+          .map((chip) => {
+            const box = chip.getBoundingClientRect();
+            return [chip.dataset.teamMark, [box.left + box.width / 2, box.top + box.height / 2]];
+          }),
+      );
+    let last = new Map();
+    const look = () => {
+      if (seen.stop) return;
+      const probe = window.__mapCareer;
+      const chips = rivalChips();
+      if (seen.clicked) {
+        seen.after.push({ animating: probe.animating(), chips: [...chips] });
+        if (seen.after.length < 8) requestAnimationFrame(look);
+        return;
+      }
+      const skip = [...document.querySelectorAll('section[aria-label="Your rivals move"] button')].find((button) => button.textContent.trim() === "Skip");
+      const moving = probe.animating() && [...chips].some(([key, [x, y]]) => last.has(key) && Math.hypot(x - last.get(key)[0], y - last.get(key)[1]) > 1);
+      last = chips;
+      if (skip !== undefined && moving) {
+        skip.click();
+        seen.clicked = true;
+        seen.animatingAfter = probe.animating();
+      }
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+/** Every rival's chip now: its key and centre. */
+const rivalChipsNow = (page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll("[data-team-mark]")]
+      .filter((chip) => chip.dataset.teamSeat !== "0")
+      .map((chip) => {
+        const box = chip.getBoundingClientRect();
+        return [chip.dataset.teamMark, box.left + box.width / 2, box.top + box.height / 2];
+      }),
+  );
+/** Whether two readings of the rivals' chips hold the same chips, each within a pixel and a half of the other's place. */
+const chipsEqual = (a, b) => a.length === b.length && a.every(([key, x, y]) => b.some(([key2, x2, y2]) => key2 === key && Math.hypot(x - x2, y - y2) <= 1.5));
+
+/** "End", the strip's "Continue" (reduced motion shows every move at once), the report closed, the next End shown. */
+const playStillYear = async (page, year) => {
+  await endButton(page, year).click();
+  await strip(page).waitFor({ timeout: 5000 });
+  await strip(page).getByRole("button", { name: "Continue", exact: true }).click();
+  await dialog(page).waitFor({ timeout: 15000 });
+  await closeDialog(page, `Plan ${year + 1}`);
+  await endButton(page, year + 1).waitFor();
+};
+/**
+ * A career on `seed` to the planning of `year`: its first home, a dev team hired at the headquarters, every year before
+ * `year` played by `play(page, year)`, which closes the report. `reduced` is a browser that asks for reduced motion.
+ */
+const careerToYear = async (browser, seed, year, { reduced = false, play }) => {
+  const made = await freshPage(browser, reduced ? { device: { viewport: DESKTOP, reducedMotion: "reduce" } } : {});
+  const { page } = made;
+  await beginChoice(page, seed);
+  await chooseFromList(page);
+  await mapRunning(page);
+  const hqTile = await probe(page, "cityTile", await probe(page, "hq"));
+  await clickTile(page, hqTile);
+  await giveOrder(page, /^Hire a dev team here/);
+  for (let each = FIRST_YEAR; each < year; each++) await play(page, each);
+  return { ...made, hqTile };
+};
+
+/** Run 11, "motion": a rival's van glides in a year's close, the map rests after it, and Skip and reduced motion end it. */
+const motionPart = async (browser) => {
+  // 1. A year in which a rival's van glides: every year played at its own pace, its frames recorded.
+  let found = null;
+  const gaveWay = [];
+  for (const seed of GLIDE_SEEDS) {
+    const { context, page, bad, urls } = await freshPage(browser);
+    try {
+      await beginChoice(page, seed);
+      await chooseFromList(page);
+      await mapRunning(page);
+      const hqTile = await probe(page, "cityTile", await probe(page, "hq"));
+      await clickTile(page, hqTile);
+      await giveOrder(page, /^Hire a dev team here/);
+      for (let year = FIRST_YEAR; year < FIRST_YEAR + GLIDE_YEARS_MOST && found === null; year++) {
+        const played = await playPacedYear(page, year, "map-career-glide-1280x800.png");
+        const read = readRecording(played.frames);
+        check(!read.stillAtTheEnd, `seed ${seed}, ${year}: the map was still animating when the report opened`);
+        check(read.longest <= BEAT_MS, `seed ${seed}, ${year}: a motion lasted ${read.longest} ms, more than one move's ${BEAT_MS}`);
+        if (read.glides.length === 0) {
+          await closeDialog(page, `Plan ${year + 1}`);
+          await endButton(page, year + 1).waitFor();
+          continue;
+        }
+        // The year a rival's van glided: its report is open, and the map must be at rest after the motion's last frame.
+        const text = await reportText(page);
+        const units = await probe(page, "units");
+        check((await probe(page, "animating")) === false, `seed ${seed}, ${year}: the map is animating with the report open`);
+        const rest = await mapAtRest(page);
+        must(rest !== null, `seed ${seed}, ${year}: the map has no figures after the glide`);
+        check(rest.rested, `seed ${seed}, ${year}: after the rival's van glided the map drew a frame in every second of the 15 s that followed`);
+        await closeDialog(page, `Plan ${year + 1}`);
+        await endButton(page, year + 1).waitFor();
+        await clickTile(page, hqTile);
+        const withVan = await mapAtRest(page);
+        must(withVan !== null, `seed ${seed}, ${year}: the map has no figures with the headquarters selected`);
+        check(withVan.rested, `seed ${seed}, ${year}: with the headquarters selected the map never came to rest`);
+        check(withVan.drawCalls <= TEAM_DRAW_CALLS_MOST, `seed ${seed}, ${year}: with vans and a tile selected the map takes ${withVan.drawCalls} draw calls, more than ${TEAM_DRAW_CALLS_MOST}`);
+        // A rival's chip, hovered: whose team it is, and no more (no cash, no walk).
+        const [rivalChip] = await rivalChipsNow(page);
+        if (rivalChip === undefined) check(false, `seed ${seed}, ${year}: no rival's chip is on the map to hover after its van glided`);
+        else {
+          await page.mouse.move(rivalChip[1], rivalChip[2], { steps: 3 });
+          const chipCard = await cardWhen(page, (card) => card !== null && /'s dev team$/.test(card.title));
+          check(chipCard !== null && /'s dev team$/.test(chipCard.title) && chipCard.lines.length === 0, `hovering a rival's chip the card is ${JSON.stringify(chipCard)}, not "<company>'s dev team" and no more`);
+          check((await probe(page, "walkPath")) === null, "a path is drawn over a rival's chip");
+          await pointerOff(page);
+        }
+        const times = await probe(page, "rivalTimes");
+        const slow = times.filter((ms) => ms >= RIVAL_MS);
+        check(times.length >= 3 * (year - FIRST_YEAR + 1), `seed ${seed}: ${times.length} rival turns timed in ${year - FIRST_YEAR + 1} years`);
+        check(slow.length === 0, `${slow.length} of ${times.length} rival turns took ${RIVAL_MS} ms or more with the moves on show: ${slow.map((ms) => Math.round(ms)).join(", ")}`);
+        check((await probe(page, "where")) === "worker", `the rivals played on ${await probe(page, "where")}, not in the worker`);
+        rivalTimings.push(...times);
+        found = { seed, year, text, units, read, withVan, longestTurn: Math.round(Math.max(...times)), shotTaken: played.shotTaken };
+      }
+      consoleClean(bad);
+      noLabEntry(urls);
+    } finally {
+      leftOpen.push(context);
+    }
+    if (found === null) gaveWay.push(`seed ${seed}`);
+    else break;
+  }
+  must(found !== null, `no year in ${GLIDE_YEARS_MOST} on seeds ${GLIDE_SEEDS.join(" and ")} showed a rival's van gliding (${gaveWay.join(", ")})`);
+  const { seed, year } = found;
+  const glide = found.read.glides[0];
+  check(glide.frames >= 2, `the rival's chip was seen moving in ${glide.frames} frames only`);
+
+  // 2. The same year again, "Skip" pressed in the frame a rival's van is seen on its way: the van is where it was going at once.
+  let skipLine;
+  {
+    const { context, page, bad } = await careerToYear(browser, seed, year, { play: playYear });
+    try {
+      await skipWhenMoving(page);
+      await endButton(page, year).click();
+      await dialog(page).waitFor({ timeout: 30000 });
+      const seen = await page.evaluate(() => {
+        window.__skipOnMotion.stop = true;
+        return window.__skipOnMotion;
+      });
+      check(seen.clicked, `playing ${year} again on seed ${seed}, no rival's van was seen on its way, and Skip was not pressed`);
+      check(seen.animatingAfter === false, `animating() is ${seen.animatingAfter} in the moment after Skip: the motion goes on`);
+      check(seen.after.length > 0 && seen.after.every((frame) => !frame.animating), `the map animates in the frames after Skip: ${JSON.stringify(seen.after.map((frame) => frame.animating))}`);
+      const rest = await mapAtRest(page);
+      must(rest !== null, "the map has no figures after Skip");
+      check(rest.rested, "after Skip the map drew a frame in every second of the 15 s that followed");
+      const final = await rivalChipsNow(page);
+      const last = seen.after[seen.after.length - 1];
+      check(last !== undefined && chipsEqual(last.chips.map(([key, [x, y]]) => [key, x, y]), final), `the rivals' chips a few frames after Skip, ${JSON.stringify(last?.chips)}, are not where they are at rest, ${JSON.stringify(final)}`);
+      check((await reportText(page)) === found.text, `the report of ${year} differs when Skip ends the year: the state is not the same`);
+      check(same(await probe(page, "units"), found.units), `Dev team 1 after ${year} is ${JSON.stringify(await probe(page, "units"))} with Skip, ${JSON.stringify(found.units)} without`);
+      check((await probe(page, "animating")) === false, "the map is animating with the report open after Skip");
+      consoleClean(bad);
+      skipLine = `Skip in the frame the van was seen moving ended it at once, the chips where they stop, the report and the team as without`;
+    } finally {
+      leftOpen.push(context);
+    }
+  }
+
+  // 3. Reduced motion: every move shown at once, "Continue", no motion, and the year the same.
+  let stillLine;
+  {
+    const { context, page, bad } = await careerToYear(browser, seed, year, { reduced: true, play: playStillYear });
+    try {
+      await startRecording(page);
+      await endButton(page, year).click();
+      await strip(page).waitFor({ timeout: 5000 });
+      check((await skipButton(page).count()) === 0, "under reduced motion the strip offers Skip");
+      await strip(page).getByRole("button", { name: "Continue", exact: true }).click();
+      await dialog(page).waitFor({ timeout: 15000 });
+      await page.waitForTimeout(500);
+      const frames = await stopRecording(page);
+      const read = readRecording(frames);
+      check(frames.length > 0 && frames.every((frame) => !frame.animating), `under reduced motion the map animated: ${read.count} stretches, the longest ${read.longest} ms`);
+      check(read.glides.length === 0, `under reduced motion a rival's chip moved: ${JSON.stringify(read.glides)}`);
+      check((await reportText(page)) === found.text, `the report of ${year} differs under reduced motion: the state is not the same`);
+      check(same(await probe(page, "units"), found.units), `Dev team 1 after ${year} is ${JSON.stringify(await probe(page, "units"))} under reduced motion, ${JSON.stringify(found.units)} without`);
+      const rest = await mapAtRest(page);
+      must(rest !== null, "the map has no figures under reduced motion");
+      check(rest.rested, "under reduced motion the map drew a frame in every second of the 15 s after the year");
+      consoleClean(bad);
+      stillLine = `reduced motion: "Continue", no motion in ${frames.length} frames, the same report and team`;
+    } finally {
+      leftOpen.push(context);
+    }
+  }
+  return `seed ${seed}, ${year}: a rival's van glided (its chip moved ${glide.spread} px over ${glide.frames} frames, the longest motion ${found.read.longest} ms of ${BEAT_MS}), then the map rested with ${found.withVan.drawCalls} draw calls with a van and a tile selected, the rivals' longest turn ${found.longestTurn} ms${found.shotTaken ? ", a picture taken as it moved" : ""}; ${skipLine}; ${stillLine}`;
+};
+
+/** 11. Hover, path, sound, motion and drag. */
+const interactivityRun = async (browser) => {
+  const lines = [];
+  for (const [name, run] of [
+    ["hover", hoverPart],
+    ["path", pathPart],
+    ["sound", soundPart],
+    ["motion", motionPart],
+  ]) {
+    if (onlyParts !== null && !onlyParts.has(name)) continue;
+    lines.push(await part(name, () => run(browser)));
+    for (const context of leftOpen.splice(0)) await context.close().catch(() => undefined);
+  }
+  return lines.join("; ");
+};
+
+// ---------------------------------------------------------------------------------------------------------------
 
 const RUNS = [
   [1, "The first screen", firstScreenRun],
@@ -2093,6 +3241,7 @@ const RUNS = [
   [8, "Dev teams", teamsRun],
   [9, "Dev teams take ground", groundRun],
   [10, "Buyouts", buyoutRun],
+  [11, "Hover, path, sound, motion and drag", interactivityRun],
 ];
 
 const main = async () => {
