@@ -302,7 +302,8 @@ hire is allowed, and a year plays as it did before teams.
     rivals may hire teams from its current year. The years it recorded hold no team, and replay as they were. A save
     of any other version is refused, as before. A team in a save must belong to one of the game's companies, have a
     whole number of 1 or more that no other team of its company has, stand on a tile of the map that is not water, and
-    have a whole number of moves left, 0 or more; a save that breaks any of these is refused. (decision 10, 4 Dec 2026)
+    have a whole number of moves left, 0 or more, and the list is in order, by company, then number; a save that breaks
+    any of these is refused. (decision 10, 4 Dec 2026)
 40. **The teams in the log.** A year's map log has a `units` block (each company's team work, upkeep and hire price)
     only in a year in which a company held a team as the year closed, or hired one during it. The log of a year with
     no team is as it was before teams. (decision 10, 4 Dec 2026)
@@ -512,8 +513,8 @@ seven pilots, the last of them the buy pilot, which is played only with buyouts 
    the wins by the type of the home city (a 1990 company's win only; the Incumbent's home is always a consumer metro
    and is left out). The career's two blocks on what the final year and reading the timeline are worth are not printed:
    the map career has no such pilots.
-2. **The never-expands pilot's batch.** The baseline's plan and its dev teams, with no orders (rulings 29 and 38). It
-   is the sixth target.
+2. **The never-expands pilot's batch.** The baseline's plan and its dev teams, with no office and no scout: its only
+   orders are its dev teams' hires (rulings 29 and 38). It is the sixth target.
 3. **The never-hires pilot's batch.** The baseline bot holding no dev team (ruling 38). It is the seventh target.
 4. **The loophole pilots' batches:** expands whenever it can, campaigns with every order, poaches every year, hires dev
    teams whenever it can (as many as its cap allows, with no runway asked and no team ever disbanded), and, last, buys
@@ -706,6 +707,43 @@ set back to its start:
 ```
 set=map.units.cap.max=0 set=map.market.newUsersScale=1 set=map.offices.openSalaryYears=1 set=map.campaign.salaryYears=0.5 set=map.cpu.personalities.incumbent.maxBranches=13 set=map.cpu.personalities.incumbent.expandWeight=1 set=map.cpu.personalities.bootstrapper.maxBranches=3 set=map.cpu.personalities.bootstrapper.expandWeight=0.6 set=map.baseline.teamRunway=1.5
 ```
+
+### Where the build stopped (5 Dec 2026)
+
+The owner stopped the build after Part B (buyouts) and Task 15 of Part C (the deferred defects). Built, joined and
+checked: teams take ground, buyouts and their screens, browser runs 1 to 10, and Task 15's eleven fixes and pins. Not
+done: the rest of Task 16's readings and its profile of the simulator, Task 17's one whole-branch review, Task 18's
+tuning and Task 19's final batches. So the numbers in `MAP_CAREER.map` are still the provisional ones, "The five
+batches" and "What the balance rests on" below stay empty, and nothing in this build has had a second reader.
+
+Two readings were finished before the stop: seed 1, 1,000 careers, the baseline bot's batch (`pilots=0`), with the
+shipped numbers and with Part A switched off (`set=map.reach.teamPresence=0 set=map.cpu.teamGround=0`).
+
+| Reading | Shipped | Part A off |
+|---|---|---|
+| Baseline bot wins (band 15 to 35%) | 32.3% | 26.4% |
+| Its career ends early (band 10 to 30%) | 26.7% | 30.3% (fails) |
+| It goes public (band 40 to 80%) | 81.8% (fails) | 77.9% |
+| The leader of 2010 wins (under 60%) | 52.9% | 51.1% |
+| Highest style's wins (under 40%) | 31.0% (Bootstrapper) | 31.7% (Bootstrapper) |
+| Buyout bids per career | 0.09 | 0.12 |
+| Buyouts closed per career | 0.06 | 0.08 |
+| Careers with a buyout | 5.0% | 7.0% |
+| Median year of a buyout; bought by the Incumbent | 2001; 100% | 2002; 100% |
+| The batch took | 586 s | 527 s |
+
+What the readings say. Ground for dev teams is worth about six points of wins to the baseline bot, takes about four
+points off its early ends and puts about four on its listings, which is what pushes "goes public" over 80%. Buyouts
+are rare and are the Incumbent's alone: a bid is about one career in eleven. On 100 careers the buy-out pilot won as
+often as the baseline bot (31.0% to 31.0%) and was not flagged, and the never-hires pilot read about 0.9 of the bot
+(band 0.4 to 0.8). The speed margin is thin: the baseline bot's 1,000 careers took 586 s (limit 600 s), and 637 s in
+another hour; an A/B of the buyout work against the commit before it showed about +1%, so the drift came with Part A
+and the machine, not with buyouts.
+
+What comes next, in the plan's order (`docs/superpowers/plans/2026-12-05-map-career-ground-and-buyouts.md`, Tasks
+16 to 19): profile the simulator and recover the seconds; the one review and its fix wave; then tune, starting with
+`map.reach.teamPresence` (shipped 0.5) against the seventh target and `map.market.newUsersScale` against the
+listings band; then the five strict batches and the 5,000 careers.
 
 ### The five batches
 

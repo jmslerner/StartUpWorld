@@ -20,6 +20,12 @@ change. **Three switches,** each a number that is off in `MAP_DESIGN` and on in 
 design's numbers plays as before, and with the three set to 0 `npm run sim:map -- games=100` prints the baseline
 saved in Task 0, line for line. **Save:** version 4 (`MapState.lastValuation`); versions 3 and 1 are migrated.
 
+**Status (5 Dec 2026): the owner stopped the build here.** Tasks 0 to 15 are built, joined on `map-career` and
+checked (Part A, Part B and Task 15's fixes). Tasks 16 to 19 are not: of Task 16 only two readings were finished (see
+the rules document's tuning log, "Where the build stopped"), there was no profile, no whole-branch review, no tuning
+and no final batches. The shipped numbers are the provisional ones, and two targets read outside their bands:
+"goes public" about 82% and the never-hires pilot about 0.9 of the bot.
+
 **Tech Stack:** TypeScript 5.9 (strict, `erasableSyntaxOnly`, `verbatimModuleSyntax`), React 19, zustand's vanilla
 store, three 0.187.0 without react-three-fiber (through the map world only), Vitest 4 in node, Vite 7, ESLint with
 `--max-warnings=0`, Playwright's pre-installed Chromium. No new dependency.
