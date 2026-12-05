@@ -1,4 +1,4 @@
-import { count, money, signed } from "../format";
+import { count, money, moneyExact, signed } from "../format";
 import { LABEL, TONE } from "../styles";
 import type { MapYearView } from "./mapYear";
 
@@ -53,8 +53,8 @@ export const MapYearLines = ({ view }: MapYearLinesProps) => (
       <Figure label="Rent" value={money(-view.rent)} />
       {view.compute > 0 && <Figure label="Compute" value={money(-view.compute)} />}
       {view.orders > 0 && <Figure label="Offices and campaigns" value={money(-view.orders)} />}
-      {view.teams.hired > 0 && <Figure label="Dev teams hired" value={money(-view.teams.hired)} />}
-      {view.teams.upkeep > 0 && <Figure label="Dev team upkeep" value={money(-view.teams.upkeep)} />}
+      {view.teams.hired > 0 && <Figure label="Dev teams hired" value={moneyExact(-view.teams.hired)} />}
+      {view.teams.upkeep > 0 && <Figure label="Dev team upkeep" value={moneyExact(-view.teams.upkeep)} />}
       {view.privateHires > 0 && <Figure label="Hired from your cities' own candidates" value={count(view.privateHires)} />}
     </div>
     {view.teams.work !== null && <p className="mt-1 text-mist">{view.teams.work}</p>}

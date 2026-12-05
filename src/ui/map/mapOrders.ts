@@ -30,7 +30,7 @@ import {
 import type { MapAction, MapCareerState, MapCompanyView, MapEvent, TileIndex, YearBook } from "../../map";
 import { branchRent } from "../../map";
 import { PLAYER_ID } from "../../state/player";
-import { money, percent } from "../format";
+import { money, moneyExact, percent } from "../format";
 import { groundName, seenCityOn } from "./mapCity";
 
 export interface OrderOption {
@@ -185,8 +185,8 @@ const teamsView = (
           `hire:${city.id}`,
           { kind: "hireUnit", unitKind: "devTeam", cityId: city.id },
           "Hire a dev team here",
-          `${money(price)} now, then ${money(upkeep)} a year. A team here works at × ${talentAt(map, tile, config)}.`,
-          `Hire a dev team in ${city.name} for ${money(price)}? It costs ${money(upkeep)} a year to keep. ${UNDONE}`,
+          `${moneyExact(price)} now, then ${moneyExact(upkeep)} a year. A team here works at × ${talentAt(map, tile, config)}.`,
+          `Hire a dev team in ${city.name} for ${moneyExact(price)}? It costs ${moneyExact(upkeep)} a year to keep. ${UNDONE}`,
         ),
       );
     }
@@ -214,14 +214,14 @@ const teamsView = (
           { kind: "disbandUnit", unit: unit.number },
           `Disband Dev team ${unit.number}`,
           "Free. Its upkeep stops.",
-          `Disband Dev team ${unit.number}? Its upkeep stops, and a new team costs ${money(price)}. ${UNDONE}`,
+          `Disband Dev team ${unit.number}? Its upkeep stops, and a new team costs ${moneyExact(price)}. ${UNDONE}`,
         ),
       );
     }
   }
 
   return {
-    summary: `${own.length} of ${cap} dev ${cap === 1 ? "team" : "teams"} · ${money(own.length * upkeep)} a year`,
+    summary: `${own.length} of ${cap} dev ${cap === 1 ? "team" : "teams"} · ${moneyExact(own.length * upkeep)} a year`,
     rows,
     here,
   };
