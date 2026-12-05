@@ -13,7 +13,7 @@ import { MAP_WORDS } from "../../world/map/mapWords";
 import type { MapSceneSource, MapViewState } from "../../world/map/mountMapWorld";
 import type { InteractableHit } from "../../world/types/handle";
 import type { InteractableTarget } from "../../world/types/interaction";
-import type { MapCity, MapScene, MapWorldHandle } from "../../world/types/map";
+import type { MapChange, MapCity, MapScene, MapWorldHandle } from "../../world/types/map";
 import { hasFinePointer, prefersReducedMotion } from "../../world/ui/environment";
 import { WorldBoundary } from "../../world/ui/WorldShell";
 import { careerHiringView } from "../careerHiring";
@@ -39,6 +39,7 @@ import { BUTTON, BUTTON_ON, HINT, PRIMARY, TONE } from "../styles";
 import { useDialog } from "../useDialog";
 import { eventView, reportView, resourceView, rivalsView } from "../viewModel";
 import { wordsFor } from "../words";
+import { changeForBeat, oneShot } from "./beatChange";
 import { CityPanel } from "./CityPanel";
 import { HomeChoicePanel } from "./HomeChoicePanel";
 import { homeChoiceView } from "./homeChoice";
@@ -80,19 +81,22 @@ type Tab = "plan" | "city" | "rivals";
 
 /** The screen's one source of maps: the latest scene it was shown, told to the map world as it changes. */
 interface ShownScene extends MapSceneSource {
-  show(scene: MapScene): void;
+  /** `change`, what moved from the scene before, is held for the world to take once with the scene. */
+  show(scene: MapScene, change?: MapChange): void;
   /** The scene shown, or null before the first. */
   peek(): MapScene | null;
 }
 
 const shownScene = (): ShownScene => {
   let scene: MapScene | null = null;
+  const pending = oneShot<MapChange>();
   const listeners = new Set<() => void>();
   return {
     get: () => {
       if (scene === null) throw new Error("The map career's screen has no map to show yet.");
       return scene;
     },
+    change: pending.take,
     peek: () => scene,
     subscribe: (listener) => {
       listeners.add(listener);
@@ -100,9 +104,10 @@ const shownScene = (): ShownScene => {
         listeners.delete(listener);
       };
     },
-    show: (next) => {
+    show: (next, change) => {
       if (next === scene) return;
       scene = next;
+      pending.put(change);
       for (const listener of [...listeners]) listener();
     },
   };
@@ -290,9 +295,15 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
     () => (shown === null || seed === null ? null : mapSceneFor({ state: shown, seed, career, reach: focus.reach })),
     [shown, seed, career, focus.reach],
   );
+  // How many of the rivals' moves were on show with the scene last handed to the map; null when it was no move's. A paced
+  // move that comes right after it is handed over with what moved, so the map shows it moving.
+  const lastBeat = useRef<number | null>(null);
   useLayoutEffect(() => {
-    if (scene !== null) source.show(scene);
-  }, [source, scene]);
+    if (scene === null) return;
+    const change = changeForBeat({ pace: play, visible, last: lastBeat.current, before: source.peek(), after: scene, beats });
+    lastBeat.current = play === null ? null : visible;
+    source.show(scene, change);
+  }, [source, scene, play, visible, beats]);
   const onState = useCallback((next: MapViewState) => {
     const before = viewRef.current.handle;
     viewRef.current = next;
@@ -496,7 +507,11 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
     if (store.getState().phase !== "rivals") return;
     setPlay({ from, draft: ending, shown: 1, mode: prefersReducedMotion() ? "still" : "paced" });
   }, [store, play, asked]);
-  const onSkip = useCallback(() => setPlay((now) => (now === null ? null : { ...now, mode: "skipped" })), []);
+  const onSkip = useCallback(() => {
+    // What is moving on the map ends where it was going.
+    viewRef.current.handle?.snap?.();
+    setPlay((now) => (now === null ? null : { ...now, mode: "skipped" }));
+  }, []);
   // Reduced motion: every move was on show at once, and stays until the player has read them.
   const onContinue = useCallback(() => {
     if (store.getState().phase !== "rivals") setPlay(null);

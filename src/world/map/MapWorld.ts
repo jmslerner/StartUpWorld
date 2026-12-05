@@ -17,6 +17,8 @@ import { SystemRunner } from "../core/SystemRunner";
 import { Interaction } from "../interaction/Interaction";
 import type {
   InteractableTarget,
+  MapChange,
+  MapMotion,
   MapScene,
   MapScreenMarks,
   MapWorldHandle,
@@ -74,6 +76,7 @@ class MapWorld {
     this.gpu = new GpuLifetime(canvas, quality);
     const { renderer } = this.gpu;
     const { scene, map } = this;
+    map.setReducedMotion(reducedMotion);
 
     this.rig = new CameraRig({ reducedMotion, zoomMax: MAP_ZOOM_MAX });
     this.lighting = new Lighting({ scene, quality, reducedMotion });
@@ -116,7 +119,9 @@ class MapWorld {
     this.loop.applySize(canvas.clientWidth || canvas.width, canvas.clientHeight || canvas.height);
 
     this.handle = {
-      setMap: (next) => this.setMap(next),
+      setMap: (next, change) => this.setMap(next, change),
+      snap: () => this.snap(),
+      motion: () => this.motion(),
       resize: (width, height) => this.resize(width, height),
       setSelected: (target) => this.setSelected(target),
       project: (target) => this.project(target),
@@ -138,9 +143,9 @@ class MapWorld {
 
   // ── MapWorldHandle ────────────────────────────────────────────────────────
 
-  private setMap(scene: MapScene): void {
+  private setMap(scene: MapScene, change?: MapChange): void {
     if (this.disposed) return;
-    this.map.show(scene);
+    this.map.show(scene, change);
     const layout = this.map.layout();
     if (layout !== null && layout !== this.framed) {
       // Another map: framed whole, at once. Bounds first, so the framing's target is clamped against them; the
@@ -156,6 +161,17 @@ class MapWorld {
     // seed's map of the same size): asked again on the next frame, so its word and ring are the new map's.
     this.interaction.refreshHover();
     this.loop.wake();
+  }
+
+  /** Whatever moves ends at once, and the map is drawn at rest. */
+  private snap(): void {
+    if (this.disposed) return;
+    this.map.snap();
+    this.loop.wake();
+  }
+
+  private motion(): MapMotion {
+    return this.disposed ? { active: false, shifts: null } : { active: this.map.busy(), shifts: this.map.vanShifts() };
   }
 
   private resize(width: number, height: number): void {

@@ -4,6 +4,7 @@ import type { Vec3Like } from "../../world/types/geometry";
 import type { MapScene, MapWorldHandle } from "../../world/types/map";
 import { chipOf, type ChipHover } from "./hoverStore";
 import { MARK_FONT_PX, placeTeamMarks, teamAnchors, teamMarks, type PlacedTeamMark, type TeamMark, type TeamName } from "./teamMarks";
+import { shiftAnchors } from "./teamShift";
 
 interface MapTeamMarksProps {
   /** The live map world; null while there is none, and then no mark shows. */
@@ -70,7 +71,12 @@ export const MapTeamMarks = ({ handle, scene, own, boxRef, onPick, onChip, grab 
       const boxAt = box.getBoundingClientRect();
       const next: Placed = {
         frame: { left: at.left - boxAt.left, top: at.top - boxAt.top, width: at.width, height: at.height },
-        marks: placeTeamMarks({ marks, points: anchors.map((anchor) => handle.projectPoint(anchor)), cell: { width: at.width, height: at.height } }),
+        // A van on its way is where it is drawn, not at the end of its walk: its chip goes with it.
+        marks: placeTeamMarks({
+          marks,
+          points: shiftAnchors(anchors, handle.motion?.().shifts ?? null).map((anchor) => handle.projectPoint(anchor)),
+          cell: { width: at.width, height: at.height },
+        }),
       };
       const key = JSON.stringify(next);
       if (key === last) return;

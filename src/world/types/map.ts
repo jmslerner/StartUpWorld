@@ -4,7 +4,7 @@
  * through. Types only, taken from the world's other type files. Re-exported by ../types.
  */
 
-import type { Vec3Like } from "./geometry";
+import type { Vec2, Vec3Like } from "./geometry";
 import type { ScreenPoint } from "./handle";
 import type { InteractableTarget } from "./interaction";
 import type { MarketSeatState } from "./market";
@@ -72,6 +72,36 @@ export interface MapScene {
   readonly companies: readonly MapCompany[];
 }
 
+/** A walk the player watched, both ends in its view: a rival's van glides from one tile to the other. */
+export interface MapGlide {
+  readonly seat: number;
+  readonly from: number;
+  readonly to: number;
+}
+
+/** A city's tile to mark for a moment: a rival opened an office in a city the player has seen, or ran a campaign there. */
+export interface MapPulse {
+  readonly tile: number;
+  readonly kind: "office" | "campaign";
+}
+
+/**
+ * What the map may show moving from one scene to the next, built outside the world from what the player's view shows
+ * (src/scene/mapChange.ts). It is plain data and never stored: the scene alone is the truth, drawn in full first.
+ */
+export interface MapChange {
+  readonly glides: readonly MapGlide[];
+  readonly pulses: readonly MapPulse[];
+}
+
+/** What is moving on the map now. */
+export interface MapMotion {
+  /** Something is on the move: the world draws every frame until it ends. */
+  readonly active: boolean;
+  /** Per van, in the scene's order, how far its drawn place is from its mark's, on the ground; null while no van is away. */
+  readonly shifts: readonly Vec2[] | null;
+}
+
 /** Where each city shown is drawn on the canvas, for the labels over them: the point over its piece, in CSS px. */
 export interface MapScreenMarks {
   readonly cities: readonly { readonly id: number; readonly at: ScreenPoint }[];
@@ -95,8 +125,16 @@ export interface MapWorldStats {
 
 /** The map's own world, as the view drives it. */
 export interface MapWorldHandle {
-  /** Draw this map. The same object again changes nothing; another run or size is framed whole, at once. */
-  setMap(scene: MapScene): void;
+  /**
+   * Draw this map. The same object again changes nothing; another run or size is framed whole, at once. With a change,
+   * of the map shown to this one, the pieces it names move to their places in a fraction of a second; without, or under
+   * reduced motion, the map is drawn as it stands.
+   */
+  setMap(scene: MapScene, change?: MapChange): void;
+  /** End whatever is moving at once: the map as the last scene gave it, drawn at rest. */
+  snap?(): void;
+  /** What is moving now. */
+  motion?(): MapMotion;
   /** Canvas CSS size changed. */
   resize(width: number, height: number): void;
   /** Highlight a target as selected (null clears). */

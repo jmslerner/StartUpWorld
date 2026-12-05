@@ -12,7 +12,8 @@
 import * as THREE from "three";
 import { vertexMat } from "../core/palette";
 import { colourOf } from "../market/MarketSystem";
-import type { GroundHit, InteractableTarget, MapCity, MapCityType, MapGround, MapScene, Vec2, WorldFrame, WorldSystem } from "../types";
+import type { GroundHit, InteractableTarget, MapChange, MapCity, MapCityType, MapGround, MapScene, Vec2, WorldFrame, WorldSystem } from "../types";
+import { HexMotion } from "./HexMotion";
 import { pickColumns, pickTile, type PickColumn } from "./hexPicking";
 import {
   HQ_SCALE,
@@ -29,6 +30,7 @@ import {
 } from "./mapLayout";
 import { CITY_SEEN, PLAYER_COLOUR, tileColour } from "./mapLook";
 import { PathPaint } from "./mapPath";
+import { planMotion } from "./mapMotion";
 import { bannerGeometry, cityGeometry, tileGeometry, unitGeometry } from "./mapPieces";
 import { MAP_WORDS } from "./mapWords";
 
@@ -63,6 +65,12 @@ export class HexMapSystem implements WorldSystem {
   private units: THREE.InstancedMesh | null = null;
   /** The path of a walk, if one is shown, drawn through the tiles' colours. */
   private readonly route = new PathPaint();
+  /** Per tile: its instance in its ground's mesh, as drawTiles numbered it. */
+  private tileInstance = new Int32Array(0);
+  /** A rival's move being played over the scene drawn in full; null at rest. */
+  private motion: HexMotion | null = null;
+  /** Reduced motion: a change is never played. */
+  private still = false;
   private readonly matrix = new THREE.Matrix4();
   private readonly colour = new THREE.Color();
   private readonly position = new THREE.Vector3();
@@ -77,11 +85,18 @@ export class HexMapSystem implements WorldSystem {
   /**
    * Draw this map. The same object again changes nothing. Another of the same map (its width, height and run) keeps
    * the layout and the terrain meshes; another map is laid out anew, and the old terrain meshes are freed.
+   *
+   * The scene is always drawn in full, so picking, the labels and the marks go by it. A change, given with another scene
+   * of the same map, then has the few pieces it names move to their places over a fraction of a second (HexMotion),
+   * unless motion is reduced; a motion still on is ended first, so each begins from the scene before it as it stands.
    */
-  show(scene: MapScene): void {
+  show(scene: MapScene, change?: MapChange): void {
     if (scene === this.scene) return;
+    this.snap();
     const last = this.scene;
     const sameMap = last !== null && last.width === scene.width && last.height === scene.height && last.runId === scene.runId;
+    const moves = change === undefined || this.still || last === null || !sameMap ? null : planMotion(last, scene, change);
+    const moving = moves === null ? null : new HexMotion(moves, { units: this.units, banners: this.banners });
     let plan = this.plan;
     if (plan === null || !sameMap) {
       plan = mapLayout(scene.width, scene.height);
@@ -98,8 +113,9 @@ export class HexMapSystem implements WorldSystem {
     // Every tile was written in its own colour: a path shown goes over them again.
     this.route.repaint(this.terrain, (tile, onPath) => this.tileHex(scene, tile, onPath));
     this.drawCities(scene, plan);
-    this.drawBanners(scene, plan);
-    this.drawUnits(scene, plan);
+    this.drawBanners(scene, plan, moves?.leaving.banners ?? 0);
+    this.drawUnits(scene, plan, moves?.leaving.units ?? 0);
+    if (moving?.start({ units: this.units, banners: this.banners, cities: this.cities, terrain: this.terrain, tileInstance: this.tileInstance })) this.motion = moving;
   }
 
   layout(): MapLayout | null {
@@ -159,17 +175,42 @@ export class HexMapSystem implements WorldSystem {
   }
 
   update(dt: number, elapsed: number): void {
-    // Nothing on the map moves.
-    void dt;
     void elapsed;
+    if (this.motion === null) return;
+    try {
+      if (!this.motion.step(dt)) this.motion = null;
+    } catch (error) {
+      // A motion that fails is dropped, not tried again every frame: the loop must come to rest. The next scene is drawn in full.
+      this.motion = null;
+      throw error;
+    }
   }
 
+  /** A rival's move is being played: the loop draws every frame until it ends, and rests after. */
   busy(): boolean {
-    return false;
+    return this.motion !== null;
+  }
+
+  /** End a motion at once: the scene shown, at rest. */
+  snap(): void {
+    this.motion?.finish();
+    this.motion = null;
+  }
+
+  /** Reduced motion: no change is played, and one on is ended. */
+  setReducedMotion(still: boolean): void {
+    this.still = still;
+    if (still) this.snap();
+  }
+
+  /** Per van of the scene shown, in its order, how far it is drawn from its mark while any walks; else null. */
+  vanShifts(): readonly Vec2[] | null {
+    return this.motion?.shifts() ?? null;
   }
 
   /** Take every mesh down and free its instance buffers; the pieces and the material are the art kit's to free. */
   dispose(): void {
+    this.motion = null;
     const kept = [this.banners, this.units].filter((mesh) => mesh !== null);
     for (const mesh of [...this.terrain, ...this.cities.values(), ...kept]) this.free(mesh);
     this.terrain = [];
@@ -220,6 +261,7 @@ export class HexMapSystem implements WorldSystem {
       const index = counts[kind];
       counts[kind] = index + 1;
       this.route.put(tile, kind, index);
+      this.tileInstance[tile] = index;
       const c = tileCentre(plan, tile);
       mesh.setMatrixAt(index, this.matrix.makeTranslation(c.x, 0, c.z));
       mesh.setColorAt(index, this.colour.setHex(this.tileHex(scene, tile, false)));
@@ -257,12 +299,13 @@ export class HexMapSystem implements WorldSystem {
    * A banner per office at its slot round its city, in its company's colour: an HQ's larger, and those on the left
    * slots (1 and 3) turned half round, so every flag flies away from its city.
    */
-  private drawBanners(scene: MapScene, plan: MapLayout): void {
+  private drawBanners(scene: MapScene, plan: MapLayout, leaving = 0): void {
     const offices = scene.offices.filter((office) => OFFICE_SLOTS[office.slot] !== undefined);
     if (offices.length === 0 && this.banners === null) return;
-    if (this.banners === null || this.banners.instanceMatrix.count < offices.length) {
+    // Room, too, for the banners that shrink away as a motion plays: drawn after these.
+    if (this.banners === null || this.banners.instanceMatrix.count < offices.length + leaving) {
       if (this.banners) this.free(this.banners);
-      this.banners = this.instanced(bannerGeometry(), offices.length, "map:banners");
+      this.banners = this.instanced(bannerGeometry(), offices.length + leaving, "map:banners");
       this.banners.castShadow = true;
     }
     const banners = this.banners;
@@ -282,12 +325,13 @@ export class HexMapSystem implements WorldSystem {
    * A van per dev team at its slot at the front of its tile, in its company's colour. With no team left the mesh is
    * kept, as the banners' is, and not drawn.
    */
-  private drawUnits(scene: MapScene, plan: MapLayout): void {
+  private drawUnits(scene: MapScene, plan: MapLayout, leaving = 0): void {
     const marks = scene.units.filter((mark) => UNIT_SLOTS[mark.slot] !== undefined);
     if (marks.length === 0 && this.units === null) return;
-    if (this.units === null || this.units.instanceMatrix.count < marks.length) {
+    // Room, too, for the vans that shrink away as a motion plays: drawn after these.
+    if (this.units === null || this.units.instanceMatrix.count < marks.length + leaving) {
       if (this.units) this.free(this.units);
-      this.units = this.instanced(unitGeometry(), marks.length, "map:units");
+      this.units = this.instanced(unitGeometry(), marks.length + leaving, "map:units");
       this.units.castShadow = true;
     }
     const units = this.units;
@@ -304,6 +348,7 @@ export class HexMapSystem implements WorldSystem {
 
   /** Water, land and hills anew, each with room for `tiles` instances; the old ones taken down and freed. */
   private makeTerrain(tiles: number): void {
+    this.tileInstance = new Int32Array(tiles);
     for (const mesh of this.terrain) this.free(mesh);
     this.terrain = ([0, 1, 2] as const).map((ground) => {
       const mesh = this.instanced(tileGeometry(ground), tiles, TERRAIN_NAMES[ground]);

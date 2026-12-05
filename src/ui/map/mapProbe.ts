@@ -37,6 +37,8 @@ export interface MapCareerProbe {
   /** Where the live world draws a tile, in canvas CSS px; null without one. */
   project(tile: number): ScreenPoint | null;
   stats(): MapWorldStats | null;
+  /** A rival's move is being played on the map: its frames are being drawn. False at rest, and with no world. */
+  animating(): boolean;
   /** The offices in the scene the map shows. */
   offices(): number | null;
   /** The dev teams' vans in the scene the map shows; null with no scene. */
@@ -133,6 +135,7 @@ export const createMapProbe = ({ game, view, scene, rivals, config, card, path, 
   status: () => view().status,
   project: (tile) => view().handle?.project({ kind: "tile", tile }) ?? null,
   stats: () => view().handle?.stats() ?? null,
+  animating: () => view().handle?.motion?.().active ?? false,
   offices: () => scene()?.offices.length ?? null,
   sceneUnits: () => scene()?.units.map(({ seat, tile }) => ({ seat, tile })) ?? null,
   sceneReach: () => {
