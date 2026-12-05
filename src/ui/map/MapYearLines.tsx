@@ -17,7 +17,7 @@ const Figure = ({ label, value }: { label: string; value: string }) => (
 
 /**
  * The map's part of the year's report: offices opened and closed, dev teams hired and disbanded, users city by city,
- * what the map and the teams cost, and the teams' share of the year's Product work.
+ * what the map and the teams cost, the teams' share of the year's Product work and the users their presence won.
  */
 export const MapYearLines = ({ view }: MapYearLinesProps) => (
   <section aria-label="On the map" className="mt-4">
@@ -58,6 +58,7 @@ export const MapYearLines = ({ view }: MapYearLinesProps) => (
       {view.privateHires > 0 && <Figure label="Hired from your cities' own candidates" value={count(view.privateHires)} />}
     </div>
     {view.teams.work !== null && <p className="mt-1 text-mist">{view.teams.work}</p>}
+    {view.teams.ground !== undefined && <p className="mt-1 text-mist">{view.teams.ground}</p>}
     {view.unserved > 0 && <p className="mt-1 text-mist/70">{count(view.unserved)} new users lived where no launched product reached them, and went without.</p>}
   </section>
 );

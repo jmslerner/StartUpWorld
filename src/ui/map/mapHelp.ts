@@ -41,6 +41,9 @@ const orders = (count: number): string => `${count} ${count === 1 ? "order" : "o
 /** "1 team", "3 teams". */
 const teams = (count: number): string => `${count} ${count === 1 ? "team" : "teams"}`;
 
+/** A number as the config writes it: its float noise cut, so 1.5 × 0.6 reads 0.9 and not 0.8999999999999999. */
+const plain = (value: number): number => Math.round(value * 10_000) / 10_000;
+
 /** "a, b and c". */
 const allOf = (parts: readonly string[]): string =>
   parts.length <= 1 ? (parts[0] ?? "") : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
@@ -61,6 +64,20 @@ const crowdWords = (crowding: readonly number[]): string =>
     }),
   );
 
+/**
+ * What a team's presence is (decision 11): said while teams are in the game and a team has presence above 0, and not
+ * a word of it otherwise. With a radius of 0 it names no tiles round the team's own.
+ */
+const presenceWords = (config: MapCareerConfig): string => {
+  const { teamPresence, teamRadius } = config.map.reach;
+  if (teamPresence <= 0) return "";
+  return (
+    `A team also wins you users: it gives you presence where it stands, ${teamPresence} on its own tile where an office gives 1` +
+    `${teamRadius > 0 ? `, and less on the tiles within ${hexes(teamRadius)} of it` : ""}. ` +
+    "It needs no office of yours for that, and where you have one the two add up. The users it wins stay yours when it walks on. "
+  );
+};
+
 /** The dev teams' section (B20). */
 const devTeamsHelp = (config: MapCareerConfig): HelpSection => {
   const { cap, moves, hillsCost, sight, devTeam } = config.map.units;
@@ -75,8 +92,10 @@ const devTeamsHelp = (config: MapCareerConfig): HelpSection => {
       `You may hold ${teams(cap.base)}, and ${cap.perBranch} more for each branch, ${cap.max} at most. ` +
       `A team walks up to ${hexes(moves)} a year over ground you have seen; hills count as ${hexes(hillsCost)}, and it never crosses water. ` +
       "Walking is free and takes no order. Disbanding a team is free too, and ends its upkeep. " +
+      `Alone on a × 1 tile a team adds ${plain(devTeam.work * (devTeam.crowding[0] ?? 1))} Product work a year. ` +
       `Where a team stands multiplies its work: ${talents}, and open ground × ${devTeam.openGround}; it needs no office of yours there. ` +
       (crowd === "" ? "" : `Teams on the same tile, yours or anyone's, crowd each other: ${crowd}. `) +
+      presenceWords(config) +
       `A team keeps the ground within ${hexes(sight)} of it in view, so walking also explores. ` +
       "You see a rival's teams only where you can see the ground now.",
   };
@@ -97,7 +116,7 @@ export const mapHelp = (config: MapCareerConfig): readonly HelpSection[] => {
   const map: HelpSection[] = [
     {
       title: "The map",
-      text: `The career is played on a map of ${grid.width} by ${grid.height} hexes of land, water and hills, with ${cities.count} cities. The users live round the cities, most round the largest markets, and a company wins them only on the tiles its offices reach. You see the ground round your offices. Ground you have never explored is dark; ground you have seen but no longer reach keeps its cities, but not whose users are there. Hover a tile to name it, and click one to select it.`,
+      text: `The career is played on a map of ${grid.width} by ${grid.height} hexes of land, water and hills, with ${cities.count} cities. The users live round the cities, most round the largest markets, and a company wins them only on the tiles it reaches. You see the ground round your offices. Ground you have never explored is dark; ground you have seen but no longer reach keeps its cities, but not whose users are there. Hover a tile to name it, and click one to select it.`,
     },
     {
       title: "Your home city",

@@ -185,7 +185,8 @@ const teamsView = (
           `hire:${city.id}`,
           { kind: "hireUnit", unitKind: "devTeam", cityId: city.id },
           "Hire a dev team here",
-          `${moneyExact(price)} now, then ${moneyExact(upkeep)} a year. A team here works at × ${talentAt(map, tile, config)}.`,
+          `${moneyExact(price)} now, then ${moneyExact(upkeep)} a year. A team here works at × ${talentAt(map, tile, config)}.` +
+            (config.map.reach.teamPresence > 0 ? " It also wins you users round where it stands." : ""),
           `Hire a dev team in ${city.name} for ${moneyExact(price)}? It costs ${moneyExact(upkeep)} a year to keep. ${UNDONE}`,
         ),
       );
