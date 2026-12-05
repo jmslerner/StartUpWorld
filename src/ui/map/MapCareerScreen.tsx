@@ -667,6 +667,7 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
                         onAsk={onAsk}
                         onShow={showTeam}
                         teamOrdersRef={teamOrdersRef}
+                        finePointer={fine}
                       />
                       {orderNote !== null && <p className={`${HINT} ${TONE.caution}`}>{orderNote}</p>}
                       <PlanningPanel

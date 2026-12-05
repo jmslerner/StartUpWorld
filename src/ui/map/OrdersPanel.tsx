@@ -5,7 +5,7 @@ import { money } from "../format";
 import { BUTTON, HINT, LABEL, PRIMARY, TONE } from "../styles";
 import { useDialog } from "../useDialog";
 import type { BuyoutOption, OrderOption, OrdersView, TeamRow, TeamsView } from "./mapOrders";
-import { DRAG_HINT } from "./walkDrag";
+import { dragHintFor } from "./walkDrag";
 
 interface AskProps {
   question: string;
@@ -119,6 +119,8 @@ interface TeamsProps {
   hereRef?: RefObject<HTMLUListElement | null>;
   onPick: (order: OrderOption) => void;
   onShow: (tile: number) => void;
+  /** A mouse or a trackpad is the pointer: the note says a team can be dragged onto a tile. */
+  finePointer: boolean;
 }
 
 /** What a row says its team works at: the rate where it stands, and the teams there where the crowd lowers it. */
@@ -131,7 +133,7 @@ const moveButton = (rows: readonly TeamRow[]): string => `"Move ${rows.length ==
  * The player's dev teams: how many it holds of how many it may, a row for each with a button that shows it on the map,
  * and what the selected tile offers them. Nothing at all while dev teams are switched off.
  */
-const Teams = ({ teams, hereRef, onPick, onShow }: TeamsProps) =>
+const Teams = ({ teams, hereRef, onPick, onShow, finePointer }: TeamsProps) =>
   teams.summary === null ? null : (
     <div className="mt-3">
       <h3 className={LABEL}>Dev teams</h3>
@@ -155,7 +157,7 @@ const Teams = ({ teams, hereRef, onPick, onShow }: TeamsProps) =>
           </ul>
           <p className={`${HINT} mt-1.5`}>
             To move a team, select a tile on the map, then press {moveButton(teams.rows)} below. With a team's own tile selected, the tiles it can still reach
-            this year are drawn brighter. {DRAG_HINT}
+            this year are drawn brighter.{dragHintFor(finePointer)}
           </p>
         </>
       )}
@@ -179,13 +181,15 @@ interface OrdersPanelProps {
   onShow: (tile: number) => void;
   /** The dev teams' orders for the selected tile, where the group has any: the screen brings them into view. */
   teamOrdersRef?: RefObject<HTMLUListElement | null>;
+  /** A mouse or a trackpad is the pointer (a finger has no drag): the dev teams' note says a team can be dragged. Off when left out. */
+  finePointer?: boolean;
 }
 
 /**
  * The year's orders: what the selected tile offers, the dev teams, funding, poaching, bids for the rivals, what has been
  * taken, and where the plan leaves the cash.
  */
-export const OrdersPanel = ({ view, onOrder, onAsk, onShow, teamOrdersRef }: OrdersPanelProps) => {
+export const OrdersPanel = ({ view, onOrder, onAsk, onShow, teamOrdersRef, finePointer = false }: OrdersPanelProps) => {
   const pick = (order: OrderOption): void => {
     if (order.confirm === null) onOrder(order.action);
     else onAsk(order);
@@ -196,7 +200,7 @@ export const OrdersPanel = ({ view, onOrder, onAsk, onShow, teamOrdersRef }: Ord
         {view.left} of {view.budget} orders left
       </h2>
       <Group title="Here" orders={view.here} onPick={pick} />
-      <Teams teams={view.teams} hereRef={teamOrdersRef} onPick={pick} onShow={onShow} />
+      <Teams teams={view.teams} hereRef={teamOrdersRef} onPick={pick} onShow={onShow} finePointer={finePointer} />
       <Group title="Funding" orders={view.funding} onPick={pick} />
       <Group title="Poach from a rival" orders={view.poach} onPick={pick} />
       {view.buyouts !== undefined && <Buyouts bids={view.buyouts} onPick={pick} />}

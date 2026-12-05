@@ -22,6 +22,9 @@ export const DRAG_START_PX = CLICK_THRESHOLD_PX;
 /** The sentence the Orders panel adds to its note on walking: after "the tiles it can still reach this year are drawn brighter." */
 export const DRAG_HINT = "Drag its number chip onto one of them to walk there.";
 
+/** What the Orders panel adds to that note, with its space: the sentence for a mouse or a trackpad, nothing for a finger, which has no drag. */
+export const dragHintFor = (finePointer: boolean): string => (finePointer ? ` ${DRAG_HINT}` : "");
+
 /** The order a drop sends: the one the Move button sends. */
 export type MoveOrder = Extract<MapAction, { readonly kind: "moveUnit" }>;
 

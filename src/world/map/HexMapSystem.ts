@@ -5,9 +5,10 @@
  * The reach of the focused team and the path of the walk it would take cost none: both are drawn through the tiles' own
  * colours.
  *
- * It is not an office frame: applyFrame does nothing, and nothing on it moves. The world hands it a map scene (show),
- * and asks it what lies under a ground point (hitAt) and where a tile stands (locate): the interaction layer's ground
- * picker, since a tile is found by arithmetic and never registered.
+ * It is not an office frame: applyFrame does nothing, and nothing on it moves of itself. The world hands it a map scene
+ * (show), with the change from the scene before when a rival's move is to be played over it (HexMotion), and asks it
+ * what lies under a ground point (hitAt) and where a tile stands (locate): the interaction layer's ground picker, since
+ * a tile is found by arithmetic and never registered.
  */
 import * as THREE from "three";
 import { vertexMat } from "../core/palette";
@@ -176,12 +177,19 @@ export class HexMapSystem implements WorldSystem {
 
   update(dt: number, elapsed: number): void {
     void elapsed;
-    if (this.motion === null) return;
+    const motion = this.motion;
+    if (motion === null) return;
     try {
-      if (!this.motion.step(dt)) this.motion = null;
+      if (!motion.step(dt)) this.motion = null;
     } catch (error) {
-      // A motion that fails is dropped, not tried again every frame: the loop must come to rest. The next scene is drawn in full.
+      // A motion that fails is dropped, not tried again every frame: the loop must come to rest. It is ended where the
+      // scene puts it, so no piece is left half drawn; if even that fails, the next scene is drawn in full.
       this.motion = null;
+      try {
+        motion.finish();
+      } catch {
+        // The failure told is the first one.
+      }
       throw error;
     }
   }

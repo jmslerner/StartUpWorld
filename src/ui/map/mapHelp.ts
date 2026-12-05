@@ -1,9 +1,9 @@
 /**
  * How to play the map career: seven sections on the map, an eighth on dev teams while they are in the game, and a ninth
- * on buying a rival while buyouts are, then the career's own, less the 3D office, the market and sound, which the map
- * career does not have, and with its year told as the map career plays it. Every number comes from the config's `map`
- * block, so the text stays true after tuning. The first screen shows it, so it takes nothing from src/map but types
- * (cityWords.ts does the same).
+ * on buying a rival while buyouts are, then the career's own, less the sections on the 3D office, the market and sound,
+ * which this help leaves out, and with its year told as the map career plays it. Every number comes from the config's
+ * `map` block, so the text stays true after tuning. The first screen shows it, so it takes nothing from src/map but
+ * types (cityWords.ts does the same).
  */
 import type { MapCareerConfig } from "../../config";
 import type { CityType } from "../../map";
@@ -12,7 +12,7 @@ import type { HelpSection } from "../careerHelp";
 import { percent } from "../format";
 import { bonusWords, cityTypeName } from "./cityWords";
 
-/** The career's sections the map career leaves out: its screen has no 3D office, no market and no sound. */
+/** The career's sections this help leaves out: the map career has no 3D office and no market, and its Sound menu says what it does. */
 const NOT_ON_THE_MAP = new Set(["The 3D office", "The market", "Sound"]);
 
 /** The career's year, as the map career plays it: orders first, then the plan, then the rivals one after the other. */
