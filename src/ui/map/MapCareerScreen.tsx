@@ -14,7 +14,7 @@ import type { MapSceneSource, MapViewState } from "../../world/map/mountMapWorld
 import type { InteractableHit } from "../../world/types/handle";
 import type { InteractableTarget } from "../../world/types/interaction";
 import type { MapCity, MapScene, MapWorldHandle } from "../../world/types/map";
-import { prefersReducedMotion } from "../../world/ui/environment";
+import { hasFinePointer, prefersReducedMotion } from "../../world/ui/environment";
 import { WorldBoundary } from "../../world/ui/WorldShell";
 import { careerHiringView } from "../careerHiring";
 import { officeMoveView } from "../careerPlan";
@@ -41,11 +41,14 @@ import { wordsFor } from "../words";
 import { CityPanel } from "./CityPanel";
 import { HomeChoicePanel } from "./HomeChoicePanel";
 import { homeChoiceView } from "./homeChoice";
+import { cardsAllowed, type HoverCard } from "./hoverCard";
+import { createHoverStore, type ChipHover } from "./hoverStore";
 import { MapCityLabels } from "./MapCityLabels";
+import { MapHoverCard } from "./MapHoverCard";
 import { MapTeamMarks } from "./MapTeamMarks";
 import { tileView, rivalOfficesView } from "./mapCity";
 import { mapHelp } from "./mapHelp";
-import { offersTeamOrder, ordersView, type OrderOption } from "./mapOrders";
+import { offersTeamOrder, ordersView, type OrderOption, type TeamRow } from "./mapOrders";
 import { mapPlanningView } from "./mapPlan";
 import { installMapProbe } from "./mapProbe";
 import { mapTabFor, mapTourSteps, readMapTourSeen, writeMapTourSeen } from "./mapTour";
@@ -66,6 +69,7 @@ const CONFIG = MAP_CAREER;
 const NO_VIEW: MapViewState = { status: "starting", handle: null };
 const NO_CITIES: readonly MapCity[] = [];
 const NO_TEAMS: readonly TeamName[] = [];
+const NO_ROWS: readonly TeamRow[] = [];
 
 type Tab = "plan" | "city" | "rivals";
 
@@ -191,7 +195,11 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
   const [asked, setAsked] = useState<AskedOrder | null>(null);
   const [play, setPlay] = useState<BeatPlay | null>(null);
   const [view, setView] = useState<MapViewState>(NO_VIEW);
-  const [hover, setHover] = useState<string | null>(null);
+  // What the pointer is over: in a store the hover card reads, not in state, so a pointer crossing tiles draws no screen.
+  const [hovers] = useState(createHoverStore);
+  const [fine] = useState(hasFinePointer);
+  // The card the page shows now, for the browser checks' probe.
+  const cardRef = useRef<HoverCard | null>(null);
   const [tile, setTile] = useState<number | null>(null);
   const viewRef = useRef<MapViewState>(NO_VIEW);
   // The stage's select, with the world it was handed over by: a reloaded view's new stage hands over its own.
@@ -200,13 +208,12 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
   const tileRef = useRef<number | null>(null);
   const titleRef = useRef<HTMLHeadingElement | null>(null);
   const boxRef = useRef<HTMLDivElement | null>(null);
-  const chipRef = useRef<HTMLDivElement | null>(null);
   const stripRef = useRef<HTMLElement | null>(null);
   const barRef = useRef<HTMLDivElement | null>(null);
   // The dev teams' orders for the selected tile, in the Orders panel, and the tile they were last brought into view for.
   const teamOrdersRef = useRef<HTMLUListElement | null>(null);
   const scrolledFor = useRef<number | null>(null);
-  const [avoid] = useState<readonly RefObject<HTMLElement | null>[]>(() => [chipRef, stripRef]);
+  const [avoid] = useState<readonly RefObject<HTMLElement | null>[]>(() => [stripRef]);
   const [source] = useState(shownScene);
 
   // The career asked for: started, or resumed. A resume with no save it can play closes the screen at once.
@@ -232,7 +239,7 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
   }, []);
 
   useEffect(
-    () => installMapProbe({ game: () => store.getState(), view: () => viewRef.current, scene: source.peek, rivals, config: CONFIG }),
+    () => installMapProbe({ game: () => store.getState(), view: () => viewRef.current, scene: source.peek, rivals, config: CONFIG, card: () => cardRef.current }),
     [store, rivals, source],
   );
 
@@ -291,7 +298,14 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
     });
   }, []);
   // The latest word the map gave, never one kept by target.
-  const onHover = useCallback((hit: InteractableHit | null) => setHover(hit?.label ?? null), []);
+  const onHover = useCallback(
+    (hit: InteractableHit | null) => hovers.set({ tile: hit !== null && hit.target.kind === "tile" ? hit.target.tile : null, label: hit?.label ?? null }),
+    [hovers],
+  );
+  const onChip = useCallback((chip: ChipHover | null) => hovers.set({ chip }), [hovers]);
+  const onCard = useCallback((card: HoverCard | null) => {
+    cardRef.current = card;
+  }, []);
   const onSelect = useCallback((target: InteractableTarget | null, select: (target: InteractableTarget | null) => void) => {
     const handle = viewRef.current.handle;
     // A view going away tells null with no world left: the page keeps its tile, for the next world.
@@ -502,6 +516,8 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
   const asking = question !== null;
   const tourHeld = reportShown || helpOpen || quitOpen || asking || busy || over;
   const tourShown = tour !== null && !tourHeld && tourStep !== undefined && (mapTabFor(tourStep.target) !== "plan" || tab === "plan");
+  // Cards on the map: with a fine pointer, while the player plans a year or chooses a home, and under no strip, dialog, report or tour.
+  const cardsOn = cardsAllowed({ finePointer: fine, phase, strip: play !== null, dialog: reportShown || helpOpen || quitOpen || asking, tour: tourShown, over });
   const companyName = setup?.seats[0]?.name ?? "";
   const yearWords = panelState === null ? "" : words.when(panelState.turn);
 
@@ -531,12 +547,15 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
             </WorldBoundary>
           )}
           <MapCityLabels handle={view.status === "running" ? view.handle : null} cities={scene?.cities ?? NO_CITIES} boxRef={boxRef} avoid={avoid} />
-          <MapTeamMarks handle={view.status === "running" ? view.handle : null} scene={scene} own={orders?.teams.rows ?? NO_TEAMS} boxRef={boxRef} onPick={showTeam} />
-          {hover !== null && (
-            <div ref={chipRef} aria-hidden className="pointer-events-none absolute bottom-3 left-3 z-10 rounded-md bg-ink/85 px-2 py-1 text-xs text-gray-100">
-              {hover}
-            </div>
-          )}
+          <MapTeamMarks
+            handle={view.status === "running" ? view.handle : null}
+            scene={scene}
+            own={orders?.teams.rows ?? NO_TEAMS}
+            boxRef={boxRef}
+            onPick={showTeam}
+            onChip={onChip}
+          />
+          <MapHoverCard store={hovers} state={shown} rows={orders?.teams.rows ?? NO_ROWS} enabled={cardsOn} boxRef={boxRef} config={CONFIG} onCard={onCard} />
           {play !== null &&
             (play.mode === "still" ? (
               <RivalMoves beats={beatsShown} year={words.when(play.from.turn)} action="Continue" ready={yearDone} onAction={onContinue} stripRef={stripRef} />

@@ -1,7 +1,8 @@
-import { useCallback, useLayoutEffect, useMemo, useState, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { createLabelFollower } from "../labelFollow";
 import type { Vec3Like } from "../../world/types/geometry";
 import type { MapScene, MapWorldHandle } from "../../world/types/map";
+import { chipOf, type ChipHover } from "./hoverStore";
 import { MARK_FONT_PX, placeTeamMarks, teamAnchors, teamMarks, type PlacedTeamMark, type TeamMark, type TeamName } from "./teamMarks";
 
 interface MapTeamMarksProps {
@@ -15,6 +16,8 @@ interface MapTeamMarksProps {
   boxRef: RefObject<HTMLDivElement | null>;
   /** A click on a mark: its team's tile is the one to show. */
   onPick: (tile: number) => void;
+  /** The pointer came onto a mark (its chip), or left it, or the mark it was on is gone (null): for the hover card. */
+  onChip?: (chip: ChipHover | null) => void;
 }
 
 interface Placed {
@@ -24,7 +27,7 @@ interface Placed {
 
 const NOTHING: Placed = { frame: { left: 0, top: 0, width: 0, height: 0 }, marks: [] };
 
-/** The rivals' marks under the cities' names, the player's own over them: both under the hover's word and the rivals' strip (z 10). */
+/** The rivals' marks under the cities' names, the player's own over them: both under the hover card (z 8) and the rivals' strip (z 10). */
 const LAYERS = [
   { own: false, order: "z-[4]" },
   { own: true, order: "z-[6]" },
@@ -40,10 +43,11 @@ const OUTLINE = "0 0 0 1.5px rgba(13, 15, 18, 0.92), 0 1px 3px rgba(0, 0, 0, 0.5
  * A small chip under every dev team's van the map draws, so a team is found at any zoom: the player's with its number
  * in the company's colour, a rival's smaller, in its own colour. They follow where the world draws the map, as the
  * cities' labels do: placed again right after each frame it draws, and on the next animation frame after a resize. A
- * click on one shows its tile; the wheel over one zooms the map, as beside it. Never focused, and hidden from screen
- * readers: the Orders panel's rows and "Show" name the same teams.
+ * click on one shows its tile; the wheel over one zooms the map, as beside it; the pointer on one is told to the hover
+ * card, which names the team (a chip has no title of its own, so two tips never stack). Never focused, and hidden from
+ * screen readers: the Orders panel's rows and "Show" name the same teams.
  */
-export const MapTeamMarks = ({ handle, scene, own, boxRef, onPick }: MapTeamMarksProps) => {
+export const MapTeamMarks = ({ handle, scene, own, boxRef, onPick, onChip }: MapTeamMarksProps) => {
   const [placed, setPlaced] = useState<Placed>(NOTHING);
   // The marks as one string, and read back from it: the same list while nothing of them changes, though the scene and
   // the rows are made anew with every tile selected. So the layer is placed again only when a mark changes.
@@ -106,7 +110,18 @@ export const MapTeamMarks = ({ handle, scene, own, boxRef, onPick }: MapTeamMark
   );
 
   // Only the marks of the scene shown now: one placed for a van that is gone is not drawn while the next placing is awaited.
-  const shown = placed.marks.filter((mark) => marks.some((each) => each.key === mark.key));
+  const shown = useMemo(() => placed.marks.filter((mark) => marks.some((each) => each.key === mark.key)), [placed, marks]);
+
+  // The mark the pointer is on, for the hover card. A mark that goes while it is under the pointer sends no leave of its
+  // own, so the card is told here, as it goes.
+  const hovered = useRef<string | null>(null);
+  useEffect(() => {
+    if (hovered.current === null || shown.some((mark) => mark.key === hovered.current)) return;
+    hovered.current = null;
+    onChip?.(null);
+  }, [shown, onChip]);
+  useEffect(() => () => onChip?.(null), [onChip]);
+
   if (handle === null || shown.length === 0) return null;
   // Two layers, the cities' names between them (MapCityLabels, z 5): a rival's mark never covers a city's name, and no
   // name covers one of the player's own.
@@ -128,7 +143,18 @@ export const MapTeamMarks = ({ handle, scene, own, boxRef, onPick }: MapTeamMark
                 key={mark.key}
                 data-team-mark={mark.key}
                 data-team-seat={mark.seat}
-                title={mark.title}
+                data-team-title={mark.title}
+                onPointerEnter={(event) => {
+                  // A finger has no hover: only a mouse or a pen is over a mark.
+                  if (event.pointerType === "touch") return;
+                  hovered.current = mark.key;
+                  onChip?.(chipOf(mark));
+                }}
+                onPointerLeave={() => {
+                  if (hovered.current !== mark.key) return;
+                  hovered.current = null;
+                  onChip?.(null);
+                }}
                 onClick={() => onPick(mark.tile)}
                 className={`pointer-events-auto absolute box-border flex cursor-pointer items-center justify-center font-mono font-bold leading-none ${own ? "rounded-[4px]" : "rounded-[3px]"}`}
                 style={{

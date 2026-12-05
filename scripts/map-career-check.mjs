@@ -1270,7 +1270,8 @@ const teamMarksOn = (page) =>
         seat: Number(mark.dataset.teamSeat),
         tile: Number(mark.dataset.teamMark.split(":")[1]),
         text: mark.textContent,
-        title: mark.title,
+        // The hover card names a team now; a chip keeps its words in `data-team-title`, with no native tip of its own.
+        title: mark.dataset.teamTitle ?? "",
         x: box.left + box.width / 2 - canvas.left,
         y: box.top + box.height / 2 - canvas.top,
         inside: box.left >= canvas.left && box.top >= canvas.top && box.right <= canvas.right && box.bottom <= canvas.bottom,

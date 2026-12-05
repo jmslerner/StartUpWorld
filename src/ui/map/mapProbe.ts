@@ -14,6 +14,7 @@ import { buyersBySeat } from "../careerTimeline";
 import type { ScreenPoint } from "../../world/types/handle";
 import type { MapScene, MapWorldStats } from "../../world/types/map";
 import type { MapViewState } from "../../world/map/mountMapWorld";
+import type { HoverCard } from "./hoverCard";
 
 /** Where the screen installs the probe. */
 export const MAP_PROBE_GLOBAL = "__mapCareer";
@@ -71,6 +72,8 @@ export interface MapCareerProbe {
   boughtBy(seat: number): string | null;
   /** How long each rival's turn took, in ms, oldest first. */
   rivalTimes(): readonly number[];
+  /** The hover card the page shows now, as the player reads it; null when it shows none. A pointer's: a check moves it first. */
+  hoverCard(): HoverCard | null;
   where(): "worker" | "main";
 }
 
@@ -80,6 +83,8 @@ export interface MapProbeLink {
   readonly scene: () => MapScene | null;
   readonly rivals: RivalRunner;
   readonly config: MapCareerConfig;
+  /** What the hover card shows now; absent where there is no card to read. */
+  readonly card?: () => HoverCard | null;
 }
 
 declare global {
@@ -97,7 +102,7 @@ const playerTeam = (game: MapGame, n: number): { readonly map: MapState; readonl
 };
 
 /** The probe on a link: `installMapProbe` puts one on `window`, and a test makes one from a link made by hand. */
-export const createMapProbe = ({ game, view, scene, rivals, config }: MapProbeLink): MapCareerProbe => ({
+export const createMapProbe = ({ game, view, scene, rivals, config, card }: MapProbeLink): MapCareerProbe => ({
   phase: () => game().phase,
   year: () => {
     const { state } = game();
@@ -195,6 +200,7 @@ export const createMapProbe = ({ game, view, scene, rivals, config }: MapProbeLi
   },
   boughtBy: (seat) => buyersBySeat(game().milestones)[seat] ?? null,
   rivalTimes: () => rivals.timings().slice(),
+  hoverCard: () => card?.() ?? null,
   where: () => rivals.where(),
 });
 

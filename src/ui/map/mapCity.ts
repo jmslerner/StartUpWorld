@@ -134,8 +134,16 @@ const tileTeams = (
   };
 };
 
-export const tileView = (state: MapCareerState, tile: TileIndex, config: MapCareerConfig = MAP_CAREER): TileView => {
-  const view = mapViewFor(state, PLAYER_ID);
+/**
+ * What the panel says of a tile. `view` is the player's view of this same state when the caller has one already (the
+ * hover card makes it once for each state shown and reads many tiles from it); else it is made here.
+ */
+export const tileView = (
+  state: MapCareerState,
+  tile: TileIndex,
+  config: MapCareerConfig = MAP_CAREER,
+  view: MapCompanyView = mapViewFor(state, PLAYER_ID),
+): TileView => {
   const fog = (view.fog[tile] ?? 0) as 0 | 1 | 2;
   if (fog === 0) return { ground: "Not explored yet", fog, city: null, yourUsers: 0, teams: NO_TEAMS };
   const city = seenCityOn(state, view, tile);
