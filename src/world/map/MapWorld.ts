@@ -34,6 +34,9 @@ import { MAP_FRAME_FILL, MAP_PAN_MARGIN, mapFrame, type MapLayout } from "./mapL
 
 export { WorldUnsupportedError } from "../core/GpuLifetime";
 
+/** showTile leaves the camera alone while the tile's footing is drawn at least this far inside the canvas, in CSS px. */
+const SHOW_TILE_MARGIN = 48;
+
 /** The render loop's layout before any map: one object for good, so the first map is a new layout to it. */
 const NO_MAP: object = Object.freeze({});
 
@@ -120,6 +123,7 @@ class MapWorld {
       projectPoint: (point) => this.projectPoint(point),
       mapMarks: () => this.mapMarks(),
       resetCamera: () => this.resetCamera(),
+      showTile: (tile) => this.showTile(tile),
       setPaused: (paused) => this.setPaused(paused),
       stats: () => this.stats(),
       loseContext: () => this.loseContext(),
@@ -189,6 +193,22 @@ class MapWorld {
   private resetCamera(): void {
     if (this.disposed) return;
     this.rig.reset();
+    this.loop.wake();
+  }
+
+  /**
+   * A tile brought into view: the camera glides to it, its zoom kept, only when the tile's footing is drawn off the
+   * canvas or within SHOW_TILE_MARGIN of its edge. A tile the map lacks, or no map yet: nothing.
+   */
+  private showTile(tile: number): void {
+    if (this.disposed) return;
+    const hit = this.map.locate({ kind: "tile", tile });
+    if (hit === null) return;
+    const at = this.rig.project(hit.at);
+    const { width, height } = this.rig.viewport;
+    const inside = at.x >= SHOW_TILE_MARGIN && at.x <= width - SHOW_TILE_MARGIN && at.y >= SHOW_TILE_MARGIN && at.y <= height - SHOW_TILE_MARGIN;
+    if (inside) return;
+    this.rig.focus({ x: hit.at.x, z: hit.at.z });
     this.loop.wake();
   }
 

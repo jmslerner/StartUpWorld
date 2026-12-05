@@ -57,6 +57,11 @@ export interface TeamRow {
    * decimals, so that the panel can print it as it stands: 0.9, where the bare product is 0.8999999999999999.
    */
   readonly rate: number;
+  /**
+   * The teams the player can count on its tile, itself among them, where they lower its rate: the "5" of "works at
+   * × 0.5 with 5 teams here". Null where it stands alone, or where sharing the tile costs it nothing.
+   */
+  readonly crowd: number | null;
   readonly movesLeft: number;
   /** The tile it stands on: what "Show" selects. */
   readonly tile: TileIndex;
@@ -165,6 +170,7 @@ const teamsView = (
       name: `Dev team ${unit.number}`,
       place: seenCityOn(state, view, unit.tile)?.name ?? groundName(state, unit.tile),
       rate: rowRate(talentAt(map, unit.tile, config), crowdingOf(crowd, config)),
+      crowd: crowdingOf(crowd, config) < crowdingOf(1, config) ? crowd : null,
       movesLeft: unit.movesLeft,
       tile: unit.tile,
     };
@@ -220,6 +226,13 @@ const teamsView = (
     here,
   };
 };
+
+/**
+ * Whether the group offers the selected tile a team order that can be taken now: a hire or a walk that is not blocked.
+ * A disband alone is not one. The screen brings the group's orders into view when a newly selected tile has one.
+ */
+export const offersTeamOrder = (teams: TeamsView): boolean =>
+  teams.here.some((order) => order.blocked === null && (order.action.kind === "hireUnit" || order.action.kind === "moveUnit"));
 
 export const ordersView = (
   state: MapCareerState,

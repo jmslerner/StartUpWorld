@@ -8,7 +8,7 @@ interface CityPanelProps {
 }
 
 /** "Zipp has 1 dev team here." */
-const rivalTeams = (name: string, count: number): string => `${name} has ${count} dev ${count === 1 ? "team" : "teams"} here.`;
+const rivalTeams = (name: string, held: number): string => `${name} has ${held} dev ${held === 1 ? "team" : "teams"} here.`;
 
 /**
  * What the player knows of the selected tile: its ground, or its city and who has an office there; then the dev teams

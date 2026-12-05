@@ -109,6 +109,11 @@ export interface MapWorldHandle {
   mapMarks(): MapScreenMarks | null;
   /** Back to the whole map. */
   resetCamera(): void;
+  /**
+   * Bring a tile into view: where its footing is drawn off the canvas, or within 48 CSS px of its edge, the camera
+   * glides to it at the zoom it has; otherwise nothing moves. A tile the map lacks, or no map: nothing.
+   */
+  showTile(tile: number): void;
   /** Pause/resume the render loop (tab hidden, canvas off-screen). */
   setPaused(paused: boolean): void;
   stats(): MapWorldStats;

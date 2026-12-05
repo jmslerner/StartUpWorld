@@ -22,10 +22,12 @@
  *   6. the race: no map career chunk, no lab entry, none of its scripts holding the map career's words or three's
  *      renderer;
  *   7. a phone ("iPhone 13") and a desktop without WebGL: no "Classic career", and Career is today's career, no canvas;
- *   8. dev teams: a hire on the canvas (the van's two draw calls, the reach drawn, the map at 1280x800 and 1024x768), a
- *      walk to the farthest tile in reach, a reload mid-year, the year's report with what the teams cost, the rivals'
- *      vans only on tiles in view, a new year's reach, and none while the rivals' strip is up; then a save from before
- *      dev teams (rewriteSave), resumed with no team and saved again as this build's, and the van from near.
+ *   8. dev teams: a hire on the canvas (the van's two draw calls, its mark with the team's number, the reach drawn, the
+ *      map at 1280x800 and 1024x768), a walk to the farthest tile in reach, its button brought into view in the column
+ *      at both sizes, a reload mid-year and a click on the team's mark, the year's report with what the teams cost,
+ *      the rivals' vans and marks only on tiles in view, a new year's reach, "Show" bringing the team back onto the
+ *      canvas from a far corner, and no reach while the rivals' strip is up; then a save from before dev teams
+ *      (rewriteSave), resumed with no team and saved again as this build's, and the van from near.
  *
  * A known limitation, left for the owner: a reload in the moment between End and the save that holds it (an IndexedDB
  * write, a few ms) loses the End with the page, as any unload before a write does; the save is then the year as it was
@@ -1149,6 +1151,79 @@ const teamsSummary = (page) => ordersPanel(page).locator("h3", { hasText: "Dev t
 const showTab = (page, name) => page.getByRole("group", { name: "Show" }).getByRole("button", { name, exact: true }).click();
 /** Of `tiles`, those the player does not have in view. */
 const notInView = (page, tiles) => page.evaluate((tiles) => tiles.filter((tile) => !window.__mapCareer.inView(tile)), tiles);
+/** A dev team's mark sits this near the point its tile is drawn at, at most, on a map seen whole: about a tile, in CSS px. */
+const MARK_NEAR_PX = 40;
+/** "Show" leaves a tile at least this far inside the canvas, in CSS px (src/world/map/MapWorld.ts, SHOW_TILE_MARGIN). */
+const SHOW_MARGIN_PX = 48;
+/**
+ * The dev teams' marks on the page (src/ui/map/MapTeamMarks.tsx): each one's seat, tile, number and title, its centre
+ * in the canvas's CSS px, and whether the whole of it is inside the canvas's box.
+ */
+const teamMarksOn = (page) =>
+  page.evaluate(() => {
+    const canvas = document.querySelector('[data-tutorial="map"] canvas')?.getBoundingClientRect();
+    if (canvas === undefined) return [];
+    return [...document.querySelectorAll("[data-team-mark]")].map((mark) => {
+      const box = mark.getBoundingClientRect();
+      return {
+        seat: Number(mark.dataset.teamSeat),
+        tile: Number(mark.dataset.teamMark.split(":")[1]),
+        text: mark.textContent,
+        title: mark.title,
+        x: box.left + box.width / 2 - canvas.left,
+        y: box.top + box.height / 2 - canvas.top,
+        inside: box.left >= canvas.left && box.top >= canvas.top && box.right <= canvas.right && box.bottom <= canvas.bottom,
+      };
+    });
+  });
+/** Waits, 5 s at most, until the page shows `count` marks of the player's teams (`own`) or of the rivals'. */
+const marksShown = (page, own, count) =>
+  page
+    .waitForFunction(
+      ([own, count]) => [...document.querySelectorAll("[data-team-mark]")].filter((mark) => (mark.dataset.teamSeat === "0") === own).length === count,
+      [own, count],
+      { timeout: 5000 },
+    )
+    .catch(() => undefined);
+/**
+ * Whether an element is wholly inside the visible part of the column it scrolls in (its nearest ancestor that
+ * scrolls) and of the window, to within a pixel, once that has been so for a moment or 2 s have passed: nothing here
+ * scrolls it.
+ */
+const wholeInColumn = (locator) =>
+  locator.evaluate(
+    (element) =>
+      new Promise((done) => {
+        let column = element.parentElement;
+        while (column !== null && !/(auto|scroll)/.test(getComputedStyle(column).overflowY)) column = column.parentElement;
+        const until = Date.now() + 2000;
+        const look = () => {
+          const box = element.getBoundingClientRect();
+          const within = column === null ? { top: 0, bottom: window.innerHeight } : column.getBoundingClientRect();
+          const top = Math.max(0, within.top);
+          const bottom = Math.min(window.innerHeight, within.bottom);
+          const whole = box.height > 0 && box.top >= top - 1 && box.bottom <= bottom + 1;
+          if (whole || Date.now() > until) done({ whole, box: { top: Math.round(box.top), bottom: Math.round(box.bottom) }, column: { top: Math.round(top), bottom: Math.round(bottom) } });
+          else setTimeout(look, 50);
+        };
+        look();
+      }),
+  );
+/** The column the Orders panel scrolls in, back at its top: where a player who has read the year's figures leaves it. */
+const columnToTop = (page) =>
+  ordersPanel(page).evaluate((element) => {
+    let column = element.parentElement;
+    while (column !== null && !/(auto|scroll)/.test(getComputedStyle(column).overflowY)) column = column.parentElement;
+    column?.scrollTo(0, 0);
+  });
+/** The camera drawn back as far as it goes, the pointer over the middle of the map; then the map at rest. */
+const zoomOut = async (page) => {
+  const canvas = await mapCanvas(page).boundingBox();
+  must(canvas !== null, "the map has no canvas");
+  await page.mouse.move(canvas.x + canvas.width / 2, canvas.y + canvas.height / 2);
+  for (let i = 0; i < ZOOM_WHEELS + 2; i++) await page.mouse.wheel(0, WHEEL_STEP_PX);
+  await mapAtRest(page);
+};
 
 /**
  * Run 8's first year on `seed`, from the first screen to 1991's planning: steps 1 to 3, then "End 1990" and its
@@ -1171,6 +1246,8 @@ const firstTeamYear = async (page, seed) => {
   check(before.rested, `${on}: before the hire the map never came to rest`);
   const vansBefore = await probe(page, "sceneUnits");
   check(same(vansBefore, []), `${on}: before any hire the map draws the vans ${JSON.stringify(vansBefore)}`);
+  const marksBefore = await teamMarksOn(page);
+  check(marksBefore.length === 0, `${on}: before any hire the page shows the dev teams' marks ${JSON.stringify(marksBefore)}`);
   const hireable = await probe(page, "hireable");
   check(same(hireable, [home]), `${on}: hireable() is ${JSON.stringify(hireable)}, not the headquarters' city alone, ${home}`);
   const ordersBefore = await probe(page, "ordersLeft");
@@ -1184,6 +1261,18 @@ const firstTeamYear = async (page, seed) => {
   const reach = await probe(page, "reachable", 1);
   const reachDrawn = await probe(page, "sceneReach");
   check(same(reachDrawn, reach), `${on}: with the headquarters selected the map draws the reach ${JSON.stringify(reachDrawn)}, not reachable(1), ${JSON.stringify(reach)}`);
+  // The team's mark: one, with its number and its name, whole inside the canvas, by its van.
+  await marksShown(page, true, 1);
+  const marks = await teamMarksOn(page);
+  const hqAt = await probe(page, "project", hqTile);
+  check(
+    marks.length === 1 && marks[0].seat === 0 && marks[0].tile === hqTile && marks[0].text === "1" && marks[0].title === "Dev team 1" && marks[0].inside,
+    `${on}: after the hire the page shows the marks ${JSON.stringify(marks)}, not one for Dev team 1 on tile ${hqTile}, with its number, inside the canvas`,
+  );
+  if (marks.length === 1 && hqAt !== null) {
+    const away = Math.hypot(marks[0].x - hqAt.x, marks[0].y - hqAt.y);
+    check(away <= MARK_NEAR_PX, `${on}: Dev team 1's mark is ${Math.round(away)} px from where its tile is drawn, more than ${MARK_NEAR_PX}`);
+  }
 
   // What a van costs: its mesh, and the same once more in the shadow pass. The count itself is the career's, not pinned.
   const after = await mapAtRest(page);
@@ -1210,9 +1299,31 @@ const firstTeamYear = async (page, seed) => {
   // 2. A walk to the farthest tile in reach. Its button asks nothing.
   const far = await probe(page, "farthest", 1);
   must(far !== null, `${on}: Dev team 1 can walk nowhere from the headquarters`);
+  await columnToTop(page);
   await clickTile(page, far);
   const walk = ordersPanel(page).getByRole("button", { name: /^Move Dev team 1 here/ });
   await walk.waitFor({ timeout: 5000 });
+  // The walk's button came into view in the column by itself, with the click on the tile: the column was at its top,
+  // and nothing here has scrolled it.
+  const seen = await wholeInColumn(walk);
+  check(seen.whole, `${on}: at ${DESKTOP.width}x${DESKTOP.height}, after the click on a tile in reach, the walk's button is at ${JSON.stringify(seen.box)}, not wholly in the column's visible part, ${JSON.stringify(seen.column)}`);
+  // The same at the smaller desktop: the column back at its top, as a player may leave it, the team's own tile selected,
+  // then the tile in reach again.
+  await page.setViewportSize(SMALL_DESKTOP);
+  await page.waitForTimeout(800);
+  await columnToTop(page);
+  await clickTile(page, hqTile);
+  await ordersPanel(page).getByRole("button", { name: /^Disband Dev team 1/ }).waitFor({ timeout: 5000 });
+  const ownTile = await wholeInColumn(ordersPanel(page).getByRole("button", { name: /^Disband Dev team 1/ }));
+  await clickTile(page, far);
+  await walk.waitFor({ timeout: 5000 });
+  const seenSmall = await wholeInColumn(walk);
+  check(seenSmall.whole, `${on}: at ${SMALL_DESKTOP.width}x${SMALL_DESKTOP.height}, after the click on a tile in reach, the walk's button is at ${JSON.stringify(seenSmall.box)}, not wholly in the column's visible part, ${JSON.stringify(seenSmall.column)}`);
+  // With the team's own tile selected the group offers only a disband: nothing was brought into view for it, so the
+  // button that then came into view was brought there by the click on the tile in reach.
+  check(!ownTile.whole, `${on}: at ${SMALL_DESKTOP.width}x${SMALL_DESKTOP.height}, the column at its top, "Disband Dev team 1" was in view already (${JSON.stringify(ownTile.box)} in ${JSON.stringify(ownTile.column)}): the walk's button was not shown to come into view by itself`);
+  await page.setViewportSize(DESKTOP);
+  await page.waitForTimeout(300);
   const walkWords = (await walk.locator("span").first().innerText()).trim();
   const cost = walkWords.match(/\((\d+) of (\d+) moves\)$/);
   must(cost !== null, `${on}: the walk's button reads "${walkWords}", with no cost`);
@@ -1244,6 +1355,18 @@ const firstTeamYear = async (page, seed) => {
   check(same(await probe(page, "units"), walked), `${on}: after the reload units() is ${JSON.stringify(await probe(page, "units"))}, not ${JSON.stringify(walked)}`);
   const summary = (await teamsSummary(page).textContent()).trim();
   check(/^1 of 1 dev team\b/.test(summary), `${on}: after the reload the "Dev teams" group says "${summary}", not "1 of 1 dev team"`);
+  // No tile is selected after a reload. A click on the team's mark selects its tile: the group then offers its disband.
+  await mapRunning(page);
+  await marksShown(page, true, 1);
+  const disband = ordersPanel(page).getByRole("button", { name: /^Disband Dev team 1/ });
+  check((await disband.count()) === 0, `${on}: after the reload, before any click, the team's tile is selected already: "Disband Dev team 1" is offered`);
+  const ownMark = page.locator('[data-team-mark][data-team-seat="0"]');
+  check((await ownMark.count()) === 1, `${on}: after the reload the page shows ${await ownMark.count()} marks of the player's teams, not one`);
+  if ((await ownMark.count()) === 1) {
+    await ownMark.click();
+    const offered = await disband.waitFor({ timeout: 5000 }).then(() => true, () => false);
+    check(offered, `${on}: a click on Dev team 1's mark did not select its tile: "Disband Dev team 1" is not offered`);
+  }
 
   // 4, its first half. 1990 ends: the report shows what the team cost; then the rivals' vans, only where the player sees.
   const report = await endYear(page, FIRST_YEAR);
@@ -1256,6 +1379,18 @@ const firstTeamYear = async (page, seed) => {
   const outOfView = await notInView(page, rivalVans.map((van) => van.tile));
   check(outOfView.length === 0, `${on}: the map draws a rival's van on tiles the player does not have in view: ${outOfView.join(", ")}`);
   const hidden = await probe(page, "hiddenRivalUnits");
+  // The rivals' marks, the whole map on the canvas: one for each van drawn, on its tile, and so none for a team out of
+  // view, whose tile holds no van.
+  await marksShown(page, false, rivalVans.length);
+  const rivalMarks = (await teamMarksOn(page)).filter((mark) => mark.seat !== 0);
+  const markedOutOfView = await notInView(page, rivalMarks.map((mark) => mark.tile));
+  check(markedOutOfView.length === 0, `${on}: the page marks a rival's dev team on tiles the player does not have in view: ${markedOutOfView.join(", ")}`);
+  const tilesOf = (list) => list.map((each) => `${each.seat}:${each.tile}`).sort();
+  check(
+    same(tilesOf(rivalMarks), tilesOf(rivalVans)),
+    `${on}: the rivals' marks are on ${JSON.stringify(tilesOf(rivalMarks))} (seat:tile), not on the rivals' vans' tiles, ${JSON.stringify(tilesOf(rivalVans))}; ${hidden} of the rivals' teams are out of view`,
+  );
+  check(rivalMarks.every((mark) => mark.text === "" && /'s dev team$/.test(mark.title)), `${on}: a rival's mark shows a number, or is not named for its company: ${JSON.stringify(rivalMarks)}`);
   return { tile: far, hidden, words: `"${walkWords}", ${after.drawCalls} draw calls with the van (${before.drawCalls} before it); ${rivalVans.length} of the rivals' vans in view in ${FIRST_YEAR + 1}, ${hidden} teams out of view` };
 };
 
@@ -1294,6 +1429,43 @@ const teamsOnTheMap = async (browser) => {
       check(same(await probe(page, "sceneReach"), reach), `after the zoom the map draws the reach ${JSON.stringify(await probe(page, "sceneReach"))}: the team's tile is no longer the one selected`);
     }
 
+    // "Show", from a far corner. The camera drawn back, then brought in on the tile drawn farthest from the team's: the
+    // team's tile is off the canvas, and so is its mark. "Show Dev team 1" brings the tile, and the mark, back onto it.
+    await zoomOut(page);
+    const corner = await page.evaluate((team) => {
+      const found = window.__mapCareer;
+      const canvas = document.querySelector('[data-tutorial="map"] canvas').getBoundingClientRect();
+      const from = found.project(team);
+      let far = null;
+      for (let tile = 0; tile < found.stats().tiles; tile++) {
+        const at = found.project(tile);
+        if (at === null || at.x < 0 || at.y < 0 || at.x > canvas.width || at.y > canvas.height) continue;
+        const away = Math.hypot(at.x - from.x, at.y - from.y);
+        if (far === null || away > far.away) far = { tile, away };
+      }
+      return far?.tile ?? null;
+    }, found.tile);
+    must(corner !== null, "with the camera drawn back no tile is drawn on the canvas");
+    await zoomOn(page, corner);
+    const size = await mapCanvas(page).boundingBox();
+    const inside = (at) => (at === null ? -Infinity : Math.min(at.x, at.y, size.width - at.x, size.height - at.y));
+    const awayAt = await probe(page, "project", found.tile);
+    must(inside(awayAt) < 0, `zoomed in on tile ${corner}, the team's tile is still drawn on the canvas, at ${JSON.stringify(awayAt)}`);
+    await marksShown(page, true, 0);
+    const marksAway = (await teamMarksOn(page)).filter((mark) => mark.seat === 0);
+    check(marksAway.length === 0, `with the team's tile off the canvas its mark is still on the page: ${JSON.stringify(marksAway)}`);
+    await ordersPanel(page).getByRole("button", { name: "Show Dev team 1", exact: true }).click();
+    await marksShown(page, true, 1);
+    await mapAtRest(page);
+    const backAt = await probe(page, "project", found.tile);
+    check(inside(backAt) >= SHOW_MARGIN_PX, `after "Show Dev team 1" the team's tile is drawn at ${JSON.stringify(backAt)}, not at least ${SHOW_MARGIN_PX} px inside the canvas (${size.width}x${size.height})`);
+    const marksBack = (await teamMarksOn(page)).filter((mark) => mark.seat === 0);
+    check(
+      marksBack.length === 1 && marksBack[0].inside && marksBack[0].tile === found.tile,
+      `after "Show Dev team 1" the page shows the player's marks ${JSON.stringify(marksBack)}, not Dev team 1's inside the canvas`,
+    );
+    check(same(await probe(page, "sceneReach"), reach), `after "Show Dev team 1" the map draws the reach ${JSON.stringify(await probe(page, "sceneReach"))}: the team's tile is no longer the one selected`);
+
     // "End 1991" with the team's tile still selected. The store is planning 1992 within moments, the team's moves new,
     // while the strip still shows 1991's moves: no reach is drawn until the strip is gone.
     await endButton(page, FIRST_YEAR + 1).click();
@@ -1308,7 +1480,7 @@ const teamsOnTheMap = async (browser) => {
 
     noLabEntry(urls);
     consoleClean(bad);
-    return `seed ${found.seed}: ${found.words}; a new year's reach of ${reach.length} tiles, ${rival === undefined ? "no rival's van in view to zoom in on" : `a rival's van on tile ${rival.tile} from near`}, no reach with the strip up`;
+    return `seed ${found.seed}: ${found.words}; a new year's reach of ${reach.length} tiles, ${rival === undefined ? "no rival's van in view to zoom in on" : `a rival's van on tile ${rival.tile} from near`}, "Show" from tile ${corner}, no reach with the strip up`;
   } finally {
     leftOpen.push(context);
   }
