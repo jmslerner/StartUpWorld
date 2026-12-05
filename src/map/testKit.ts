@@ -152,6 +152,19 @@ export const TEAMS: MapCareerConfig = withMap(TEAMS_ON);
 /** MAP_CAREER_DESIGN with dev teams switched on, and nothing else changed. */
 export const TEAMS_DESIGN: MapCareerConfig = withMap(TEAMS_ON, MAP_CAREER_DESIGN);
 
+// ── The ground ──
+// The design holds `reach.teamPresence` and `cpu.teamGround` at 0, so a team gives no presence and the bots weigh its
+// work alone. The tests of the ground run on these, with the numbers as the plan starts them.
+
+/** TEAMS with a dev team's presence on, and nothing else changed. */
+export const GROUND: MapCareerConfig = withMap({ reach: { teamPresence: 0.5, teamRadius: 1 } }, TEAMS);
+
+/** TEAMS_DESIGN with a dev team's presence on and the bots weighing the ground, and nothing else changed. */
+export const GROUND_DESIGN: MapCareerConfig = withMap(
+  { reach: { teamPresence: 0.5, teamRadius: 1 }, cpu: { teamGround: 25 } },
+  TEAMS_DESIGN,
+);
+
 /** A dev team to stand on a map: whose it is, its number and its tile. */
 export interface TeamSpec {
   readonly companyId: CompanyId;
