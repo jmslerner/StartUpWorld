@@ -1,11 +1,11 @@
 // The driver of the dev teams' fuzz. Not used by the game itself: a test helper, as testKit.ts is, read by
-// units.fuzz.test.ts and units.replay.test.ts. It lives here and not in a test file because a test file that imports
-// another runs that file's tests again.
+// units.fuzz.test.ts, units.replay.test.ts and the tests of the ground and the buyouts. It lives here and not in a test
+// file because a test file that imports another runs that file's tests again.
 //
 // A fuzzed career is played on a config with dev teams switched on. Every company, before its bot plays its turn,
 // tries a few actions picked from a seeded stream (hires, walks and disbands among them, with the poaches, closures and
 // campaigns the bots never take) and takes those the rules allow. The stream is the fuzz's own, so a career is the same
-// every time it is played.
+// every time it is played. With `bids` each company also tries a bid for every other company (the buyouts' fuzz).
 
 import { takeBaselineTurn, takeRivalTurn } from "../ai/map/takeTurn";
 import { newGameSetup } from "../ai/names";
@@ -98,9 +98,11 @@ const drawnAction = (state: MapCareerState, id: CompanyId, draw: (n: number) => 
 
 /**
  * A whole career on the seed's map, the baseline bot in the player's seat: each year opened, each mover's tried
- * actions and then its bot's turn, and the year resolved, until the game's outcome.
+ * actions and then its bot's turn, and the year resolved, until the game's outcome. With `bids`, each mover, after its
+ * random actions and before its bot's turn, tries a bid for every other company, by id, and takes each one the rules
+ * allow; it draws nothing for this, so the random actions are the same with and without.
  */
-export const fuzzedCareer = (seed: number, config: MapCareerConfig = TEAMS_DESIGN): FuzzedCareer => {
+export const fuzzedCareer = (seed: number, config: MapCareerConfig = TEAMS_DESIGN, bids = false): FuzzedCareer => {
   const draw = drawer(seed);
   const setup = newGameSetup(seed, "Baseline", "baseline");
   const taken: Record<string, number> = {};
@@ -118,6 +120,15 @@ export const fuzzedCareer = (seed: number, config: MapCareerConfig = TEAMS_DESIG
         now = applyAction(now, id, action, seed, config).state;
         mine.push(action);
         taken[action.kind] = (taken[action.kind] ?? 0) + 1;
+      }
+      if (bids) {
+        for (const target of now.companies) {
+          const bid: MapAction = { kind: "buyout", targetId: target.id };
+          if (target.id === id || actionBlocker(now, id, bid, config) !== null) continue;
+          now = applyAction(now, id, bid, seed, config).state;
+          mine.push(bid);
+          taken.buyout = (taken.buyout ?? 0) + 1;
+        }
       }
       const bot = isCpuKind((now.companies[id] as Company).controller) ? takeRivalTurn : takeBaselineTurn;
       const turn = bot(now, id, seed, config);
