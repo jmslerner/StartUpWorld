@@ -68,6 +68,10 @@ export interface MapState {
   readonly open: boolean; // true from startYear until endYear
   readonly generated: Generated;
   readonly books: readonly YearBook[]; // by company id
+  // By company id: the valuation each company closed last year at (after the exit step, so a rescue's new valuation
+  // counts); 0 for a company that has closed no year, for one that went out, and for a newcomer. What a buyout's price
+  // and its weakness are read from (docs/map-career-rules.md, B11).
+  readonly lastValuation: readonly number[];
 }
 export interface MapCareerState extends GameState {
   readonly map: MapState;
@@ -96,6 +100,27 @@ export type MapAction =
 
 /** A settings action without its kind: what a company keeps from one year to the next. */
 export type MapSettings = Omit<Extract<MapAction, { readonly kind: "settings" }>, "kind">;
+
+/** Why a board's chance to agree to a buyout moves (docs/map-career-rules.md, B11); each has its own change in `map.buyout.reasons`. */
+export type BuyoutReason = "runway" | "rescued" | "hype" | "bootstrapper" | "public";
+
+/** A deal agreed in the year: who buys whom, and the price in whole dollars. */
+export interface BuyoutDeal {
+  readonly buyerId: CompanyId;
+  readonly targetId: CompanyId;
+  readonly price: number;
+}
+
+/** A deal as the year closed it, in the log. */
+export interface BuyoutClosed extends BuyoutDeal {
+  readonly taken: boolean; // false: the buyer was out as the year closed, and took nothing
+  readonly users: number; // moved to the buyer, tile by tile
+  readonly people: number; // joined the buyer
+  readonly freed: number; // found no room, and joined the shared pool
+  readonly cash: number; // moved to the buyer; 0 when the target had none
+  readonly offices: readonly number[]; // the cities where the buyer gained a branch, ascending
+  readonly teams: number; // dev teams that joined the buyer
+}
 
 // One per thing that happened, for the screens and the log. Kinds: settings, raised, listed, scouted, officeOpened,
 // officeClosed, campaign, poachWon, poachLost, unitHired, unitMoved, unitDisbanded, turnEnded (Phase 5 adds its own).
@@ -139,6 +164,8 @@ export interface MapLog {
   readonly compute: readonly number[]; // by company id
   readonly orders: readonly number[]; // by company id: office and campaign costs paid this turn
   readonly generated?: Generated; // in turn 1's log only
+  // The deals the year closed, in the order accepted; only in a year with one.
+  readonly buyouts?: readonly BuyoutClosed[];
   // The dev teams' year, each list by company id: the Product work a company's teams added, the upkeep of the teams it
   // held as the year ended, and the prices of those it hired. 0 for a company with no desk. Only in the log of a year
   // in which a company held a team as the year closed or hired one. `won`, only with `reach.teamPresence` above 0: the

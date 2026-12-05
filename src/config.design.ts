@@ -1368,6 +1368,19 @@ export const MAP_DESIGN: MapRules = {
       crowding: [1, 0.75, 0.6, 0.5],
     },
   },
+  buyout: {
+    perYear: 0, // 0: no buyouts, so every test on the design's numbers plays without them; the game holds 1
+    weakRatio: 0.5,
+    weakRunway: 1,
+    premium: 1.3,
+    floorSalaryYears: 1,
+    base: 0.5,
+    min: 0.1,
+    max: 0.9,
+    reasons: { runway: 0.3, rescued: 0.2, hype: 0.1, bootstrapper: -0.3, public: -0.2 },
+    botYears: 3,
+    botBidAt: 0.5,
+  },
   market: { newUsersScale: 1 },
   compute: { firstYear: 2022, shareByEra: { "winter-ai": 0.2, agents: 0.35, ambient: 0.25 } },
   cpu: {

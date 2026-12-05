@@ -97,7 +97,9 @@ export const careerEndView = (game: GameState, record: CareerRecord, config: Rul
   const rescueYear = rescue === null ? year : yearOf(rescue.turn, career);
 
   let kind: CareerEndKind;
-  if (self.out !== null) kind = self.out.reason;
+  // The player's company is never bought: the rules refuse the bid and the save refuses the record. If one were marked
+  // as bought it would read as a loss on stake, and write no words of its own.
+  if (self.out !== null) kind = self.out.reason === "acquired" ? "stake-loss" : self.out.reason;
   else kind = outcome?.winnerId === PLAYER_ID ? "stake-win" : "stake-loss";
 
   const rival = winner?.name ?? "A rival";

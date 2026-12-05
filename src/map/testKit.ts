@@ -165,6 +165,16 @@ export const GROUND_DESIGN: MapCareerConfig = withMap(
   TEAMS_DESIGN,
 );
 
+// ── Buyouts ──
+// The design holds `buyout.perYear` at 0, so no bid is allowed and every test on the design's numbers plays without
+// them. The tests of buyouts run on these, with the numbers as the plan starts them.
+
+/** TEAMS with buyouts switched on, and nothing else changed. */
+export const BUYOUTS: MapCareerConfig = withMap({ buyout: { perYear: 1 } }, TEAMS);
+
+/** TEAMS_DESIGN with buyouts switched on, and nothing else changed. */
+export const BUYOUTS_DESIGN: MapCareerConfig = withMap({ buyout: { perYear: 1 } }, TEAMS_DESIGN);
+
 /** A dev team to stand on a map: whose it is, its number and its tile. */
 export interface TeamSpec {
   readonly companyId: CompanyId;
@@ -269,3 +279,45 @@ export const teamStrip = (
   for (const tile of spec.unexplored ?? []) fog[tile] = 0;
   return { ...state, map: { ...state.map, fog: state.map.fog.map((own, id) => (id === 0 ? fog : own)) } };
 };
+
+/**
+ * A board for the buyouts' tests, built here by handMap (teamMap's spec lists no office for seat 1): teamMap's cities,
+ * water and hills with one more office, seat 1's HQ in city 1, the tech valley on column 13; played one year with no
+ * order and opened. It is 1991 with the player to move, and every company has closed a year. Seats, as FOUR_SEATS has
+ * them: 0 the player, 1 a Blitzscaler ("Zipp"), 2 a Bootstrapper ("Oakline", with no office and no user) and 3 the
+ * Incumbent ("Nimbus"). As such a board plays, the 1991 runways are 3 years or more for every company, so none is
+ * short of cash, and the valuations are the player's just over $1M, the Incumbent's about four times that, seat 2's $0
+ * (no office, no user) and seat 1's about six tenths of the player's (its HQ reaches the valley's tiles from the first
+ * year, so it wins users there): seat 2 is weakened by valuation, seat 1 and the Incumbent are not. A test that needs
+ * another state sets it (`withValuations`, `withMapCompany`).
+ */
+export const buyoutBoard = (config: MapCareerConfig = BUYOUTS): MapCareerState => {
+  const board = handMap(
+    {
+      width: BOARD_WIDTH,
+      height: 25,
+      cities: [
+        { type: "consumerMetro", col: 6, row: BOARD_ROW },
+        { type: "techValley", col: 13, row: BOARD_ROW },
+        { type: "consumerMetro", col: 30, row: BOARD_ROW },
+        { type: "financeHub", col: 9, row: BOARD_ROW },
+      ],
+      offices: [
+        { companyId: 0, cityId: 0, hq: true },
+        { companyId: 1, cityId: 1, hq: true },
+        { companyId: 3, cityId: 2, hq: true },
+        { companyId: 3, cityId: 3, hq: false },
+      ],
+      water: [boardTile(4)],
+      hills: [boardTile(8)],
+    },
+    config,
+  );
+  return opened(playYear(board, {}, 1, config).state, 1, config);
+};
+
+/** The state with `map.lastValuation` replaced, by company id. For tests only. */
+export const withValuations = (state: MapCareerState, values: readonly number[]): MapCareerState => ({
+  ...state,
+  map: { ...state.map, lastValuation: values },
+});

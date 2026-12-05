@@ -7,7 +7,7 @@
 
 import type { BaselineConfig, CareerSimConfig, CareerTargets, CpuConfig, SimConfig } from "./ai/types";
 import type { CareerRules, CpuKind, EraConfig, Overlay, RulesConfig } from "./engine/types";
-import type { CityType } from "./map/types";
+import type { BuyoutReason, CityType } from "./map/types";
 
 const K = 1_000;
 const M = 1_000_000;
@@ -1421,6 +1421,21 @@ export interface UnitRules {
   readonly devTeam: DevTeamRules;
 }
 
+/** The buyouts' numbers (docs/map-career-rules.md, B11 and rulings 45 to 52). */
+export interface BuyoutRules {
+  readonly perYear: number; // bids a company may make a year; 0: no buyouts in the game
+  readonly weakRatio: number; // weakened: worth at most this share of the buyer
+  readonly weakRunway: number; // weakened: runway (ruling 24, no order) under this many years
+  readonly premium: number; // the price: last year's closing valuation × this
+  readonly floorSalaryYears: number; // the price is never under this × the target's head count × the salary
+  readonly base: number; // the chance before its reasons
+  readonly min: number;
+  readonly max: number;
+  readonly reasons: Readonly<Record<BuyoutReason, number>>; // what each reason adds to the chance
+  readonly botYears: number; // a bot values a target's users at this many years of revenue
+  readonly botBidAt: number; // a bot bids only at this chance or more
+}
+
 /** Every number of the map career's own rules. */
 export interface MapRules {
   readonly grid: { readonly width: number; readonly height: number; readonly waterShare: number;
@@ -1445,6 +1460,7 @@ export interface MapRules {
   readonly orders: { readonly base: number; readonly perBranch: number; readonly max: number };
   readonly campaign: { readonly salaryYears: number; readonly pull: number };
   readonly units: UnitRules;
+  readonly buyout: BuyoutRules;
   readonly market: { readonly newUsersScale: number };
   readonly compute: { readonly firstYear: number; readonly shareByEra: Readonly<Record<string, number>> };
   readonly cpu: { readonly rentYears: number; readonly favour: number;
@@ -1516,6 +1532,19 @@ export const MAP_CAREER: MapCareerConfig = {
         openGround: 0.5,
         crowding: [1, 0.75, 0.6, 0.5],
       },
+    },
+    buyout: {
+      perYear: 1, // MAP_DESIGN holds 0, which switches buyouts off
+      weakRatio: 0.5,
+      weakRunway: 1,
+      premium: 1.3,
+      floorSalaryYears: 1,
+      base: 0.5,
+      min: 0.1,
+      max: 0.9,
+      reasons: { runway: 0.3, rescued: 0.2, hype: 0.1, bootstrapper: -0.3, public: -0.2 },
+      botYears: 3,
+      botBidAt: 0.5,
     },
     market: { newUsersScale: 2.75 },
     compute: { firstYear: 2022, shareByEra: { "winter-ai": 0.2, agents: 0.35, ambient: 0.25 } },

@@ -630,6 +630,12 @@ export const endYear = (state: MapCareerState, seed: number, config: MapCareerCo
     poached: [],
     open: false,
     books: companies.map(emptyBook),
+    // What each company closed at, after the exit step so a rescue's new valuation counts: 0 for a seat that had no desk
+    // or went out, a newcomer's included. A buyout's price and its weakness are read from it next year.
+    lastValuation: state.companies.map(({ id }) => {
+      const desk = deskOf(id);
+      return desk !== undefined && desk.out === null ? desk.valuation : 0;
+    }),
   };
 
   // The career's log, key for key; a career's log names the seats newcomers took, last and always.

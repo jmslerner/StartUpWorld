@@ -4,6 +4,9 @@
 export { distance, hexToPoint, neighbourTiles, pointToHex, range, ring, tileDistance, tilesWithin, toAxial, toTile } from "./hex";
 export type { Axial } from "./hex";
 export type {
+  BuyoutClosed,
+  BuyoutDeal,
+  BuyoutReason,
   City,
   CityType,
   FogLevel,
@@ -37,7 +40,9 @@ export { mapViewFor } from "./view";
 export { choiceView, homeChoiceOf, homePreview } from "./home";
 export type { HomeChoice } from "./home";
 export { buildMapState, createMapCareer, emptyBook } from "./setup";
-export { branchRent, campaignCost, climateFor, computeOf, offWork, openingCost, orderBudget, rentOf, yearNewUsers } from "./money";
+export { branchRent, campaignCost, climateFor, computeOf, offWork, openingCost, orderBudget, rentOf, runwayAfter, yearNewUsers } from "./money";
+export { bidsMade, buyerOf, buyoutOdds, buyoutPrice, pendingBuyouts, weakenedBy } from "./buyout";
+export type { Weakness } from "./buyout";
 export {
   crowdingOf,
   hiresPaid,

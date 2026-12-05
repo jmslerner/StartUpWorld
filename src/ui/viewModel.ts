@@ -655,7 +655,8 @@ export const endView = (game: GameState, config: RulesConfig): EndView | null =>
   const when = wordsFor(config).when(turn);
 
   let kind: EndKind;
-  if (self.out !== null) kind = self.out.reason;
+  // The player's company is never bought (see careerEnd.ts): were one marked as bought, it would read as a loss on stake.
+  if (self.out !== null) kind = self.out.reason === "acquired" ? "stake-loss" : self.out.reason;
   else if (outcome?.kind === "ipo") kind = outcome.winnerId === PLAYER_ID ? "ipo-win" : "ipo-loss";
   else if (outcome?.kind === "lastStanding") kind = "last-standing";
   else kind = outcome?.winnerId === PLAYER_ID ? "stake-win" : "stake-loss";
