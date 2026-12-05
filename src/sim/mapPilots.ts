@@ -58,7 +58,10 @@ const pilotOf =
 const baselineOrder = (now: MapCareerState, companyId: CompanyId, seed: number, config: MapCareerConfig): MapAction | null =>
   expandChoice(now, companyId, seed, config) ?? scoutChoice(now, companyId, config);
 
-/** Never expands: no orders at all, the baseline's plan and its dev teams and nothing else. */
+/**
+ * Never expands: no office and no scout: its only orders are its dev teams' hires. The baseline's plan and its dev
+ * teams, and nothing else.
+ */
 export const neverExpandsPilot: MapPilot = pilotOf(() => null);
 
 /**

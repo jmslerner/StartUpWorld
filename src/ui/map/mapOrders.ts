@@ -252,7 +252,7 @@ const teamsView = (
       // The cheapest way over ground the player has seen, however far. Water and ground not explored have none, and the
       // label then says no more than the rules' reason does.
       const cost = walkCost(map, PLAYER_ID, unit.tile, tile, config);
-      const moves = cost === null ? "" : ` (${cost} of ${unit.movesLeft} moves)`;
+      const moves = cost === null ? "" : ` (${cost} of ${unit.movesLeft} ${unit.movesLeft === 1 ? "move" : "moves"})`;
       here.push(
         option(
           `move:${unit.number}:${tile}`,

@@ -87,7 +87,8 @@ export const mapYearView = (after: MapCareerState, log: MapYearLog): MapYearView
     return [];
   });
   // The log has the teams' block only in a year in which some company held or hired a team (ruling 40).
-  const teamWork = map.units?.work[PLAYER_ID] ?? 0;
+  // The work line is told only when the work, written to one decimal, is not "0.0".
+  const teamWorkText = (map.units?.work[PLAYER_ID] ?? 0).toFixed(1);
   const product = log.career.companies[PLAYER_ID]?.work.product ?? 0;
   // The log counts the users the teams' presence won only with a team's presence above 0, and only in a year with teams.
   const teamWon = map.units?.won?.[PLAYER_ID] ?? 0;
@@ -124,7 +125,7 @@ export const mapYearView = (after: MapCareerState, log: MapYearLog): MapYearView
       lines: teamLines,
       hired: map.units?.hired[PLAYER_ID] ?? 0,
       upkeep: map.units?.upkeep[PLAYER_ID] ?? 0,
-      work: teamWork > 0 ? `Dev teams did ${teamWork.toFixed(1)} of your ${product.toFixed(1)} Product work.` : null,
+      work: teamWorkText !== "0.0" ? `Dev teams did ${teamWorkText} of your ${product.toFixed(1)} Product work.` : null,
       ...(teamWon > 0 ? { ground: `Dev teams won you ${count(teamWon)} ${teamWon === 1 ? "user" : "users"}.` } : {}),
     },
     ...(deals.length > 0 ? { buyouts: deals.flatMap(buyoutLines) } : {}),

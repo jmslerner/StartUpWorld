@@ -227,7 +227,7 @@ describe("the orders' dev teams", () => {
     const walked = act(game, 0, { kind: "moveUnit", unit: 1, tile: NEAR }, 1, TEAMS);
     const back = walkCost(walked.map, 0, NEAR, HQ, TEAMS);
     expect(back).toBe(2);
-    expect(pick(walked, HQ, `move:1:${HQ}`)?.label).toBe("Move Dev team 1 here (2 of 1 moves)");
+    expect(pick(walked, HQ, `move:1:${HQ}`)?.label).toBe("Move Dev team 1 here (2 of 1 move)");
   });
 
   it("a hire and a disband ask first, a walk does not", () => {

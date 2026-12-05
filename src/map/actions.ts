@@ -148,6 +148,8 @@ const orderReason = (state: MapCareerState, company: Company, action: Order, con
     }
     case "hireUnit": {
       if (config.map.units.cap.max === 0) return "Dev teams are not part of this game.";
+      // The one kind of unit there is (no typed caller sends another, a hand-made action can).
+      if (action.unitKind !== "devTeam") return "No such unit.";
       if (!seenCity(map, id, action.cityId)) return "That city has not been seen.";
       if (!hasOfficeIn(map, id, action.cityId)) return "A dev team is hired at one of the company's own offices.";
       // A company that closed branches may hold more than its cap (ruling 31): it hires no more until it is under it.

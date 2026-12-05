@@ -79,7 +79,7 @@ describe("what the player hears of a rival's bid", () => {
     expect(beatLines(beatOf(board(), 3, [{ kind: "campaign", companyId: 3 as CompanyId, cityId: 2, cost: 40_000 }]))).toEqual(["Nimbus made no move you could see."]);
     expect(beatLines(beatOf(board(), 1, [{ kind: "poachWon", companyId: 1 as CompanyId, targetId: 0, chance: 0.5, cost: 1 }]))).toEqual(["Zipp hired one of your people away."]);
     expect(beatLines(beatOf(board(), 1, [{ kind: "poachLost", companyId: 1 as CompanyId, targetId: 2, chance: 0.5, cost: 1 }]))).toEqual(["Zipp made no move you could see."]);
-    expect(beatLines(beatOf(board(), 3, [{ kind: "unitMoved", companyId: 3 as CompanyId, unit: 1, from: tileAt(9), to: tileAt(8), moves: 1 }]))).toEqual(["Nimbus moved a dev team into your view."]);
+    expect(beatLines(beatOf(board(), 3, [{ kind: "unitMoved", companyId: 3 as CompanyId, unit: 1, from: tileAt(11), to: tileAt(8), moves: 1 }]))).toEqual(["Nimbus moved a dev team into your view."]);
     expect(beatLines(beatOf(board(), 2, []))).toEqual(["Oakline made no move you could see."]);
     for (const line of beatLines(beatOf(board(), 3, [{ kind: "listed", companyId: 3 as CompanyId }]))) expect(line).not.toMatch(/bid|agreed|bought/);
   });

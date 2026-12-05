@@ -1355,7 +1355,7 @@ export const MAP_DESIGN: MapRules = {
   orders: { base: 3, perBranch: 1, max: 8 },
   campaign: { salaryYears: 0.5, pull: 1.5 },
   units: {
-    cap: { base: 1, perBranch: 1, max: 0 }, // 0: no dev teams, so every test on the design's numbers plays without them; the game holds 4
+    cap: { base: 1, perBranch: 1, max: 0 }, // 0: no dev teams, so every test on the design's numbers plays without them; the game's own value switches them on
     moves: 3,
     hillsCost: 2,
     sight: 2,

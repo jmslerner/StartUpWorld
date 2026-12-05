@@ -63,7 +63,9 @@ export const beatLines = (beat: RivalBeat): readonly string[] => {
         if (!inView(to)) return [];
         // A city on a tile in view is one the player has seen.
         const city = state.map.cities[state.map.grid.cityAt[to] ?? -1];
-        return [city === undefined ? `${name} moved a dev team into your view.` : `${name} moved a dev team to ${city.name}.`];
+        if (city !== undefined) return [`${name} moved a dev team to ${city.name}.`];
+        // A walk that began under the player's eyes did not come into view.
+        return [inView(event.from as number) ? `${name} moved a dev team.` : `${name} moved a dev team into your view.`];
       }
       default:
         return [];

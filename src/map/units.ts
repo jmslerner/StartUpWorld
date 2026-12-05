@@ -55,11 +55,16 @@ export const nextUnitNumber = (map: MapState, companyId: CompanyId): number => {
 
 // ── Walking ──
 
+/** Whether the number is a whole tile of the map's grid: a whole number from 0 to one less than the tiles. */
+const onGrid = (map: MapState, tile: TileIndex): boolean =>
+  Number.isInteger(tile) && tile >= 0 && tile < map.grid.width * map.grid.height;
+
 /**
  * What entering a tile costs a company's team, in moves: 1 on land and `units.hillsCost` on hills. Null where no team
- * of the company may step: on ground it has not explored, whatever that ground is, and on water.
+ * of the company may step: on ground it has not explored, whatever that ground is, on water, and off the grid.
  */
 export const stepCost = (map: MapState, companyId: CompanyId, tile: TileIndex, config: MapCareerConfig = MAP_CAREER): number | null => {
+  if (!onGrid(map, tile)) return null;
   if ((map.fog[companyId] as Uint8Array)[tile] === 0) return null;
   const ground = map.grid.terrain[tile];
   if (ground === 0) return null;
@@ -116,7 +121,10 @@ export const walkCosts = (
   return { cost, prev };
 };
 
-/** The cost of the cheapest walk from one tile to another, however far, or null when the company's teams have no way. */
+/**
+ * The cost of the cheapest walk from one tile to another, however far, or null when the company's teams have no way,
+ * and when either tile is not a tile of the grid.
+ */
 export const walkCost = (
   map: MapState,
   companyId: CompanyId,
@@ -124,6 +132,7 @@ export const walkCost = (
   to: TileIndex,
   config: MapCareerConfig = MAP_CAREER,
 ): number | null => {
+  if (!onGrid(map, from) || !onGrid(map, to)) return null;
   const cost = walkCosts(map, companyId, from, Infinity, config).cost[to] as number;
   return cost === -1 ? null : cost;
 };

@@ -153,11 +153,12 @@ const wholeNumber = (value: unknown): value is number => typeof value === "numbe
 /**
  * The map's dev teams (ruling 39): a list in which each is a dev team of one of the game's companies, with a whole
  * number of 1 or more that no other team of its company has, on a tile of the grid that is not water, hired in a whole
- * turn, and with a whole number of moves left, 0 or more.
+ * turn, and with a whole number of moves left, 0 or more; and the list is in order, by company, then number.
  */
 const unitsOk = (units: unknown, companies: number, terrain: Uint8Array): boolean => {
   if (!Array.isArray(units)) return false;
   const taken = new Set<string>();
+  let last = { companyId: -1, number: 0 };
   for (const unit of units as readonly unknown[]) {
     if (!isRecord(unit) || unit.kind !== "devTeam") return false;
     const { companyId, number, tile, hiredTurn, movesLeft } = unit;
@@ -166,6 +167,8 @@ const unitsOk = (units: unknown, companies: number, terrain: Uint8Array): boolea
     const name = `${companyId}:${number}`;
     if (taken.has(name)) return false;
     taken.add(name);
+    if (companyId < last.companyId || (companyId === last.companyId && number < last.number)) return false;
+    last = { companyId, number };
     if (!wholeNumber(tile) || tile < 0 || tile >= terrain.length || terrain[tile] === 0) return false;
     if (!wholeNumber(hiredTurn) || !wholeNumber(movesLeft) || movesLeft < 0) return false;
   }
