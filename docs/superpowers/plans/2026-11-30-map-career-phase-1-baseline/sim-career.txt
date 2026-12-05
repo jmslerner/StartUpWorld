@@ -1,0 +1,164 @@
+Career simulation: 1,000 careers, 1990 to 2038
+
+Who wins, by the style the winner plays
+                                                      wins  the 1990 one     newcomers
+  Baseline bot                                       28.1%         28.1%             -
+  Blitzscaler                                        19.1%         19.1%          0.0%
+  Bootstrapper                                       30.0%         30.0%          0.0%
+  Incumbent                                          22.8%         22.8%          0.0%
+  Won by a newcomer, in all                           0.0%
+
+The baseline bot's career
+  Ends early (out for good)                          18.9%   median 2032
+  Rescued                                            67.5%
+  Goes public                                        62.7%   median 2014
+  Median founder's stake, 2038                    $143.80M
+  Most rescues in                               2032 19.1%    2030 15.3%    2031 13.0%
+
+Leads
+  The leader of 2010 wins                            22.8%
+    with the platform shifts switched off            18.4%
+
+Rivals
+  Out, per career                                     0.00
+  Years spent doing nothing, per career               0.00
+
+Typical position as the year closes (medians of companies in the game)
+                                                 companies        public         users          cash          team       quality     founder's
+  1995 Baseline bot                                   1.00          0.0%         38.6K         $153K             4            21         80.0%
+  1995 Blitzscaler                                    1.00          0.0%         90.0K         $170K             4            29         49.0%
+  1995 Bootstrapper                                   1.00          0.0%         58.9K         $913K             4            30        100.0%
+  1995 Incumbent                                      1.00        100.0%        179.0K        $1.98M            10            30         72.0%
+  2000 Baseline bot                                   1.00          0.4%        212.5K        $1.04M            10            51         80.0%
+  2000 Blitzscaler                                    1.00        100.0%        690.9K       $12.97M             8            57         27.4%
+  2000 Bootstrapper                                   1.00         27.2%        307.0K        $5.87M             7            68        100.0%
+  2000 Incumbent                                      1.00        100.0%        837.7K        $8.17M            16            83         72.0%
+  2010 Baseline bot                                   1.00          0.4%         1.48M        $6.52M            28            92         80.0%
+  2010 Blitzscaler                                    1.00        100.0%         3.47M       $12.69M            18            85         27.4%
+  2010 Bootstrapper                                   1.00         27.2%         1.51M       $18.78M            18            93        100.0%
+  2010 Incumbent                                      1.00        100.0%         2.78M       $19.57M            30            93         72.0%
+  2020 Baseline bot                                   1.00         62.7%         4.94M       $42.99M            56            95         64.0%
+  2020 Blitzscaler                                    1.00        100.0%         8.44M       $25.27M            33            88         27.4%
+  2020 Bootstrapper                                   1.00         40.3%         4.13M       $40.92M            41            95        100.0%
+  2020 Incumbent                                      1.00        100.0%         6.33M       $33.95M            50            94         72.0%
+  2030 Baseline bot                                   0.94         64.6%        10.27M       $18.69M            81           100         64.0%
+  2030 Blitzscaler                                    1.00        100.0%        18.07M       $24.59M            44            93         27.4%
+  2030 Bootstrapper                                   1.00         40.3%         7.63M       $74.77M            49           100        100.0%
+  2030 Incumbent                                      1.00        100.0%         9.74M       $17.47M            63           100         72.0%
+  2038 Baseline bot                                   0.81         67.9%        21.76M       $39.96M           116           100         32.0%
+  2038 Blitzscaler                                    1.00        100.0%        35.80M       $53.27M            56           100         27.4%
+  2038 Bootstrapper                                   1.00         44.8%        13.70M       $61.92M            58           100        100.0%
+  2038 Incumbent                                      1.00        100.0%        15.11M        $9.64M            66            95         72.0%
+
+Dated cards that hit one company
+                                                 found one
+  2011                                               65.2%
+  2035                                              100.0%
+
+Loophole checks: the pilot in the player's seat on the same seeds, flagged above the baseline bot's wins by more than 3.0% (decided on 5,000 careers: games=5000)
+                                                      wins  baseline bot   stake ratio       rescued       verdict
+  Never goes public                                   0.3%         28.1%         x0.64         71.3%   not flagged
+  Goes public in the final year                       6.5%         28.1%         x0.74         71.3%   not flagged
+  Overspends from 1993 until rescued                  0.0%         28.1%         x0.00        100.0%   not flagged
+
+What the final year alone is worth
+                                                      wins  baseline bot  median stake  baseline bot
+  Spends everything in the final year                28.6%         28.1%      $148.73M      $143.80M
+
+What reading the timeline is worth
+                                                      wins  baseline bot  median stake  baseline bot
+  Reads the timeline                                 61.8%         28.1%      $287.44M      $143.80M
+
+Targets
+  PASS  No CPU type wins more than 40.0%                     highest: Bootstrapper 30.0% (1990 company 30.0%)
+  PASS  Baseline bot wins 15.0% to 35.0%                     28.1%
+  PASS  Baseline bot's career ends early in 10.0% to 30.0%   18.9%
+  PASS  Baseline bot goes public in 40.0% to 80.0%           62.7%
+  PASS  The leader of 2010 wins in less than 60.0%           22.8%
+
+Seeds 1 to 1000, seven batches, 168.5s:
+  Baseline bot                                     24.2s
+  Never goes public                                23.4s
+  Goes public in the final year                    22.9s
+  Overspends from 1993 until rescued               22.5s
+  Baseline bot, platform shifts switched off       25.5s
+  Spends everything in the final year              27.2s
+  Reads the timeline                               22.5s
+
+Numbers changed from the design's starting values: 76
+  archetypes.incumbent.founderEquity                                     0.6 -> 0.9
+  archetypes.incumbent.workExponent                                      0.625 -> 0.78
+  hiring.candidatesPerTurn                                               4 -> 2
+  priceTiers.budget.price                                                8 -> 5.44
+  priceTiers.standard.price                                              12 -> 8.16
+  priceTiers.premium.price                                               20 -> 13.6
+  raise.cooldownTurns                                                    1 -> 2
+  valuation.perUser                                                      40 -> 27
+  board.runwayTurns                                                      1 -> 2
+  cpu.recruiters.shares                                                  0.1, 0.2 -> 0.2, 0.3
+  cpu.teamGrowthShare                                                    0.5 -> 1
+  cpu.personalities.blitzscaler.teamCap                                  8 -> 12
+  cpu.personalities.bootstrapper.teamCap                                 6 -> 11
+  cpu.personalities.incumbent.teamCap                                    12 -> 18
+  career.eras.dial-up.values.valuation.perUser                           40 -> 27
+  career.eras.dial-up.values.hiring.candidatesPerTurn                    4 -> 2
+  career.eras.dial-up.values.cpu.personalities.blitzscaler.teamCap       8 -> 12
+  career.eras.dial-up.values.cpu.personalities.bootstrapper.teamCap      6 -> 11
+  career.eras.dial-up.values.cpu.personalities.incumbent.teamCap         12 -> 18
+  career.eras.dial-up.values.priceTiers                                  (not there) -> added
+  career.eras.gold-rush.values.valuation.perUser                         200 -> 90
+  career.eras.gold-rush.values.hiring.candidatesPerTurn                  6 -> 4
+  career.eras.gold-rush.values.cpu.personalities.blitzscaler.teamCap     15 -> 22
+  career.eras.gold-rush.values.cpu.personalities.bootstrapper.teamCap    9 -> 18
+  career.eras.gold-rush.values.cpu.personalities.incumbent.teamCap       20 -> 30
+  career.eras.gold-rush.values.priceTiers                                (not there) -> added
+  career.eras.bust.values.valuation.perUser                              50 -> 18
+  career.eras.bust.values.hiring.candidatesPerTurn                       9 -> 5
+  career.eras.bust.values.ipo.users                                      800,000 -> 1,200,000
+  career.eras.bust.values.cpu.personalities.blitzscaler.teamCap          15 -> 22
+  career.eras.bust.values.cpu.personalities.bootstrapper.teamCap         9 -> 18
+  career.eras.bust.values.cpu.personalities.incumbent.teamCap            20 -> 30
+  career.eras.bust.values.priceTiers                                     (not there) -> added
+  career.eras.phones.values.valuation.perUser                            80 -> 16
+  career.eras.phones.values.hiring.candidatesPerTurn                     8 -> 5
+  career.eras.phones.values.ipo.users                                    1,500,000 -> 2,300,000
+  career.eras.phones.values.cpu.personalities.blitzscaler.teamCap        25 -> 38
+  career.eras.phones.values.cpu.personalities.bootstrapper.teamCap       14 -> 27
+  career.eras.phones.values.cpu.personalities.incumbent.teamCap          35 -> 52
+  career.eras.phones.values.priceTiers                                   (not there) -> added
+  career.eras.cheap-money.values.valuation.perUser                       130 -> 23
+  career.eras.cheap-money.values.hiring.candidatesPerTurn                16 -> 10
+  career.eras.cheap-money.values.ipo.users                               3,000,000 -> 6,000,000
+  career.eras.cheap-money.values.cpu.personalities.blitzscaler.teamCap   50 -> 75
+  career.eras.cheap-money.values.cpu.personalities.bootstrapper.teamCap  25 -> 49
+  career.eras.cheap-money.values.cpu.personalities.incumbent.teamCap     70 -> 105
+  career.eras.cheap-money.values.priceTiers                              (not there) -> added
+  career.eras.winter-ai.values.valuation.perUser                         100 -> 18
+  career.eras.winter-ai.values.hiring.candidatesPerTurn                  12 -> 7
+  career.eras.winter-ai.values.ipo.users                                 4,000,000 -> 8,000,000
+  career.eras.winter-ai.values.cpu.personalities.blitzscaler.teamCap     50 -> 75
+  career.eras.winter-ai.values.cpu.personalities.bootstrapper.teamCap    25 -> 49
+  career.eras.winter-ai.values.cpu.personalities.incumbent.teamCap       70 -> 105
+  career.eras.winter-ai.values.priceTiers                                (not there) -> added
+  career.eras.agents.values.salary                                       220,000 -> 365,000
+  career.eras.agents.values.valuation.perUser                            60 -> 4
+  career.eras.agents.values.hiring.candidatesPerTurn                     4 -> 2
+  career.eras.agents.values.ipo.users                                    5,000,000 -> 10,000,000
+  career.eras.agents.values.cpu.personalities.blitzscaler.teamCap        30 -> 45
+  career.eras.agents.values.cpu.personalities.bootstrapper.teamCap       15 -> 29
+  career.eras.agents.values.cpu.personalities.incumbent.teamCap          40 -> 60
+  career.eras.agents.values.priceTiers                                   (not there) -> added
+  career.eras.ambient.values.valuation.perUser                           80 -> 11
+  career.eras.ambient.values.hiring.candidatesPerTurn                    16 -> 10
+  career.eras.ambient.values.ipo.users                                   8,000,000 -> 25,000,000
+  career.eras.ambient.values.cpu.personalities.blitzscaler.teamCap       60 -> 90
+  career.eras.ambient.values.cpu.personalities.bootstrapper.teamCap      30 -> 58
+  career.eras.ambient.values.cpu.personalities.incumbent.teamCap         90 -> 135
+  career.eras.ambient.values.priceTiers                                  (not there) -> added
+  career.dated.the-browser.effects.1.turns                               3 -> 5
+  career.dated.touchscreen-phone.effects.1.turns                         3 -> 5
+  career.dated.cloud-outage.target.qualityBelow                          50 -> 87
+  career.dated.the-chatbot.effects.1.turns                               3 -> 5
+  career.dated.glasses-outsell-phones.effects.1.turns                    3 -> 5
+  career.dated.home-helper-recall.text                                   A home-robot model is recalled after a software fault, and a weak product in the market takes the blame. -> A home-robot model is recalled after a software fault, and the scare costs one product in the market a fifth of its users.
+  career.dated.home-helper-recall.target.qualityBelow                    60 -> 101

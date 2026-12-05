@@ -260,13 +260,17 @@ export const marketingNote = (note: string, proceeds: "raise" | "listing" | null
   return `${note.slice(0, -CASH_CUT.length)}it cannot exceed the cash in hand plus ${extra}.`;
 };
 
-export const planningView = (game: GameState, draft: Plan, config: RulesConfig): PlanningView => {
+/**
+ * `projection`, when given, is the one the view reads, and `projectTurn` is not called: the map career projects its own
+ * year. Absent, the view reads the career's or the race's, as it always has.
+ */
+export const planningView = (game: GameState, draft: Plan, config: RulesConfig, given?: Projection): PlanningView => {
   const self = game.companies[PLAYER_ID];
   const rules = rulesForTurn(config, game.turn);
   const career = rules.career;
   const w = wordsFor(config);
   const view = viewFor(game, PLAYER_ID);
-  const projection = projectTurn(view, draft, config);
+  const projection = given ?? projectTurn(view, draft, config);
   const cautious = cautiousCase(self, projection, rules);
   const idle = unassigned(self, draft);
   const raise = raiseView(self, game, draft, rules);

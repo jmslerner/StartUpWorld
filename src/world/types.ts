@@ -19,3 +19,4 @@ export * from "./types/fx";
 export * from "./types/system";
 export * from "./types/handle";
 export * from "./types/market";
+export * from "./types/map";

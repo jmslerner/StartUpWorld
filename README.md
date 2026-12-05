@@ -39,11 +39,14 @@ quarter you were planning in a race, and the year you were planning in a career.
 | `npm test` | Runs the unit tests: rules engine, computer players, simulator, save format and the logic behind the screens. |
 | `npm run sim` | Plays 1,000 seeded games without a screen and prints the balance report. |
 | `npm run sim:career` | Plays 1,000 seeded careers, 1990 to 2038, without a screen and prints the career's balance report. |
+| `npm run sim:map` | Plays 1,000 seeded map careers, 1990 to 2038, without a screen: the baseline bot's batch, then the same seeds again for six pilots. Prints the career's report with seven targets (the seventh is decided on 5,000 careers), four loophole verdicts and the map's facts under it (`pilots=0` plays the baseline bot's batch alone; with `set=map.units.cap.max=0` the run is the four-pilot one of before dev teams). Seven batches of about four minutes each, so about half an hour. |
 | `npm run build` | Typechecks and builds for production. |
 | `npm run lint` | Runs ESLint. |
 | `node scripts/career-check.mjs [--no-build] [--shots <dir>] [--only n,n]` | Builds the app and plays the career in headless Chromium with WebGL off, through the 2D screens, and checks the race's text against its snapshot. |
 | `node scripts/office-check.mjs [--no-build] [--shots <dir>] [--only n,n]` | Builds the app and plays the career through its 3D office and market in headless Chromium: every era's look, the market, the sounds, the fallbacks and the draw calls. |
 | `node scripts/world-check.mjs` | Builds the app and checks each office on the office lab page: draw calls, rest, a year played out, a lost context. |
+| `node scripts/map-check.mjs [--no-build] [--shots <dir>] [--json <file>]` | Builds the app and checks the map on the map lab page: draw calls at both sizes with shadows, hover, rest, another map in a live page, a lost context. |
+| `node scripts/map-career-check.mjs [--no-build] [--shots <dir>] [--only n,n]` | Builds the app and plays the map career in headless Chromium: the home choice, orders, three years, a reload mid-year, a whole career, the classic career beside it, the race and phones untouched, and dev teams: a hire and a walk on the canvas, a reload, rivals' teams only in view, and a save from before teams. |
 | `npx tsx scripts/career-fixtures.ts` | Prints the career saves the browser checks load (one per era, an office move, a listing and others). |
 
 The browser checks need a Chromium that Playwright can launch; they are not part of `npm test` and take minutes.
@@ -90,6 +93,8 @@ npm run sim:career                                             # 1,000 careers, 
 npm run sim:career -- games=300 seed=5001                      # a different batch
 npm run sim:career -- set=career.eras.6.values.salary=300000   # one era's number, for this run only
 npm run sim:career -- strict=1                                 # exit with code 1 if a target fails
+npm run sim:map -- games=100 set=map.homes.tries=250           # 100 map careers, with one map number changed for this run
+npm run sim:map -- games=300 pilots=0                           # the baseline bot's batch alone, for a trial
 ```
 
 The baseline bot plays the player's seat against the three computer players and the newcomers that take the seats of
@@ -112,11 +117,12 @@ src/
   engine/            the rules: pure functions with no UI code
   ai/                the three computer players and the simulator's baseline bot
   sim/               the headless simulator and its report
-  state/             the game store and the autosave
+  state/             the game store and the autosave; the map career's store, its save in IndexedDB and its rivals' worker
   ui/                screens, components and the tested view model behind them
+  ui/map/            the map career's screen and its panels: the home choice, orders, the city, the rivals' moves
   scene/             the scene model: the office, the market and the year's playback as plain data, no three.js
-  world/             the career's 3D office and market (three.js), drawn from the scene model
-  lab/               the office lab page (office-lab.html), for looking at each office on its own
+  world/             the career's 3D office and market, and the map career's hex map (three.js), drawn from the scene model
+  lab/               the office lab page (office-lab.html) and the map lab page (map-lab.html), for looking at each on its own
   audio/             synthesised sound for the interface, the career's milestones and the office
 scripts/             the simulator (npm run sim), the browser checks and the career fixtures they load
 api/                 leaderboard functions from the earlier game (see Deployment)

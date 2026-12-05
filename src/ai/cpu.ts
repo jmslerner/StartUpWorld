@@ -222,24 +222,39 @@ const scoreOf = (view: CompanyView, projection: Projection, personality: CpuPers
 /**
  * Who the Incumbent goes after: the rival with the most users that is big enough to lose someone.
  * Rivals that are level (every startup on turn 1) are picked between by the game's seed, never by
- * where they sit: the player's seat must not be the one that always gets raided first.
+ * where they sit: the player's seat must not be the one that always gets raided first. A rival the
+ * caller's `mayPoach` refuses is passed over.
  */
-const poachTargetFor = (view: CompanyView, seed: number, rules: PlayConfig): PublicCompany | null => {
-  const open = view.rivals.filter((rival) => rival.out === null && rival.headcount >= poachFloor(rules));
+const poachTargetFor = (view: CompanyView, seed: number, rules: PlayConfig, allowed: PlannerHooks["mayPoach"]): PublicCompany | null => {
+  const open = view.rivals.filter((rival) => rival.out === null && rival.headcount >= poachFloor(rules) && (allowed === undefined || allowed(rival)));
   if (open.length === 0) return null;
   const ranked = [...open].sort((a, b) => b.users - a.users || b.quality - a.quality || a.id - b.id);
   const level = ranked.filter((rival) => rival.users === ranked[0].users && rival.quality === ranked[0].quality);
   return level[nextIntInclusive(streamSeed(seed, view.turn, STREAM.poachTarget, view.self.id), 0, level.length - 1).value];
 };
 
-export const chooseCpuPlan = (view: CompanyView, kind: CpuKind, seed: number, config: PlayConfig = CONFIG): Plan => {
+/** What a caller may replace in the planner. Left out, the planner plays as the race and the career always have. */
+export interface PlannerHooks {
+  /** A plan's projection, in place of `projectTurn(view, plan, config, estimateRivals(view, config))`. */
+  readonly project?: (plan: Plan) => Projection;
+  /** Whether the company may poach from this rival. Left out: from any, as the rules of the race and the career say. */
+  readonly mayPoach?: (rival: PublicCompany) => boolean;
+}
+
+/** The planner's own projection of a plan: the career's and the race's, with the rivals estimated once. */
+const projectionOf = (view: CompanyView, config: PlayConfig): ((plan: Plan) => Projection) => {
+  const rivals = estimateRivals(view, config);
+  return (plan) => projectTurn(view, plan, config, rivals);
+};
+
+export const chooseCpuPlan = (view: CompanyView, kind: CpuKind, seed: number, config: PlayConfig = CONFIG, hooks: PlannerHooks = {}): Plan => {
   const rules = rulesForTurn(config, view.turn);
   const personality = rules.cpu.personalities[kind];
   const situation = situationOf(view, rules);
-  const rivals = estimateRivals(view, config);
+  const project = hooks.project ?? projectionOf(view, config);
   // No poach on the last turn: the person would only start in a quarter that is never played.
   const mayPoach = personality.poachRunway !== null && !situation.ipoPush && !situation.trouble && !situation.lastTurn;
-  const target = mayPoach ? poachTargetFor(view, seed, rules) : null;
+  const target = mayPoach ? poachTargetFor(view, seed, rules, hooks.mayPoach) : null;
 
   let noise = streamSeed(seed, view.turn, STREAM.cpuNoise, view.self.id);
   let best: Plan | null = null;
@@ -249,12 +264,12 @@ export const chooseCpuPlan = (view: CompanyView, kind: CpuKind, seed: number, co
 
   for (const base of candidatePlans(view, kind, config)) {
     let plan = base;
-    let projection = projectTurn(view, plan, config, rivals);
+    let projection = project(plan);
 
     // The habit: poach whenever it can afford to.
     if (target !== null && personality.poachRunway !== null) {
       const poaching = { ...base, poachTarget: target.id };
-      const withPoach = projectTurn(view, poaching, config, rivals);
+      const withPoach = project(poaching);
       const runway = runwayAfter(withPoach, rules);
       if (withPoach.cash >= 0 && (runway === null || runway >= personality.poachRunway)) {
         plan = poaching;

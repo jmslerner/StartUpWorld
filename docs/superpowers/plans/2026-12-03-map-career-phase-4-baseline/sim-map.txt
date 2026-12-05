@@ -1,0 +1,121 @@
+Career simulation: 100 careers, 1990 to 2038
+
+Who wins, by the style the winner plays
+                                                      wins  the 1990 one     newcomers
+  Baseline bot                                        2.0%          2.0%             -
+  Blitzscaler                                         1.0%          0.0%          1.0%
+  Bootstrapper                                        9.0%          4.0%          5.0%
+  Incumbent                                          88.0%         82.0%          6.0%
+  Won by a newcomer, in all                          12.0%
+
+The baseline bot's career
+  Ends early (out for good)                          88.0%   median 2000
+  Rescued                                            91.0%
+  Goes public                                        13.0%   median 2007
+  Median founder's stake, 2038                         $0K
+  Most rescues in                               1993 51.0%    1992 25.0%     2000 5.0%
+
+Leads
+  The leader of 2010 wins                            86.0%
+
+Rivals
+  Out, per career                                     2.73
+  Years spent doing nothing, per career              19.85
+
+Typical position as the year closes (medians of companies in the game)
+                                                 companies        public         users          cash          team       quality     founder's
+  1995 Baseline bot                                   0.63          0.0%         24.5K         $124K             3            21         32.0%
+  1995 Blitzscaler                                    0.58          0.0%         22.6K         $307K             2            19         24.5%
+  1995 Bootstrapper                                   0.90          0.0%         26.5K         $122K             3            30         90.0%
+  1995 Incumbent                                      1.00         76.0%        116.1K        $2.66M             9            30         72.0%
+  2000 Baseline bot                                   0.42          4.8%        184.4K         $587K             7            28         32.0%
+  2000 Blitzscaler                                    0.59          8.5%        142.5K        $2.09M             2            18         17.2%
+  2000 Bootstrapper                                   1.16         19.0%        171.4K        $2.21M             3            34         90.0%
+  2000 Incumbent                                      1.21         82.6%        768.4K        $7.57M            10            63         72.0%
+  2010 Baseline bot                                   0.32         25.0%        677.4K       $11.28M             4            33         51.2%
+  2010 Blitzscaler                                    0.42         14.3%        615.5K        $4.23M             2            12          4.1%
+  2010 Bootstrapper                                   1.29         17.1%        609.9K        $7.75M             3            34         90.0%
+  2010 Incumbent                                      1.23         82.9%         4.36M       $31.39M            21            84         72.0%
+  2020 Baseline bot                                   0.25         48.0%        608.6K       $30.61M             4            35         51.2%
+  2020 Blitzscaler                                    0.39         12.8%        589.3K        $5.25M             2            10          5.9%
+  2020 Bootstrapper                                   1.30         20.8%        999.1K       $12.79M             3            35         90.0%
+  2020 Incumbent                                      1.26         83.3%        12.00M       $81.25M            65            94         72.0%
+  2030 Baseline bot                                   0.14         42.9%         1.81M       $21.56M             3            50         57.6%
+  2030 Blitzscaler                                    0.22         13.6%         1.49M        $3.61M             2            32         11.1%
+  2030 Bootstrapper                                   1.24         21.8%         1.54M       $10.71M             3            48         80.0%
+  2030 Incumbent                                      1.25         85.6%        26.61M      $101.12M            70           100         72.0%
+  2038 Baseline bot                                   0.12         41.7%         6.27M       $52.39M             3            31         64.0%
+  2038 Blitzscaler                                    0.29         10.3%        847.0K        $1.22M             2            17         24.5%
+  2038 Bootstrapper                                   1.27         22.8%         1.97M        $5.15M             3            29         81.0%
+  2038 Incumbent                                      1.31         80.2%        51.93M      $130.61M           130           100         72.0%
+
+Dated cards that hit one company
+                                                 found one
+  2011                                               93.0%
+  2035                                              100.0%
+
+Loophole checks: the pilot in the player's seat on the same seeds, flagged above the baseline bot's wins by more than 3.0% (decided on 5,000 careers: games=5000)
+                                                      wins  baseline bot   stake ratio       rescued       verdict
+  Expands whenever it can                             5.0%          2.0%             -         90.0%   not flagged
+  Campaigns with every order                          0.0%          2.0%             -        100.0%   not flagged
+  Poaches every year                                 12.0%          2.0%             -         92.0%       flagged
+
+Targets
+  FAIL  No CPU type wins more than 40.0%                     highest: Incumbent 88.0% (1990 company 82.0%)
+  FAIL  Baseline bot wins 15.0% to 35.0%                     2.0%
+  FAIL  Baseline bot's career ends early in 10.0% to 30.0%   88.0%
+  FAIL  Baseline bot goes public in 40.0% to 80.0%           13.0%
+  FAIL  The leader of 2010 wins in less than 60.0%           86.0%
+  PASS  Never-expands pilot wins less than 50.0% of the baseline bot's share 0.0% of 2.0%
+
+The map
+  Needed the fairness fallback                        2.0%
+  Median spread of the map kept                      0.076
+  Median users nobody served, per career        15,153,216
+  Median private hires, per career                     123
+
+Branches as the year closes (medians of companies in the game)
+  The Incumbent starts with 2 branches, which these figures include.
+                                                      median   with a branch  demand reached
+  1995 Baseline bot                                      0.0            0.0%            6.9%
+  1995 Blitzscaler                                       0.0           31.0%            6.7%
+  1995 Bootstrapper                                      0.0           47.8%            8.3%
+  1995 Incumbent                                         2.0          100.0%           30.1%
+  2000 Baseline bot                                      3.0           97.6%           27.3%
+  2000 Blitzscaler                                       1.0          100.0%           14.9%
+  2000 Bootstrapper                                      2.0           96.6%           16.3%
+  2000 Incumbent                                         5.0           97.5%           44.2%
+  2010 Baseline bot                                      4.0          100.0%           34.5%
+  2010 Blitzscaler                                       1.0          100.0%           14.4%
+  2010 Bootstrapper                                      2.0           95.3%           18.0%
+  2010 Incumbent                                         8.0           97.6%           59.4%
+  2020 Baseline bot                                      5.0          100.0%           34.6%
+  2020 Blitzscaler                                       1.0           89.7%           11.8%
+  2020 Bootstrapper                                      2.0           95.4%           18.0%
+  2020 Incumbent                                         9.0           97.6%           66.5%
+  2030 Baseline bot                                      3.0          100.0%           33.2%
+  2030 Blitzscaler                                       1.0           68.2%           10.1%
+  2030 Bootstrapper                                      2.0           90.3%           17.0%
+  2030 Incumbent                                        11.0           90.4%           73.6%
+  2038 Baseline bot                                      3.0          100.0%           31.4%
+  2038 Blitzscaler                                       1.0           75.9%            9.7%
+  2038 Bootstrapper                                      2.0           87.4%           15.9%
+  2038 Incumbent                                        11.0           89.3%           75.1%
+
+Wins by the type of the home city (1990 companies; a newcomer's win is not counted here)
+                                                  startups    their wins   bot's homes    bot's wins
+  techValley                                            48          6.3%            22          4.5%
+  financeHub                                            72          1.4%            22          4.5%
+  universityTown                                        76          2.6%            19          0.0%
+  powerTown                                             53          0.0%            18          0.0%
+  offshoreHub                                           51          0.0%            19          0.0%
+
+Seeds 1 to 100, five batches, 120.7s:
+  Baseline bot                                     24.2s
+  Never expands                                    21.9s
+  Expands whenever it can                          25.0s
+  Campaigns with every order                       24.3s
+  Poaches every year                               25.3s
+
+Numbers changed from the design's starting values: 1
+  map.homes.tries  50 -> 400

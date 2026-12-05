@@ -162,7 +162,7 @@ export const estimateRivals = (view: CompanyView, config: RulesConfig = CONFIG):
 };
 
 /** Hires this company can expect: the real hand-out, with every rival assumed to want a few and to win ties. */
-const expectedHires = (view: CompanyView, wanted: number, layoffs: number, rules: RulesConfig): number => {
+export const expectedHires = (view: CompanyView, wanted: number, layoffs: number, rules: RulesConfig): number => {
   const candidates = rules.hiring.candidatesPerTurn + view.modifiers.extraCandidates + view.freedPeople + layoffs;
   const bids = [
     { id: view.self.id, hype: view.self.hype, tieKey: 1, wanted },

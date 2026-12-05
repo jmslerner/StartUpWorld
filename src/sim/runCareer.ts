@@ -63,11 +63,11 @@ export interface SimCareer {
   readonly targetedCards: readonly { readonly year: number; readonly hit: boolean }[];
 }
 
-type Story = { -readonly [K in keyof CareerCompany]: CareerCompany[K] };
+export type Story = { -readonly [K in keyof CareerCompany]: CareerCompany[K] };
 
 const founded = (company: Company): number => company.career?.founded ?? 1;
 
-const freshStory = (company: Company): Story => ({
+export const freshStory = (company: Company): Story => ({
   seat: company.id,
   founded: founded(company),
   controller: company.controller,
@@ -79,12 +79,12 @@ const freshStory = (company: Company): Story => ({
 });
 
 /** A report's company still in the game as its year closes. */
-const stillIn = (report: CompanyReport | null): report is CompanyReport => report !== null && report.out === null;
+export const stillIn = (report: CompanyReport | null): report is CompanyReport => report !== null && report.out === null;
 
-const stakeOf = (report: CompanyReport): number => founderStake(report.equity, report.valuation);
+export const stakeOf = (report: CompanyReport): number => founderStake(report.equity, report.valuation);
 
 /** The company not out with the largest founder's stake as a year closes; ties go to the higher valuation, then the lower seat. */
-const leaderOf = (log: TurnLog): CompanyReport | null => {
+export const leaderOf = (log: TurnLog): CompanyReport | null => {
   let leader: CompanyReport | null = null;
   for (const report of log.companies) {
     if (!stillIn(report)) continue;
@@ -99,7 +99,7 @@ const leaderOf = (log: TurnLog): CompanyReport | null => {
 };
 
 /** Each seat as the year closes: the companies that opened it, with the year's report. */
-const snapshotOf = (opening: GameState, log: TurnLog): CareerSnapshot[] =>
+export const snapshotOf = (opening: GameState, log: TurnLog): CareerSnapshot[] =>
   opening.companies.map((company) => {
     const report = log.companies[company.id];
     const listed = (company.career?.listed ?? null) !== null || (report?.career?.listing ?? null) !== null;
@@ -131,7 +131,7 @@ const snapshotOf = (opening: GameState, log: TurnLog): CareerSnapshot[] =>
   });
 
 /** Rivals in the game as the year opens with one or two people and cash for ten years of their salaries or more. */
-const idleRivals = (opening: GameState, config: CareerGameConfig): number => {
+export const idleRivals = (opening: GameState, config: CareerGameConfig): number => {
   const rules = rulesForTurn(config, opening.turn);
   return opening.companies.filter(
     (company) => company.id !== 0 && company.out === null && company.headcount >= 1 && company.headcount <= 2 && company.cash >= 10 * company.headcount * rules.salary,

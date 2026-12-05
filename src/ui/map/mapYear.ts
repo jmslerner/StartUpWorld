@@ -1,0 +1,91 @@
+/**
+ * The map's lines of the year's report: the player's own offices opened and closed, its users won and lost city by
+ * city, what the map cost it, and its dev teams' year. A city is named only if the player has seen it in the board the
+ * year left; the users of every other city are counted together under "Elsewhere", so the report names no city the fog
+ * hides.
+ */
+import { mapViewFor } from "../../map";
+import type { MapCareerState, MapYearLog } from "../../map";
+import { PLAYER_ID } from "../../state/player";
+
+/** The player's dev teams in the year: nothing but zeros and no line in a year without one. */
+export interface YearTeams {
+  /** "You hired Dev team 1 in Larkfield.", "You disbanded Dev team 1.", in the order given. */
+  readonly lines: readonly string[];
+  /** The prices of the teams hired this year. */
+  readonly hired: number;
+  /** The upkeep of the teams held as the year ended. */
+  readonly upkeep: number;
+  /** "Dev teams did 2.5 of your 4.3 Product work."; null when they did none. */
+  readonly work: string | null;
+}
+
+export interface MapYearView {
+  /** "You opened an office in Larkfield." */
+  readonly offices: readonly string[];
+  /** The cities seen with users won or lost, by id, then "Elsewhere" for the rest when it has any. */
+  readonly byCity: readonly { readonly name: string; readonly won: number; readonly lost: number }[];
+  readonly unserved: number;
+  readonly privateHires: number;
+  readonly rent: number;
+  readonly compute: number;
+  /** The year's one-off costs: offices opened and campaigns run. */
+  readonly orders: number;
+  readonly teams: YearTeams;
+}
+
+export const mapYearView = (after: MapCareerState, log: MapYearLog): MapYearView => {
+  const { map } = log;
+  const view = mapViewFor(after, PLAYER_ID);
+  const seen = new Set(view.cities.map((city) => city.id));
+  for (const office of view.offices) if (office.companyId === PLAYER_ID) seen.add(office.cityId);
+  const name = (id: number): string => after.map.cities[id]?.name ?? "a city";
+
+  const offices = (map.events[PLAYER_ID] ?? []).flatMap((event): string[] => {
+    if (event.kind === "officeOpened") return [`You opened an office in ${name(event.cityId as number)}.`];
+    if (event.kind === "officeClosed") return [`You closed your office in ${name(event.cityId as number)}.`];
+    return [];
+  });
+
+  const won = map.wonByCity[PLAYER_ID] ?? [];
+  const lost = map.lostByCity[PLAYER_ID] ?? [];
+  const byCity: { name: string; won: number; lost: number }[] = [];
+  const elsewhere = { name: "Elsewhere", won: 0, lost: 0 };
+  for (let id = 0; id < Math.max(won.length, lost.length); id++) {
+    const row = { won: won[id] ?? 0, lost: lost[id] ?? 0 };
+    if (row.won === 0 && row.lost === 0) continue;
+    if (seen.has(id)) {
+      byCity.push({ name: name(id), ...row });
+    } else {
+      elsewhere.won += row.won;
+      elsewhere.lost += row.lost;
+    }
+  }
+  if (elsewhere.won > 0 || elsewhere.lost > 0) byCity.push(elsewhere);
+
+  // A team is hired at one of the player's own offices, so the city named is one it has seen.
+  const teamLines = (map.events[PLAYER_ID] ?? []).flatMap((event): string[] => {
+    if (event.kind === "unitHired") return [`You hired Dev team ${event.unit as number} in ${name(event.cityId as number)}.`];
+    if (event.kind === "unitDisbanded") return [`You disbanded Dev team ${event.unit as number}.`];
+    return [];
+  });
+  // The log has the teams' block only in a year in which some company held or hired a team (ruling 40).
+  const teamWork = map.units?.work[PLAYER_ID] ?? 0;
+  const product = log.career.companies[PLAYER_ID]?.work.product ?? 0;
+
+  return {
+    offices,
+    byCity,
+    unserved: map.unserved,
+    privateHires: map.privateHires[PLAYER_ID] ?? 0,
+    rent: map.rent[PLAYER_ID] ?? 0,
+    compute: map.compute[PLAYER_ID] ?? 0,
+    orders: map.orders[PLAYER_ID] ?? 0,
+    teams: {
+      lines: teamLines,
+      hired: map.units?.hired[PLAYER_ID] ?? 0,
+      upkeep: map.units?.upkeep[PLAYER_ID] ?? 0,
+      work: teamWork > 0 ? `Dev teams did ${teamWork.toFixed(1)} of your ${product.toFixed(1)} Product work.` : null,
+    },
+  };
+};

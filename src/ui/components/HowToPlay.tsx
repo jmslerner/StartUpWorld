@@ -1,6 +1,6 @@
 import { useId, useRef } from "react";
 import type { RulesConfig } from "../../engine/types";
-import { careerHelp } from "../careerHelp";
+import { careerHelp, type HelpSection } from "../careerHelp";
 import { count, money, percent } from "../format";
 import { BUTTON, PRIMARY } from "../styles";
 import { useDialog } from "../useDialog";
@@ -8,14 +8,16 @@ import { useDialog } from "../useDialog";
 interface HowToPlayProps {
   /** Every number in the text comes from the config, so it stays true after tuning. */
   config: RulesConfig;
+  /** Drawn instead of the career's sections (the map career's); not given, the career's or the race's. */
+  sections?: readonly HelpSection[];
 }
 
 /** The rules in a dozen lines. */
-export const HowToPlay = ({ config }: HowToPlayProps) => {
-  if (config.career !== undefined) {
+export const HowToPlay = ({ config, sections }: HowToPlayProps) => {
+  if (sections !== undefined || config.career !== undefined) {
     return (
       <dl className="space-y-2.5 text-xs leading-relaxed text-mist">
-        {careerHelp(config).map((section) => (
+        {(sections ?? careerHelp(config)).map((section) => (
           <div key={section.title}>
             <dt className="font-semibold text-gray-100">{section.title}</dt>
             <dd>{section.text}</dd>
@@ -88,7 +90,7 @@ interface HowToPlayDialogProps extends HowToPlayProps {
 }
 
 /** The same rules, over the game. */
-export const HowToPlayDialog = ({ config, onClose, onTour }: HowToPlayDialogProps) => {
+export const HowToPlayDialog = ({ config, sections, onClose, onTour }: HowToPlayDialogProps) => {
   const titleId = useId();
   const closeRef = useRef<HTMLButtonElement | null>(null);
 
@@ -101,7 +103,7 @@ export const HowToPlayDialog = ({ config, onClose, onTour }: HowToPlayDialogProp
           <h2 id={titleId} className="mb-3 text-sm font-semibold text-gray-100">
             How to play
           </h2>
-          <HowToPlay config={config} />
+          <HowToPlay config={config} sections={sections} />
           {onTour !== undefined && (
             <button
               type="button"

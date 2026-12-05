@@ -6,6 +6,7 @@
  * Everything here is imperative on purpose: the three.js side is driven by a subscription and DOM observers, never
  * by React renders, so a frame is never waiting on reconciliation and React never sees per-frame data.
  */
+import { holdWorld, releaseWorld, takeOverWorld } from "./core/oneWorld";
 import { createWorld, inspectWorld, WorldUnsupportedError } from "./core/World";
 import type { OfficeScene, WorldHandle, WorldSoundListener } from "./types";
 import { detectQuality, hasFinePointer, prefersReducedMotion } from "./ui/environment";
@@ -28,14 +29,6 @@ const DEBUG_GLOBAL = "__startupWorld";
 const START_FAILED = "[world] Could not start the 3D view.";
 const TEARDOWN_FAILED = "[world] A step of taking the 3D view down failed; the rest was still done.";
 const SCENE_FAILED = "[world] The 3D view could not show a scene; it keeps the one it has.";
-const SECOND_WORLD =
-  "[world] A 3D view was mounted while another was still up. Only one can exist at a time, so the earlier one was taken down.";
-
-/**
- * The teardown of the mount whose world is alive, if one is. Only one world may exist at a time: the art kit's
- * caches belong to the module, and a world that is disposed empties them under any other.
- */
-let liveTeardown: (() => void) | null = null;
 
 /**
  * Create a world on `canvas`, keep it showing `source`'s scene and sized to `viewport`, and return the function
@@ -46,7 +39,8 @@ let liveTeardown: (() => void) | null = null;
  * It never throws either. A device that cannot draw the world (no WebGL 2) leaves the stage's status at
  * "unsupported"; so does any other failure to start, after a line for the console.
  *
- * Mounting while an earlier mount's world is still alive takes that one down first, with a warning.
+ * Mounting while an earlier mount's world is still alive, an office's or a map's, takes that one down first, with a
+ * warning (core/oneWorld.ts).
  *
  * `options.sound`, when given, is handed to the world as its sound listener (footsteps, chairs); it is read once.
  */
@@ -57,10 +51,7 @@ export const mountWorld = (
   source: SceneSource,
   options: { readonly sound?: WorldSoundListener } = {},
 ): (() => void) => {
-  if (liveTeardown) {
-    console.warn(SECOND_WORLD);
-    liveTeardown();
-  }
+  takeOverWorld();
 
   const { store, anchor } = stage;
   /** False once this mount is torn down: whatever its world still reports after that is dropped. */
@@ -114,7 +105,7 @@ export const mountWorld = (
   const undo: (() => void)[] = [];
   const teardown = (): void => {
     mounted = false;
-    if (liveTeardown === teardown) liveTeardown = null;
+    releaseWorld(teardown);
     // Every step runs even if an earlier one throws. Popping makes a second call find nothing to do.
     for (let step = undo.pop(); step; step = undo.pop()) {
       try {
@@ -124,7 +115,7 @@ export const mountWorld = (
       }
     }
   };
-  liveTeardown = teardown;
+  holdWorld(teardown);
   // Registered first, so it runs last: the stage goes back to its starting state whatever else happened.
   undo.push(() => stage.reset());
   // Always a full dispose: it also frees the shared prop caches, so a world must never be kept alive across

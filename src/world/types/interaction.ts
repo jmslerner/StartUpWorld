@@ -1,6 +1,8 @@
-/** Things that can be hovered and tapped, and the registry contract. Re-exported by ../types. */
+/** Things that can be hovered and tapped, the registry contract, and the ground picker. Re-exported by ../types. */
 
 import type * as THREE from "three";
+import type { Vec3Like } from "./geometry";
+import type { ScreenPoint } from "./handle";
 import type { StationKind } from "./office";
 import type { Team } from "./scene";
 
@@ -15,7 +17,30 @@ export type InteractableTarget =
   /** The sign beside the door that counts the people who are not drawn. */
   | { kind: "sign" }
   /** A company's building in the market view; `seat` 0 is the player. */
-  | { kind: "company"; seat: number };
+  | { kind: "company"; seat: number }
+  /** A tile of the map, by its index, row by row: found by a ground picker, not registered. */
+  | { kind: "tile"; tile: number };
+
+/** What a ground picker found: a target, its words, and where its ring is drawn. */
+export interface GroundHit {
+  readonly target: InteractableTarget;
+  readonly label: string;
+  /** The centre of its footing: where its ring is drawn, and what project() gives. */
+  readonly at: Vec3Like;
+  /** Its ring's radius. */
+  readonly radius: number;
+}
+
+/**
+ * What lies on the ground where no registered object is: things found by arithmetic rather than by a raycast (the
+ * map's tiles). The interaction layer asks it wherever its own registry finds nothing under the pointer.
+ */
+export interface GroundPicker {
+  /** What lies under a canvas point (CSS px), or null. */
+  pick(screen: ScreenPoint): GroundHit | null;
+  /** Where a target it gave stands now; null once gone. */
+  locate(target: InteractableTarget): GroundHit | null;
+}
 
 export interface InteractableOptions {
   /** Short hover label, e.g. "Whiteboard". */

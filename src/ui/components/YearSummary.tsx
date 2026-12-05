@@ -1,4 +1,4 @@
-import { useId, useRef } from "react";
+import { useId, useRef, type ReactNode } from "react";
 import type { CareerReportView } from "../careerReport";
 import { count, money } from "../format";
 import { BUTTON, LABEL, PRIMARY, TONE } from "../styles";
@@ -12,13 +12,15 @@ interface YearSummaryProps {
   /** The player's career ended this year. */
   over: boolean;
   words: Words;
+  /** More lines, drawn after the career's (the map career's); nothing when not given. */
+  extra?: ReactNode;
   /** Shows the full report in the same dialog. */
   onFull: () => void;
   onClose: () => void;
 }
 
 /** The year in brief: what a career's report opens on, before the full ledger. */
-export const YearSummary = ({ career, view, over, words, onFull, onClose }: YearSummaryProps) => {
+export const YearSummary = ({ career, view, over, words, extra, onFull, onClose }: YearSummaryProps) => {
   const titleId = useId();
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const close = useDialog(onClose, closeRef);
@@ -56,6 +58,8 @@ export const YearSummary = ({ career, view, over, words, onFull, onClose }: Year
               <dd className="text-base font-semibold tabular-nums text-gray-100">{count(view.users.end)}</dd>
             </div>
           </dl>
+
+          {extra}
 
           <div className="mt-4 flex flex-col gap-2 sm:flex-row">
             <button type="button" onClick={onFull} className={`${BUTTON} px-4 py-2.5 text-sm`}>

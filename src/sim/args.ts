@@ -10,11 +10,13 @@ export interface SimArgs {
   readonly strict: boolean;
   /** Config numbers changed for this run only, by dotted path. */
   readonly overrides: Readonly<Record<string, number | string>>;
-  /** Play careers instead of races. Present only for mode=career: the race's arguments have no such key. */
-  readonly mode?: "career";
+  /** Play careers or map careers instead of races. Present only for mode=career and mode=map: the race's arguments have no such key. */
+  readonly mode?: "career" | "map";
+  /** pilots=0: the baseline bot's batch alone, without the map's pilots. Present only when given, and only for mode=map. */
+  readonly pilots?: boolean;
 }
 
-export const USAGE = "Usage: npm run sim -- [mode=race|mode=career] [games=1000] [seed=1] [set=path=value ...] [strict=1]";
+export const USAGE = "Usage: npm run sim -- [mode=race|mode=career|mode=map] [games=1000] [seed=1] [set=path=value ...] [strict=1] [pilots=0]";
 
 const YES = ["1", "true", "yes"];
 const NO = ["0", "false", "no"];
@@ -29,7 +31,8 @@ export const parseSimArgs = (argv: readonly string[]): SimArgs => {
   let games: number | null = null;
   let seed: number | null = null;
   let strict = false;
-  let career = false;
+  let mode: "career" | "map" | null = null;
+  let pilots: boolean | null = null;
   const overrides: Record<string, number | string> = {};
 
   for (const arg of argv) {
@@ -44,8 +47,11 @@ export const parseSimArgs = (argv: readonly string[]): SimArgs => {
       if (value !== null && !YES.includes(value) && !NO.includes(value)) throw new Error(`strict=${value} is neither yes nor no: use strict=1 or strict=0`);
       strict = value === null || YES.includes(value);
     } else if (key === "mode" && value !== null) {
-      if (value !== "race" && value !== "career") throw new Error(`mode=${value} is not a mode: use mode=race or mode=career`);
-      career = value === "career";
+      if (value !== "race" && value !== "career" && value !== "map") throw new Error(`mode=${value} is not a mode: use mode=race, mode=career or mode=map`);
+      mode = value === "race" ? null : value;
+    } else if (key === "pilots") {
+      if (value === null || (!YES.includes(value) && !NO.includes(value))) throw new Error(`pilots=${value ?? ""} is neither yes nor no: use pilots=1 or pilots=0`);
+      pilots = YES.includes(value);
     } else if (key === "set" && value !== null) {
       const at = value.indexOf("=");
       const path = at === -1 ? "" : value.slice(0, at);
@@ -56,5 +62,7 @@ export const parseSimArgs = (argv: readonly string[]): SimArgs => {
       throw new Error(`Unknown argument: ${arg}`);
     }
   }
-  return career ? { games, seed, strict, overrides, mode: "career" } : { games, seed, strict, overrides };
+  if (pilots !== null && mode !== "map") throw new Error("pilots= is for mode=map");
+  const named = mode === null ? { games, seed, strict, overrides } : { games, seed, strict, overrides, mode };
+  return pilots === null ? named : { ...named, pilots };
 };

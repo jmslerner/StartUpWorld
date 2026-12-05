@@ -401,11 +401,16 @@ const noForbiddenWords = async (locator, where) => {
   if (found !== null) assert(false, `${where} says "${found[0]}": ${JSON.stringify(text.split("\n").find((each) => FORBIDDEN.test(each)))}`);
 };
 
-/** A new career, seed 1, named Check Co, on its first year. */
+/**
+ * A new career, seed 1, named Check Co, on its first year. On a desktop that can draw the map, today's career is
+ * "Classic career" ("Career" is the map career); with WebGL off there is no "Classic career", and "Career" is today's.
+ */
 const startCareer = async (page) => {
   await page.goto(`${BASE}/`);
   await page.getByLabel("Name your startup").waitFor();
-  await page.getByRole("group", { name: "Mode" }).getByRole("button", { name: /Career/ }).click();
+  const modes = page.getByRole("group", { name: "Mode" });
+  const classic = modes.getByRole("button", { name: /Classic career/ });
+  await ((await classic.count()) > 0 ? classic : modes.getByRole("button", { name: /Career/ })).click();
   await page.getByLabel("Name your startup").fill("Check Co");
   await page.getByText("Replay a game with its seed").click();
   await page.getByPlaceholder("for example 20417").fill("1");
@@ -869,7 +874,7 @@ const takenDown = async (browser) => {
   assert((await office(page, "status")) === "none", `after "Save and leave" the status is ${await office(page, "status")}`);
   passed('"Save and leave": the world freed, nothing drawn, status "none"');
 
-  await page.getByRole("button", { name: `Resume your career (${FIRST_YEAR})`, exact: true }).click();
+  await page.getByRole("button", { name: `Resume your classic career (${FIRST_YEAR})`, exact: true }).click();
   await running(page);
   await rests(page, "resumed");
   live = (await office(page, "stats")).framesDrawn;

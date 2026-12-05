@@ -43,11 +43,13 @@ interface QuarterReportProps {
   datedNext: number | null;
   /** The timeline's last year of history; null in a race. A dated card after it is invented. */
   historyEnds: number | null;
+  /** More lines, drawn after the career's (the map career's); nothing when not given. */
+  extra?: ReactNode;
   onClose: () => void;
 }
 
 /** The year's or quarter's results as a ledger printout, shown over the game after every turn. */
-export const QuarterReport = ({ companyName, view, over, words, career, datedNext, historyEnds, onClose }: QuarterReportProps) => {
+export const QuarterReport = ({ companyName, view, over, words, career, datedNext, historyEnds, extra, onClose }: QuarterReportProps) => {
   const titleId = useId();
   const closeRef = useRef<HTMLButtonElement | null>(null);
 
@@ -139,6 +141,8 @@ export const QuarterReport = ({ companyName, view, over, words, career, datedNex
               <CareerReportLines view={career} />
             </>
           )}
+
+          {extra}
 
           <Heading>Users</Heading>
           <div className="space-y-1">
