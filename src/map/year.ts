@@ -35,11 +35,13 @@ import { firstFloat, STREAM } from "../engine/rng";
 import type { ActiveEvent, Company, CompanyId, GameState, Outcome, Plan, TurnLog } from "../engine/types";
 import { applyAction } from "./actions";
 import { freshFog } from "./fog";
+import { groundOf } from "./ground";
+import type { Ground } from "./ground";
 import { tileDistance, tilesWithin } from "./hex";
 import { hireByReach, privateCandidates } from "./hiring";
 import { splitTileMarket, takeFromTiles, yearSplit } from "./market";
 import { climateFor, computeOf, offWork, orderBudget, rentOf, yearNewUsers } from "./money";
-import { bonusFactor, cityOf, officeRadius, officesOf, presenceOf } from "./reach";
+import { bonusFactor } from "./reach";
 import { emptyBook } from "./setup";
 import type { MapAction, MapCareerState, MapLog, MapState, MapStep, MapYearLog, Office, YearBook } from "./types";
 import { hiresPaid, unitsOf, unitUpkeep, unitWork } from "./units";
@@ -223,18 +225,34 @@ interface TileMarket {
   readonly lost: readonly Uint32Array[];
   /** Each company's users after the split. */
   readonly tileUsers: readonly Uint32Array[];
+  /** The users each company's teams won (ruling 43), rounded once; 0 for a company that is not launched. */
+  readonly teamWon: readonly number[];
 }
+
+/**
+ * The users a company's teams won (ruling 43): on every tile where its teams are present, the users it won there ×
+ * its teams' part of its presence there, summed over the tiles and rounded once. 0 with no team, or none present.
+ */
+const wonByTeams = (won: Uint32Array, ground: Ground): number => {
+  let sum = 0;
+  for (let tile = 0; tile < won.length; tile++) {
+    const team = ground.team[tile] as number;
+    if (team > 0) sum += ((won[tile] as number) * team) / ((ground.office[tile] as number) + team);
+  }
+  return Math.round(sum);
+};
 
 /**
  * Step 6 (B8). The year's new users are spread over the tiles by demand; each launched company loses the career's
  * churn, taken off its tiles in proportion; each tile's pool is its new users, the users churned there and those
  * waiting there, and goes to the launched companies that reach it by pull × presence, × `campaign.pull` on a
- * campaign's tiles. A pool nobody reaches is unserved and leaves the market. Fills each desk's market figures.
+ * campaign's tiles. A company's presence is its offices' plus its dev teams' (`groundOf`, rulings 41 and 42), and a
+ * company that is not launched has none. A pool nobody reaches is unserved and leaves the market. Fills each desk's
+ * market figures.
  */
 const splitMarket = (state: MapCareerState, desks: readonly Desk[], config: MapCareerConfig): TileMarket => {
   const { map, turn } = state;
   const rules = rulesForTurn(config, turn);
-  const { width, height } = map.grid;
   const tiles = map.tileCarry.length;
   const launched = new Map(desks.filter((desk) => desk.launched).map((desk) => [desk.company.id, desk]));
 
@@ -250,14 +268,10 @@ const splitMarket = (state: MapCareerState, desks: readonly Desk[], config: MapC
   });
   const pools = lost.reduce(plus, plus(yearSplit(newUsers, map.grid.demand), map.tileCarry));
 
-  const presence = state.companies.map(({ id }) => (launched.has(id) ? presenceOf(map, id, config) : new Float64Array(tiles)));
-  const boost = state.companies.map(() => new Float64Array(tiles).fill(1));
-  for (const { companyId, cityId } of map.campaigns) {
-    const office = officesOf(map, companyId).find((own) => own.cityId === cityId);
-    if (office === undefined) continue;
-    const reached = tilesWithin(cityOf(map, cityId).tile, officeRadius(office, config), width, height);
-    for (const tile of reached) (boost[companyId] as Float64Array)[tile] = config.map.campaign.pull;
-  }
+  // A launched company's ground, once; a company that is not launched keeps no presence and no boost.
+  const grounds = state.companies.map(({ id }) => (launched.has(id) ? groundOf(map, id, config) : null));
+  const presence = grounds.map((ground) => ground?.presence ?? new Float64Array(tiles));
+  const boost = grounds.map((ground) => ground?.boost ?? new Float64Array(tiles).fill(1));
   const pull = state.companies.map(({ id }) => launched.get(id)?.pull ?? 0);
   const { won, unserved } = splitTileMarket({ pools, presence, pull, boost });
 
@@ -276,6 +290,7 @@ const splitMarket = (state: MapCareerState, desks: readonly Desk[], config: MapC
     won,
     lost,
     tileUsers: map.tileUsers.map((held, id) => (launched.has(id) ? plus(minus(held, lost[id] as Uint32Array), won[id] as Uint32Array) : held)),
+    teamWon: grounds.map((ground, id) => (ground === null ? 0 : wonByTeams(won[id] as Uint32Array, ground))),
   };
 };
 
@@ -649,7 +664,17 @@ export const endYear = (state: MapCareerState, seed: number, config: MapCareerCo
     orders: costOf("orders"),
     // Only the first year's log says how the map was drawn; no later log has the key.
     ...(turn === 1 ? { generated: map.generated } : {}),
-    ...(teamsThisYear ? { units: { work: teamWork, upkeep: costOf("upkeep"), hired: costOf("hired") } } : {}),
+    // The users the teams won are counted only where a team has presence (ruling 43); with that at 0 the block is as it was.
+    ...(teamsThisYear
+      ? {
+          units: {
+            work: teamWork,
+            upkeep: costOf("upkeep"),
+            hired: costOf("hired"),
+            ...(config.map.reach.teamPresence > 0 ? { won: market.teamWon } : {}),
+          },
+        }
+      : {}),
   };
 
   return { state: { ...next, map: closedMap }, log: { career, map: mapLog } };

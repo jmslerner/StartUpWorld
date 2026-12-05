@@ -39,18 +39,18 @@ import { estimateRivals, expectedHires } from "../engine/project";
 import type { Projection } from "../engine/project";
 import type { Company, CompanyId, CostBreakdown, Plan, PublicCompany } from "../engine/types";
 import { viewFor } from "../engine/view";
-import { tilesWithin } from "./hex";
+import { groundOf, teamPresenceOf } from "./ground";
 import { privateCandidates } from "./hiring";
 import { yearSplit } from "./market";
 import { climateFor, computeOf, offWork, rentOf, yearNewUsers } from "./money";
-import { bonusFactor, cityOf, officeRadius, officesOf, presenceOf } from "./reach";
+import { bonusFactor, presenceOf } from "./reach";
 import type { MapCareerState, TileIndex, YearBook } from "./types";
 import { hiresPaid, unitsOf, unitUpkeep, unitWork } from "./units";
 import { mapViewFor } from "./view";
 
 /** What one company expects of this year's market, from what it may see. Worked out once a move; every plan reads it. */
 export interface MarketEstimate {
-  /** The tiles where its presence is above 0, ascending. */
+  /** The tiles where its presence, its offices' and its teams', is above 0, ascending. */
   readonly reached: readonly TileIndex[];
   /** Per tile: its presence × its campaign boost (0 where it has no presence). */
   readonly weight: Float64Array;
@@ -58,7 +58,7 @@ export interface MarketEstimate {
   readonly base: Uint32Array;
   /** Per tile: each rival's expected churn × the share of its users seen there. */
   readonly rivalChurn: Float64Array;
-  /** Per tile: each rival's estimated pull × its presence from the offices in sight. */
+  /** Per tile: each rival's estimated pull × its presence from the offices in sight and the teams in view. */
   readonly rivalWeight: Float64Array;
   /**
    * The reached tiles gathered by equal (weight, rivalWeight): each group's sums, and `ownShare`, the share of the
@@ -75,26 +75,20 @@ export interface MarketEstimate {
 
 /**
  * The year's market as one company may expect it (ruling 23). Its own weight on a tile is its presence × its campaign
- * boost, as the year's end splits a tile. The year's new users are spread over the tiles by demand as the year's end
- * spreads them, which is the one use of demand beyond its fog. A rival's pull and churn are the career's estimate for
- * that rival alone; its pull counts on the tiles its offices in sight reach, and its churn on the tiles where its users
- * are in view, in proportion. Nothing here writes into an array of the state.
+ * boost, as the year's end splits a tile: its presence is its offices' and its own teams' (ruling 42). The year's new
+ * users are spread over the tiles by demand as the year's end spreads them, which is the one use of demand beyond its
+ * fog. A rival's pull and churn are the career's estimate for that rival alone; its pull counts on the tiles its
+ * offices in sight reach and its teams in view cover, with no boost, and its churn on the tiles where its users are in
+ * view, in proportion. A rival's team the company cannot see is not counted: it reads the rivals through its view alone.
+ * Nothing here writes into an array of the state.
  */
 export const estimateMarket = (state: MapCareerState, companyId: CompanyId, config: MapCareerConfig = MAP_CAREER): MarketEstimate => {
   const view = mapViewFor(state, companyId);
   const { career } = view;
   const { map } = state;
-  const { width, height } = map.grid;
-  const tiles = width * height;
+  const tiles = map.grid.width * map.grid.height;
 
-  const presence = presenceOf(map, companyId, config);
-  const boost = new Float64Array(tiles).fill(1);
-  for (const campaign of map.campaigns) {
-    if (campaign.companyId !== companyId) continue;
-    const office = officesOf(map, companyId).find((own) => own.cityId === campaign.cityId);
-    if (office === undefined) continue;
-    for (const tile of tilesWithin(cityOf(map, campaign.cityId).tile, officeRadius(office, config), width, height)) boost[tile] = config.map.campaign.pull;
-  }
+  const { presence, boost } = groundOf(map, companyId, config);
   const weight = presence.map((here, tile) => here * (boost[tile] as number));
 
   const base = yearSplit(yearNewUsers(state, config), map.grid.demand);
@@ -103,17 +97,18 @@ export const estimateMarket = (state: MapCareerState, companyId: CompanyId, conf
   // Each rival in the career's order, so that where every company is present at 1 the sums are the career's own.
   const rivalWeight = new Float64Array(tiles);
   const rivalChurn = new Float64Array(tiles);
-  const inSight = { ...map, offices: view.offices };
+  const inSight = { ...map, offices: view.offices, units: view.units };
   // The rivals with users, in the same order: each one's expected churn, its users in view by tile, and its users.
   const churning: { readonly churn: number; readonly seen: Uint32Array; readonly users: number }[] = [];
   for (const rival of career.rivals) {
     if (rival.out !== null) continue;
     const one = estimateRivals({ ...career, rivals: [rival] }, config);
     const theirs = presenceOf(inSight, rival.id, config);
+    const theirTeams = teamPresenceOf(inSight, rival.id, config);
     const users = view.tileUsers[rival.id] as Uint32Array;
     if (rival.users > 0) churning.push({ churn: one.churn, seen: users, users: rival.users });
     for (let tile = 0; tile < tiles; tile++) {
-      rivalWeight[tile] = (rivalWeight[tile] as number) + one.pull * (theirs[tile] as number);
+      rivalWeight[tile] = (rivalWeight[tile] as number) + one.pull * ((theirs[tile] as number) + (theirTeams[tile] as number));
       if (rival.users > 0) rivalChurn[tile] = (rivalChurn[tile] as number) + one.churn * ((users[tile] as number) / rival.users);
     }
   }
