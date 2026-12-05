@@ -105,6 +105,11 @@ export interface MapWorldHandle {
   project(target: InteractableTarget): ScreenPoint | null;
   /** Where a world point is drawn, in canvas CSS px, with the camera as it stands; null once disposed. */
   projectPoint(point: Vec3Like): ScreenPoint | null;
+  /**
+   * The tile the map draws at a canvas point (CSS px from its corner), as hovering would name it; null off the canvas,
+   * with no map, and once disposed. Reads the picture only: it moves no camera and asks for no frame.
+   */
+  tileAt(screen: ScreenPoint): number | null;
   /** Where each city shown is drawn, those on the canvas only; null before a map. */
   mapMarks(): MapScreenMarks | null;
   /** Back to the whole map. */

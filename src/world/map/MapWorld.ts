@@ -121,6 +121,7 @@ class MapWorld {
       setSelected: (target) => this.setSelected(target),
       project: (target) => this.project(target),
       projectPoint: (point) => this.projectPoint(point),
+      tileAt: (screen) => this.tileAt(screen),
       mapMarks: () => this.mapMarks(),
       resetCamera: () => this.resetCamera(),
       showTile: (tile) => this.showTile(tile),
@@ -175,6 +176,15 @@ class MapWorld {
 
   private projectPoint(point: Vec3Like): ScreenPoint | null {
     return this.disposed ? null : this.rig.project(point);
+  }
+
+  /** The tile drawn at a canvas point, found as a hover finds it; null off the canvas, with no map, or once disposed. */
+  private tileAt(screen: ScreenPoint): number | null {
+    if (this.disposed) return null;
+    const { width, height } = this.rig.viewport;
+    if (!(screen.x >= 0 && screen.y >= 0 && screen.x <= width && screen.y <= height)) return null;
+    const hit = this.map.hitAt(this.rig.screenToGround(screen, this.groundPoint));
+    return hit !== null && hit.target.kind === "tile" ? hit.target.tile : null;
   }
 
   /** The cities' label points projected with the camera as it stands now, those on the canvas only; null before a map. */

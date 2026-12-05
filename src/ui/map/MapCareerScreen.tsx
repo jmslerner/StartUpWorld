@@ -46,6 +46,7 @@ import { createHoverStore, type ChipHover } from "./hoverStore";
 import { MapCityLabels } from "./MapCityLabels";
 import { MapHoverCard } from "./MapHoverCard";
 import { MapTeamMarks } from "./MapTeamMarks";
+import { MapWalkDrag } from "./MapWalkDrag";
 import { MapWalkPath } from "./MapWalkPath";
 import { tileView, rivalOfficesView } from "./mapCity";
 import { mapHelp } from "./mapHelp";
@@ -62,6 +63,7 @@ import { beatLines, BEAT_MS, beatsVisible, endsAtOnce, nextBeat, resumedPlayFrom
 import { RivalOffices } from "./RivalOffices";
 import { teamFocus } from "./teamFocus";
 import type { TeamName } from "./teamMarks";
+import type { MoveOrder } from "./walkDrag";
 
 /** The 3D map, and three.js with it, loaded only once the map career's screen is up. */
 const MapWorldView = lazy(() => import("../../world/map/MapWorldView"));
@@ -203,6 +205,8 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
   const cardRef = useRef<HoverCard | null>(null);
   // The path of a walk the page has given the map now, for the probe.
   const pathRef = useRef<readonly number[] | null>(null);
+  // The team whose chip is being dragged now, for the probe.
+  const dragRef = useRef<number | null>(null);
   const [tile, setTile] = useState<number | null>(null);
   const viewRef = useRef<MapViewState>(NO_VIEW);
   // The stage's select, with the world it was handed over by: a reloaded view's new stage hands over its own.
@@ -242,7 +246,7 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
   }, []);
 
   useEffect(
-    () => installMapProbe({ game: () => store.getState(), view: () => viewRef.current, scene: source.peek, rivals, config: CONFIG, card: () => cardRef.current, path: () => pathRef.current }),
+    () => installMapProbe({ game: () => store.getState(), view: () => viewRef.current, scene: source.peek, rivals, config: CONFIG, card: () => cardRef.current, path: () => pathRef.current, drag: () => dragRef.current }),
     [store, rivals, source],
   );
 
@@ -311,6 +315,9 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
   }, []);
   const onPath = useCallback((path: readonly number[] | null) => {
     pathRef.current = path;
+  }, []);
+  const onDrag = useCallback((unit: number | null) => {
+    dragRef.current = unit;
   }, []);
   const onSelect = useCallback((target: InteractableTarget | null, select: (target: InteractableTarget | null) => void) => {
     const handle = viewRef.current.handle;
@@ -447,6 +454,13 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
     const game = store.getState();
     return { turn: game.state?.turn ?? null, career: game.career, planning: game.phase === "planning" && !game.over && play === null };
   }, [store, play]);
+  /** A team dropped from its chip onto a tile it can reach: the Move button's own order, given only while the year is the player's to plan. */
+  const onWalk = useCallback(
+    (order: MoveOrder) => {
+      if (momentNow().planning) onOrder(order);
+    },
+    [momentNow, onOrder],
+  );
   const onAsk = useCallback((order: OrderOption) => setAsked(askOrder(order, momentNow())), [momentNow]);
   const cancelAsk = useCallback(() => setAsked(null), []);
   const confirmAsk = useCallback(() => {
@@ -560,9 +574,11 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
             boxRef={boxRef}
             onPick={showTeam}
             onChip={onChip}
+            grab={cardsOn ? (focus.unit?.number ?? null) : null}
           />
           <MapHoverCard store={hovers} state={shown} rows={orders?.teams.rows ?? NO_ROWS} focus={focus} enabled={cardsOn} boxRef={boxRef} config={CONFIG} onCard={onCard} />
           <MapWalkPath store={hovers} focus={focus} handle={view.status === "running" ? view.handle : null} enabled={cardsOn} onPath={onPath} />
+          <MapWalkDrag store={hovers} focus={focus} handle={view.status === "running" ? view.handle : null} enabled={cardsOn} boxRef={boxRef} onWalk={onWalk} onDrag={onDrag} />
           {play !== null &&
             (play.mode === "still" ? (
               <RivalMoves beats={beatsShown} year={words.when(play.from.turn)} action="Continue" ready={yearDone} onAction={onContinue} stripRef={stripRef} />

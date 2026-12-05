@@ -76,6 +76,8 @@ export interface MapCareerProbe {
   hoverCard(): HoverCard | null;
   /** The tiles of the walk's path the page has given the map now, the first step first; null when none is shown. */
   walkPath(): readonly number[] | null;
+  /** The number of the dev team whose chip is being dragged now, from the 6th px to the drop; null when none is. */
+  walkDrag(): number | null;
   where(): "worker" | "main";
 }
 
@@ -89,6 +91,8 @@ export interface MapProbeLink {
   readonly card?: () => HoverCard | null;
   /** The path shown on the map now; absent where there is no path to read. */
   readonly path?: () => readonly number[] | null;
+  /** The team being dragged now; absent where there is no drag to read. */
+  readonly drag?: () => number | null;
 }
 
 declare global {
@@ -106,7 +110,7 @@ const playerTeam = (game: MapGame, n: number): { readonly map: MapState; readonl
 };
 
 /** The probe on a link: `installMapProbe` puts one on `window`, and a test makes one from a link made by hand. */
-export const createMapProbe = ({ game, view, scene, rivals, config, card, path }: MapProbeLink): MapCareerProbe => ({
+export const createMapProbe = ({ game, view, scene, rivals, config, card, path, drag }: MapProbeLink): MapCareerProbe => ({
   phase: () => game().phase,
   year: () => {
     const { state } = game();
@@ -206,6 +210,7 @@ export const createMapProbe = ({ game, view, scene, rivals, config, card, path }
   rivalTimes: () => rivals.timings().slice(),
   hoverCard: () => card?.() ?? null,
   walkPath: () => path?.() ?? null,
+  walkDrag: () => drag?.() ?? null,
   where: () => rivals.where(),
 });
 

@@ -18,6 +18,8 @@ interface MapTeamMarksProps {
   onPick: (tile: number) => void;
   /** The pointer came onto a mark (its chip), or left it, or the mark it was on is gone (null): for the hover card. */
   onChip?: (chip: ChipHover | null) => void;
+  /** The number of the player's team whose chip may be dragged onto a tile now (MapWalkDrag.tsx), or null: its chip shows a hand. */
+  grab?: number | null;
 }
 
 interface Placed {
@@ -44,10 +46,11 @@ const OUTLINE = "0 0 0 1.5px rgba(13, 15, 18, 0.92), 0 1px 3px rgba(0, 0, 0, 0.5
  * in the company's colour, a rival's smaller, in its own colour. They follow where the world draws the map, as the
  * cities' labels do: placed again right after each frame it draws, and on the next animation frame after a resize. A
  * click on one shows its tile; the wheel over one zooms the map, as beside it; the pointer on one is told to the hover
- * card, which names the team (a chip has no title of its own, so two tips never stack). Never focused, and hidden from
- * screen readers: the Orders panel's rows and "Show" name the same teams.
+ * card, which names the team (a chip has no title of its own, so two tips never stack). The player's chip names its team
+ * and tile in `data-team-unit` and `data-team-tile`, for the drag that walks the team (MapWalkDrag.tsx reads them on the
+ * press). Never focused, and hidden from screen readers: the Orders panel's rows and "Show" name the same teams.
  */
-export const MapTeamMarks = ({ handle, scene, own, boxRef, onPick, onChip }: MapTeamMarksProps) => {
+export const MapTeamMarks = ({ handle, scene, own, boxRef, onPick, onChip, grab = null }: MapTeamMarksProps) => {
   const [placed, setPlaced] = useState<Placed>(NOTHING);
   // The marks as one string, and read back from it: the same list while nothing of them changes, though the scene and
   // the rows are made anew with every tile selected. So the layer is placed again only when a mark changes.
@@ -144,6 +147,8 @@ export const MapTeamMarks = ({ handle, scene, own, boxRef, onPick, onChip }: Map
                 data-team-mark={mark.key}
                 data-team-seat={mark.seat}
                 data-team-title={mark.title}
+                data-team-unit={mark.own && mark.text !== "" ? mark.text : undefined}
+                data-team-tile={mark.tile}
                 onPointerEnter={(event) => {
                   // A finger has no hover: only a mouse or a pen is over a mark.
                   if (event.pointerType === "touch") return;
@@ -156,7 +161,7 @@ export const MapTeamMarks = ({ handle, scene, own, boxRef, onPick, onChip }: Map
                   onChip?.(null);
                 }}
                 onClick={() => onPick(mark.tile)}
-                className={`pointer-events-auto absolute box-border flex cursor-pointer items-center justify-center font-mono font-bold leading-none ${own ? "rounded-[4px]" : "rounded-[3px]"}`}
+                className={`pointer-events-auto absolute box-border flex ${own && grab !== null && mark.text === String(grab) ? "cursor-grab" : "cursor-pointer"} items-center justify-center font-mono font-bold leading-none ${own ? "rounded-[4px]" : "rounded-[3px]"}`}
                 style={{
                   left: mark.left,
                   top: mark.top,

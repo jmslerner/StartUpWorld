@@ -5,6 +5,7 @@ import { money } from "../format";
 import { BUTTON, HINT, LABEL, PRIMARY, TONE } from "../styles";
 import { useDialog } from "../useDialog";
 import type { BuyoutOption, OrderOption, OrdersView, TeamRow, TeamsView } from "./mapOrders";
+import { DRAG_HINT } from "./walkDrag";
 
 interface AskProps {
   question: string;
@@ -154,7 +155,7 @@ const Teams = ({ teams, hereRef, onPick, onShow }: TeamsProps) =>
           </ul>
           <p className={`${HINT} mt-1.5`}>
             To move a team, select a tile on the map, then press {moveButton(teams.rows)} below. With a team's own tile selected, the tiles it can still reach
-            this year are drawn brighter.
+            this year are drawn brighter. {DRAG_HINT}
           </p>
         </>
       )}
