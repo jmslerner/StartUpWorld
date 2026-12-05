@@ -7,6 +7,7 @@
 import { mapViewFor } from "../../map";
 import type { MapCareerState, MapYearLog } from "../../map";
 import { PLAYER_ID } from "../../state/player";
+import { count } from "../format";
 
 /** The player's dev teams in the year: nothing but zeros and no line in a year without one. */
 export interface YearTeams {
@@ -18,6 +19,8 @@ export interface YearTeams {
   readonly upkeep: number;
   /** "Dev teams did 2.5 of your 4.3 Product work."; null when they did none. */
   readonly work: string | null;
+  /** "Dev teams won you 120 users."; absent when they won none, and in a year whose log does not count them. */
+  readonly ground?: string;
 }
 
 export interface MapYearView {
@@ -72,6 +75,8 @@ export const mapYearView = (after: MapCareerState, log: MapYearLog): MapYearView
   // The log has the teams' block only in a year in which some company held or hired a team (ruling 40).
   const teamWork = map.units?.work[PLAYER_ID] ?? 0;
   const product = log.career.companies[PLAYER_ID]?.work.product ?? 0;
+  // The log counts the users the teams' presence won only with a team's presence above 0, and only in a year with teams.
+  const teamWon = map.units?.won?.[PLAYER_ID] ?? 0;
 
   return {
     offices,
@@ -86,6 +91,7 @@ export const mapYearView = (after: MapCareerState, log: MapYearLog): MapYearView
       hired: map.units?.hired[PLAYER_ID] ?? 0,
       upkeep: map.units?.upkeep[PLAYER_ID] ?? 0,
       work: teamWork > 0 ? `Dev teams did ${teamWork.toFixed(1)} of your ${product.toFixed(1)} Product work.` : null,
+      ...(teamWon > 0 ? { ground: `Dev teams won you ${count(teamWon)} ${teamWon === 1 ? "user" : "users"}.` } : {}),
     },
   };
 };

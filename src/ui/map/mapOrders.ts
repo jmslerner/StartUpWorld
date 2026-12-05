@@ -30,7 +30,7 @@ import {
 import type { MapAction, MapCareerState, MapCompanyView, MapEvent, TileIndex, YearBook } from "../../map";
 import { branchRent } from "../../map";
 import { PLAYER_ID } from "../../state/player";
-import { money, percent } from "../format";
+import { money, moneyExact, percent } from "../format";
 import { groundName, seenCityOn } from "./mapCity";
 
 export interface OrderOption {
@@ -57,6 +57,11 @@ export interface TeamRow {
    * decimals, so that the panel can print it as it stands: 0.9, where the bare product is 0.8999999999999999.
    */
   readonly rate: number;
+  /**
+   * The teams the player can count on its tile, itself among them, where they lower its rate: the "5" of "works at
+   * × 0.5 with 5 teams here". Null where it stands alone, or where sharing the tile costs it nothing.
+   */
+  readonly crowd: number | null;
   readonly movesLeft: number;
   /** The tile it stands on: what "Show" selects. */
   readonly tile: TileIndex;
@@ -165,6 +170,7 @@ const teamsView = (
       name: `Dev team ${unit.number}`,
       place: seenCityOn(state, view, unit.tile)?.name ?? groundName(state, unit.tile),
       rate: rowRate(talentAt(map, unit.tile, config), crowdingOf(crowd, config)),
+      crowd: crowdingOf(crowd, config) < crowdingOf(1, config) ? crowd : null,
       movesLeft: unit.movesLeft,
       tile: unit.tile,
     };
@@ -179,8 +185,9 @@ const teamsView = (
           `hire:${city.id}`,
           { kind: "hireUnit", unitKind: "devTeam", cityId: city.id },
           "Hire a dev team here",
-          `${money(price)} now, then ${money(upkeep)} a year. A team here works at × ${talentAt(map, tile, config)}.`,
-          `Hire a dev team in ${city.name} for ${money(price)}? It costs ${money(upkeep)} a year to keep. ${UNDONE}`,
+          `${moneyExact(price)} now, then ${moneyExact(upkeep)} a year. A team here works at × ${talentAt(map, tile, config)}.` +
+            (config.map.reach.teamPresence > 0 ? " It also wins you users round where it stands." : ""),
+          `Hire a dev team in ${city.name} for ${moneyExact(price)}? It costs ${moneyExact(upkeep)} a year to keep. ${UNDONE}`,
         ),
       );
     }
@@ -208,18 +215,25 @@ const teamsView = (
           { kind: "disbandUnit", unit: unit.number },
           `Disband Dev team ${unit.number}`,
           "Free. Its upkeep stops.",
-          `Disband Dev team ${unit.number}? Its upkeep stops, and a new team costs ${money(price)}. ${UNDONE}`,
+          `Disband Dev team ${unit.number}? Its upkeep stops, and a new team costs ${moneyExact(price)}. ${UNDONE}`,
         ),
       );
     }
   }
 
   return {
-    summary: `${own.length} of ${cap} dev ${cap === 1 ? "team" : "teams"} · ${money(own.length * upkeep)} a year`,
+    summary: `${own.length} of ${cap} dev ${cap === 1 ? "team" : "teams"} · ${moneyExact(own.length * upkeep)} a year`,
     rows,
     here,
   };
 };
+
+/**
+ * Whether the group offers the selected tile a team order that can be taken now: a hire or a walk that is not blocked.
+ * A disband alone is not one. The screen brings the group's orders into view when a newly selected tile has one.
+ */
+export const offersTeamOrder = (teams: TeamsView): boolean =>
+  teams.here.some((order) => order.blocked === null && (order.action.kind === "hireUnit" || order.action.kind === "moveUnit"));
 
 export const ordersView = (
   state: MapCareerState,

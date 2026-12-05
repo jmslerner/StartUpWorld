@@ -95,6 +95,7 @@ npm run sim:career -- set=career.eras.6.values.salary=300000   # one era's numbe
 npm run sim:career -- strict=1                                 # exit with code 1 if a target fails
 npm run sim:map -- games=100 set=map.homes.tries=250           # 100 map careers, with one map number changed for this run
 npm run sim:map -- games=300 pilots=0                           # the baseline bot's batch alone, for a trial
+npm run sim:map -- games=1000 pilot=neverHires                  # the baseline bot's batch and that one pilot's, for a target it decides
 ```
 
 The baseline bot plays the player's seat against the three computer players and the newcomers that take the seats of

@@ -1435,7 +1435,11 @@ export interface MapRules {
   readonly fog: { readonly startRadius: number; readonly scoutRange: number; readonly scoutRadius: number };
   /** The player's choice of home: the cities offered lie within `radius` of the generator's, at most `most`; the view reaches `viewRadius` round each. */
   readonly homeChoice: { readonly radius: number; readonly most: number; readonly viewRadius: number };
-  readonly reach: { readonly hqRadius: number; readonly branchRadius: number; readonly presenceFalloff: number };
+  readonly reach: { readonly hqRadius: number; readonly branchRadius: number; readonly presenceFalloff: number;
+    /** A dev team's presence on its own tile; 0: a team gives none. */
+    readonly teamPresence: number;
+    /** How many hexes out it reaches, falling by `presenceFalloff` a hex; a whole number, at most `units.sight`. */
+    readonly teamRadius: number };
   readonly offices: { readonly expansionRange: number; readonly openSalaryYears: number; readonly openGrowth: number;
     readonly rentSalaryYears: number; readonly staff: number };
   readonly orders: { readonly base: number; readonly perBranch: number; readonly max: number };
@@ -1450,6 +1454,8 @@ export interface MapRules {
     readonly scoutBelowCities: number;
     /** A rival disbands its dev teams while its runway with no order is under this many years (ruling 37). */
     readonly teamDisbandRunway: number;
+    /** What a bot's unit step gives the share of the year's new users a team would win, beside its Product work; 0: work alone. */
+    readonly teamGround: number;
     readonly personalities: Readonly<Record<CpuKind, MapCpuPersonality>> };
   readonly baseline: { readonly minRunway: number; readonly minWorkers: number; readonly scouts: boolean;
     readonly campaigns: boolean; readonly poaches: boolean; readonly buys: boolean;
@@ -1493,7 +1499,7 @@ export const MAP_CAREER: MapCareerConfig = {
     },
     fog: { startRadius: 4, scoutRange: 8, scoutRadius: 3 },
     homeChoice: { radius: 8, most: 4, viewRadius: 3 },
-    reach: { hqRadius: 3, branchRadius: 2, presenceFalloff: 0.7 },
+    reach: { hqRadius: 3, branchRadius: 2, presenceFalloff: 0.7, teamPresence: 0.5, teamRadius: 1 },
     offices: { expansionRange: 10, openSalaryYears: 3, openGrowth: 0.5, rentSalaryYears: 0.5, staff: 1 },
     orders: { base: 3, perBranch: 1, max: 8 },
     campaign: { salaryYears: 2, pull: 1.5 },
@@ -1519,6 +1525,7 @@ export const MAP_CAREER: MapCareerConfig = {
       campaignGain: 0.5,
       scoutBelowCities: 2,
       teamDisbandRunway: 0.5,
+      teamGround: 25,
       personalities: {
         blitzscaler: { expandWeight: 1.5, minRunway: 1, maxBranches: 13, campaignWeight: 0.5, buys: false, favours: ["consumerMetro"], maxTeams: 2 },
         bootstrapper: { expandWeight: 0.3, minRunway: 3, maxBranches: 13, campaignWeight: 0.5, buys: false, favours: ["universityTown", "powerTown"], maxTeams: 2 },

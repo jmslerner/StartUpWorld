@@ -24,6 +24,20 @@ export const money = (value: number): string => {
 };
 
 /**
+ * `money`, but an amount under $1M that is not a whole thousand keeps one decimal of its thousands: $12,500 reads
+ * "$12.5K", where `money` says "$13K". Where a decimal would be wrong it reads as `money` does: under $1,000, a whole
+ * thousand, from $1M up, and just short of $1M, where one decimal would write "$1000.0K" for what `money` calls "$1.00M".
+ * For the figures a player is charged and may add up by hand.
+ */
+export const moneyExact = (value: number): string => {
+  const abs = Math.abs(value);
+  if (abs < 1_000) return money(value);
+  const tenths = Math.round(abs / 100);
+  if (tenths >= 10_000) return money(value);
+  return `${sign(value)}$${tenths % 10 === 0 ? tenths / 10 : (tenths / 10).toFixed(1)}K`;
+};
+
+/**
  * Users and people: 9,950 in full, then 12.4K, 250K, 1.15M. Shortened figures are cut, not rounded:
  * a company 400 users short of the 330K it needs must not read "330K".
  */

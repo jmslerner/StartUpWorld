@@ -1350,7 +1350,7 @@ export const MAP_DESIGN: MapRules = {
   },
   fog: { startRadius: 4, scoutRange: 8, scoutRadius: 3 },
   homeChoice: { radius: 8, most: 4, viewRadius: 3 },
-  reach: { hqRadius: 3, branchRadius: 2, presenceFalloff: 0.7 },
+  reach: { hqRadius: 3, branchRadius: 2, presenceFalloff: 0.7, teamPresence: 0, teamRadius: 1 }, // teamPresence 0: a dev team gives no presence; the game holds 0.5
   offices: { expansionRange: 10, openSalaryYears: 1, openGrowth: 0.5, rentSalaryYears: 0.5, staff: 1 },
   orders: { base: 3, perBranch: 1, max: 8 },
   campaign: { salaryYears: 0.5, pull: 1.5 },
@@ -1376,6 +1376,7 @@ export const MAP_DESIGN: MapRules = {
     campaignGain: 0.5,
     scoutBelowCities: 2,
     teamDisbandRunway: 0.5,
+    teamGround: 0, // 0: the bots weigh a team's work alone; the game holds 25
     personalities: {
       blitzscaler: { expandWeight: 1.5, minRunway: 1, maxBranches: 13, campaignWeight: 0.5, buys: false, favours: ["consumerMetro"], maxTeams: 2 },
       bootstrapper: { expandWeight: 0.6, minRunway: 3, maxBranches: 3, campaignWeight: 0.5, buys: false, favours: ["universityTown", "powerTown"], maxTeams: 2 },

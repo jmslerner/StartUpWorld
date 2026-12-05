@@ -1,4 +1,4 @@
-import { count, money, signed } from "../format";
+import { count, money, moneyExact, signed } from "../format";
 import { LABEL, TONE } from "../styles";
 import type { MapYearView } from "./mapYear";
 
@@ -17,7 +17,7 @@ const Figure = ({ label, value }: { label: string; value: string }) => (
 
 /**
  * The map's part of the year's report: offices opened and closed, dev teams hired and disbanded, users city by city,
- * what the map and the teams cost, and the teams' share of the year's Product work.
+ * what the map and the teams cost, the teams' share of the year's Product work and the users their presence won.
  */
 export const MapYearLines = ({ view }: MapYearLinesProps) => (
   <section aria-label="On the map" className="mt-4">
@@ -53,11 +53,12 @@ export const MapYearLines = ({ view }: MapYearLinesProps) => (
       <Figure label="Rent" value={money(-view.rent)} />
       {view.compute > 0 && <Figure label="Compute" value={money(-view.compute)} />}
       {view.orders > 0 && <Figure label="Offices and campaigns" value={money(-view.orders)} />}
-      {view.teams.hired > 0 && <Figure label="Dev teams hired" value={money(-view.teams.hired)} />}
-      {view.teams.upkeep > 0 && <Figure label="Dev team upkeep" value={money(-view.teams.upkeep)} />}
+      {view.teams.hired > 0 && <Figure label="Dev teams hired" value={moneyExact(-view.teams.hired)} />}
+      {view.teams.upkeep > 0 && <Figure label="Dev team upkeep" value={moneyExact(-view.teams.upkeep)} />}
       {view.privateHires > 0 && <Figure label="Hired from your cities' own candidates" value={count(view.privateHires)} />}
     </div>
     {view.teams.work !== null && <p className="mt-1 text-mist">{view.teams.work}</p>}
+    {view.teams.ground !== undefined && <p className="mt-1 text-mist">{view.teams.ground}</p>}
     {view.unserved > 0 && <p className="mt-1 text-mist/70">{count(view.unserved)} new users lived where no launched product reached them, and went without.</p>}
   </section>
 );

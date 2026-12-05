@@ -42,9 +42,10 @@ import { CityPanel } from "./CityPanel";
 import { HomeChoicePanel } from "./HomeChoicePanel";
 import { homeChoiceView } from "./homeChoice";
 import { MapCityLabels } from "./MapCityLabels";
+import { MapTeamMarks } from "./MapTeamMarks";
 import { tileView, rivalOfficesView } from "./mapCity";
 import { mapHelp } from "./mapHelp";
-import { ordersView, type OrderOption } from "./mapOrders";
+import { offersTeamOrder, ordersView, type OrderOption } from "./mapOrders";
 import { mapPlanningView } from "./mapPlan";
 import { installMapProbe } from "./mapProbe";
 import { mapTabFor, mapTourSteps, readMapTourSeen, writeMapTourSeen } from "./mapTour";
@@ -56,6 +57,7 @@ import { RivalMoves } from "./RivalMoves";
 import { beatLines, BEAT_MS, beatsVisible, endsAtOnce, nextBeat, resumedPlayFrom, type BeatPace } from "./rivalBeats";
 import { RivalOffices } from "./RivalOffices";
 import { teamFocus } from "./teamFocus";
+import type { TeamName } from "./teamMarks";
 
 /** The 3D map, and three.js with it, loaded only once the map career's screen is up. */
 const MapWorldView = lazy(() => import("../../world/map/MapWorldView"));
@@ -63,6 +65,7 @@ const MapWorldView = lazy(() => import("../../world/map/MapWorldView"));
 const CONFIG = MAP_CAREER;
 const NO_VIEW: MapViewState = { status: "starting", handle: null };
 const NO_CITIES: readonly MapCity[] = [];
+const NO_TEAMS: readonly TeamName[] = [];
 
 type Tab = "plan" | "city" | "rivals";
 
@@ -200,6 +203,9 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
   const chipRef = useRef<HTMLDivElement | null>(null);
   const stripRef = useRef<HTMLElement | null>(null);
   const barRef = useRef<HTMLDivElement | null>(null);
+  // The dev teams' orders for the selected tile, in the Orders panel, and the tile they were last brought into view for.
+  const teamOrdersRef = useRef<HTMLUListElement | null>(null);
+  const scrolledFor = useRef<number | null>(null);
   const [avoid] = useState<readonly RefObject<HTMLElement | null>[]>(() => [chipRef, stripRef]);
   const [source] = useState(shownScene);
 
@@ -310,6 +316,14 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
     tileRef.current = picked;
     setTile(picked);
   }, []);
+  /** "Show" on a team's row, and a click on a team's mark: its tile selected, and brought into view if it is not. */
+  const showTeam = useCallback(
+    (picked: number) => {
+      pickTile(picked);
+      viewRef.current.handle?.showTile(picked);
+    },
+    [pickTile],
+  );
 
   // ── What the panels show ──
   const planningState = phase === "planning" || phase === "rivals" ? panelState : null;
@@ -322,6 +336,14 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
   );
   const move = useMemo(() => (planning === null ? null : officeMoveView(planning.projection, CONFIG)), [planning]);
   const orders = useMemo(() => (planningState === null || panelDraft === null ? null : ordersView(planningState, panelDraft, tile, CONFIG)), [planningState, panelDraft, tile]);
+  // A newly selected tile that offers a dev team an order to take (a hire or a walk that is not blocked): the group's
+  // orders for it are brought into view in the column, once for that selection, and the keyboard's focus stays put.
+  const teamOrderOffered = orders !== null && !busy && offersTeamOrder(orders.teams);
+  useEffect(() => {
+    if (scrolledFor.current === tile) return;
+    scrolledFor.current = tile;
+    if (tile !== null && teamOrderOffered) teamOrdersRef.current?.scrollIntoView({ block: "nearest" });
+  }, [tile, teamOrderOffered]);
   const rivalRows = useMemo(() => (planningState === null ? [] : rivalsView(planningState, CONFIG)), [planningState]);
   const rivalCareers = useMemo(() => (planningState === null ? [] : rivalCareerRows(planningState, CONFIG)), [planningState]);
   const rivalOffices = useMemo(() => (shown === null || planningState === null ? [] : rivalOfficesView(shown)), [shown, planningState]);
@@ -508,6 +530,7 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
             </WorldBoundary>
           )}
           <MapCityLabels handle={view.status === "running" ? view.handle : null} cities={scene?.cities ?? NO_CITIES} boxRef={boxRef} avoid={avoid} />
+          <MapTeamMarks handle={view.status === "running" ? view.handle : null} scene={scene} own={orders?.teams.rows ?? NO_TEAMS} boxRef={boxRef} onPick={showTeam} />
           {hover !== null && (
             <div ref={chipRef} aria-hidden className="pointer-events-none absolute bottom-3 left-3 z-10 rounded-md bg-ink/85 px-2 py-1 text-xs text-gray-100">
               {hover}
@@ -563,7 +586,13 @@ const MapCareerScreen = ({ intent, onClose }: MapCareerScreenProps) => {
                   <>
                     <div inert={busy} className="space-y-3">
                       {/* One below-$0 warning on this tab: the projection card's, below. */}
-                      <OrdersPanel view={{ ...orders, cash: { ...orders.cash, warning: null } }} onOrder={onOrder} onAsk={onAsk} onShow={pickTile} />
+                      <OrdersPanel
+                        view={{ ...orders, cash: { ...orders.cash, warning: null } }}
+                        onOrder={onOrder}
+                        onAsk={onAsk}
+                        onShow={showTeam}
+                        teamOrdersRef={teamOrdersRef}
+                      />
                       {orderNote !== null && <p className={`${HINT} ${TONE.caution}`}>{orderNote}</p>}
                       <PlanningPanel
                         company={company}

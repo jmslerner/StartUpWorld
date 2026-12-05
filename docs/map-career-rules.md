@@ -23,7 +23,8 @@ A year has four phases.
    - From 2022 a story event may come to the player (Phase 5).
 2. **The player's turn.** Actions take effect at once, in the order given. `endTurn` passes the move.
 3. **Each rival's turn**, in order. A rival sees the board as it stands, including the player's actions, through the
-   same fog and public facts, and acts under the same rules.
+   same fog and public facts, and acts under the same rules. A rival that has agreed to be bought this year gives no
+   order: its turn is the end of its turn, and it keeps last year's settings (ruling 47).
 4. **The year resolves** (`endYear`) through the career's fourteen steps, with the changes below.
 
 A line under a step says what the map career changes there; a step with no line is played as in the career.
@@ -49,6 +50,8 @@ A line under a step says what the map career changes there; a step with no line 
    - Each dev team then adds its work to its company's Product work where it stands as the year ends: `devTeam.work`
      x its tile's talent x its crowding, which counts every company's teams on the tile. It is added after the tech
      valley's factor, and a team is not on the payroll (ruling 33).
+   - A team's work is as it was before teams took ground: the presence it gives (ruling 41) is counted at step 6 and
+     changes nothing here.
 5. Product quality: gain, then decay, then the launch test.
 6. Market: churn, then the pool is split by pull.
    - Split tile by tile: new users spread by demand, churn taken off each company's tiles, released users joined to
@@ -58,6 +61,11 @@ A line under a step says what the map career changes there; a step with no line 
      company's share in its report is its share of every pool together, the unserved ones included.
    - The log counts the users each company won and lost by city: a tile's city is the nearest within the demand
      radius, the lower id on a tie, and a tile near no city is counted under none.
+   - A company's presence on a tile is its offices' plus its dev teams': `reach.teamPresence` on a team's own tile,
+     falling by `reach.presenceFalloff` a hex out to `reach.teamRadius`, the highest over its teams (ruling 41). A
+     campaign's boost applies to the whole presence on the tiles its office reaches, and nowhere else (ruling 42).
+   - In a year with a team, the log counts the users each company's teams won: on each tile, the users it won x its
+     teams' part of its presence there, summed and rounded once (ruling 43).
 7. Poach attempts, in hype order.
    - None at this step. Each poach resolved when it was ordered; the person joins the poacher as the year ends
      (ruling 4).
@@ -83,16 +91,24 @@ A line under a step says what the map career changes there; a step with no line 
     - After a rescue the valuation is worked out again with the finance hub's factor (ruling 3).
     - A company that goes out loses its dev teams as the year closes, after paying the year's upkeep for them. A
       rescued company keeps its teams (ruling 36).
+    - A company that agreed to be bought this year goes out here as "acquired", with no failure test: it is neither
+      bankrupt nor rescued nor fired, whatever its cash (ruling 47).
 13. Last company standing, then the ranking at the last turn.
     - The final ranking uses the valuation with the finance hub's factor (ruling 3).
     - Closing the books: what a company carries forward as last year's costs leaves out the moving bill and
       everything paid when it was ordered (rulings 8 and 18).
+    - Then each buyout of the year closes, in the order accepted: the bought company's users move to the buyer tile by
+      tile, its people up to the last office's size, its cash above $0, its offices where the buyer has none and its
+      dev teams up to the buyer's cap; the buyer's view is worked out again (ruling 48). A buyer that is itself out as
+      the year closes takes nothing, and the bought company's users wait on their tiles (ruling 49).
+    - The valuation each company closed at is kept for next year's bids; 0 for a seat left empty (ruling 45).
 14. The funding climate ticks down and next year's card is drawn.
     - A newcomer taking a seat gets a new home: its HQ goes in the non-metro city with the fewest offices, ties to the
       lowest city id, with a fog that starts fresh. From Phase 5, research meters fill and callbacks fall due.
     - A newcomer takes nothing from the company whose seat it has: no office, no users on any tile, no year book.
     - A newcomer starts with no dev team. The teams of the company whose seat it has went before it was seated, so
       its fresh fog holds none of their sight, and its first team is Dev team 1 (ruling 36).
+    - The seat of a bought company is refilled as any other, two years on; the newcomer takes nothing of it.
     - Users a card takes from a company come off its tiles in proportion and wait on those tiles (ruling 9).
     - The year is then closed: no movers, no orders left, no campaigns, and a fresh year book for every company.
 
@@ -291,6 +307,110 @@ hire is allowed, and a year plays as it did before teams.
     only in a year in which a company held a team as the year closed, or hired one during it. The log of a year with
     no team is as it was before teams. (decision 10, 4 Dec 2026)
 
+Rulings 41 to 52 settle the owner's decisions 11 and 12 of 5 Dec 2026: dev teams take ground, and a weakened rival can
+be bought (B8, B11 and B20). The calls inside them that the owner was told of as calls (when a takeover closes, what
+becomes of a bought rival's teams, one bid a year, "short of cash", the market-only presence) are in A1 of the build
+plan. Three numbers switch them off, and `MAP_DESIGN` holds each at its off value: `reach.teamPresence` 0 (a team
+gives no presence), `cpu.teamGround` 0 (the bots weigh work alone) and `buyout.perYear` 0 (no bid is allowed).
+
+41. **A team's presence.** A dev team gives its company presence: `reach.teamPresence` on the tile it stands on, and
+    that x `reach.presenceFalloff` for each hex out to `reach.teamRadius`, on every tile of the grid there. Over a
+    company's teams the highest counts on a tile, never the sum. A company's presence on a tile is its offices' (B6)
+    plus its teams', with no cap: a team on an HQ's tile makes 1.5. It counts for the market only, at step 6 and in
+    the projection. What is in view, a scout's range, where a branch may open, the poach's shared city, private
+    candidates and a city's bonus are still the offices' alone; a team's own sight (ruling 35) is as it was, and
+    `reach.teamRadius` is never more than `units.sight`. A team keeps its Product work (ruling 33). Users a team won
+    are the company's users like any others: they stay on their tiles when the team walks on or is disbanded, and
+    churn as all users do, as B6 has it for a closed branch. With `reach.teamPresence` at 0 a team gives none, and a
+    year plays as it did before. (decision 11, 5 Dec 2026)
+42. **The split and the projection, with teams.** Each tile's pool goes to the launched companies that reach it by
+    pull x presence x boost, the presence as ruling 41 has it. A campaign's boost is set on the tiles its office
+    reaches and applies to the whole presence there, the team's part included; off those tiles a team's presence has
+    no boost, and two campaigns over one tile boost it once. A company that is not launched wins nothing, with a
+    team or without. In `projectYear` (ruling 23) the company's own presence counts its own teams; a rival's counts
+    its offices in sight and its teams on tiles the company has in view now, and no others. (Extends rulings 23 and
+    35; decision 11, 5 Dec 2026)
+43. **The users teams won, in the log.** In a year whose log has the teams' block (ruling 40), and with
+    `reach.teamPresence` above 0, the block has `won`, by company: on each tile, the users the company won x its
+    teams' presence / (its offices' presence + its teams'), summed over the tiles and rounded once. With the presence
+    at 0 the block has no such key, and the log is what it was. (Extends ruling 40; decision 11, 5 Dec 2026)
+44. **The bots weigh the ground.** In the unit step (ruling 37) a place's worth to a team is its work there plus
+    `cpu.teamGround` x the users the team would win there this year / the year's new users on the whole map. The
+    users it would win: over the tiles within `reach.teamRadius` of the place that the company has seen, (the year's
+    new users and the users waiting there, and the rivals' expected churn there) x (the company's share with the
+    team - its share without it), each share its pull x presence x boost over that plus the rivals' estimated pull x
+    presence. The pull is the company's own of last year, so a company that has not launched weighs work alone. A
+    hire reads this for a new team in each office city. A walk reads it for staying and for each seen city, with the
+    walking team left out of "without"; the years on the way count open ground's work and no ground. The market is
+    estimated once a move, before the step's first disband, on the board with a rival's teams counted only where the
+    company's offices reach: what a team's own sight shows comes and goes with its walk, and a worth that read it
+    would turn the team round, year after year. With `cpu.teamGround` or `reach.teamPresence` at 0 nothing is
+    estimated and the step is ruling 37's. It draws nothing. (Extends ruling 37; decision 11, 5 Dec 2026)
+45. **Who can be bought, and the price.** Only a company a computer plays can be bought: a bid for any other seat
+    is refused, whoever makes it, so the player's company is never bought (D1.3). A rival is weakened, to a buyer,
+    when any of these holds: its closing valuation last year is at most `buyout.weakRatio` x the buyer's, and the
+    buyer's is above 0; its runway with no order (ruling 24) is under `buyout.weakRunway` years; it has been
+    rescued. The price is the rival's closing valuation last year x `buyout.premium`, and never less than
+    `buyout.floorSalaryYears` x its head count x the year's salary: by the career's valuation a company with no
+    users is worth $0, and without the floor it would be given away with its cash and its people. Last year's
+    valuations are kept in the state (`map.lastValuation`): each company's close, a rescue's new valuation counted,
+    and 0 for a seat whose company has closed no year. (decision 12, 5 Dec 2026; the floor was added with the build
+    plan and told to the owner as an open choice)
+46. **A bid's refusals, in order.** After the checks every action has, a bid is refused for the first of: "No orders
+    left this year."; "Buyouts are not part of this game." (`buyout.perYear` is 0); "That company cannot be bought."
+    (no such company, the bidder itself, or one that is out); "That company is not for sale." (a seat no computer
+    plays); "No bids in the last year."; "One bid a year." (it has made `buyout.perYear` bids this year, won or
+    lost); "X has already agreed to be bought."; "X has not closed a year yet."; "X is not for sale yet: a rival can
+    be bought once it is short of cash, has been rescued, or, when your company is worth something, is worth N% of it
+    or less."; then the price against the cash in hand, as every order's cost is checked. (decision 12, 5 Dec 2026)
+47. **The answer now, the merger as the year closes.** A bid is an order, and the target's board answers at once. The
+    chance it accepts is `buyout.base` plus the change of each reason that holds, held between `buyout.min` and
+    `buyout.max`: short of cash (its runway under `buyout.weakRunway`); rescued; the buyer's hype above its own; a
+    Bootstrapper, unless it is short of cash; public. The roll is keyed by the seed, the year, the buyer and the
+    target (`actionSeed`), so nothing done before it and no reload changes it, and it is not the poach's number
+    (ruling 21). Refused, a bid costs the order and nothing else. Accepted, the price is paid at once from the cash
+    in hand, and is no line of the year's costs (B10). The company that agreed gives no more orders that year,
+    nobody else may bid for it, and its year is played like any other; at step 12 it goes out as "acquired", with no
+    failure test. No bid is allowed in the last year: the merger would come after the ranking. (decision 12 and the
+    calls told with it, 5 Dec 2026)
+48. **What moves in a merger, and in what order.** After the books close and before a newcomer is seated, each deal in
+    the order accepted (the movers' order, then each mover's own):
+    1. The bought company's users become the buyer's, tile by tile; none goes to a pool.
+    2. Its people join the buyer up to the last office's size, and the rest join the shared hiring pool. The buyer's
+       office does not move now: if it is too small, the career's move comes, and is paid, as next year closes.
+    3. Its cash, if above $0, becomes the buyer's.
+    4. Each of its offices in a city where the buyer has none becomes the buyer's branch, its HQ like the rest, open
+       as of next year; the others close.
+    5. Its dev teams, lowest numbers first, join the buyer up to the buyer's cap counted with its new branches, each
+       with the buyer's lowest free number and hired as of next year; the rest go.
+    6. The buyer's view is worked out again from its offices and teams. It takes nothing of the bought company's fog.
+    The log's `buyouts` lists each deal with what moved; a year with none has no such key. The seat is refilled two
+    years later, as in the career. Users still equal the tiles' sum for every company (ruling 9). (decision 12 and
+    the calls told with it, 5 Dec 2026)
+49. **A buyer that is out as the year closes takes nothing,** whether it went bankrupt, was fired, or was itself
+    bought that year. Its target is still out as "acquired" and the price is spent; the target's users wait on their
+    tiles for next year's pools and its people are freed, as when any company goes out. (decision 12, 5 Dec 2026)
+50. **The bots' bids, and the pilot.** A style with `buys` (the Incumbent) lists a bid for each rival the rules let
+    it bid for whose chance is at least `buyout.botBidAt` and whose price leaves its `minRunway` (ruling 24). The
+    score is the target's users x the price of the target's tier x `buyout.botYears`, less the price, with the
+    style's noise drawn from a stream of the bid's own, so no other order's draw moves. On a tie an expansion beats a
+    campaign beats a bid beats a scout. The baseline bot never bids. A loophole pilot, "Buys out whenever it can",
+    bids for the rival with the most users among those the rules allow (ties: higher quality, lower seat) with no
+    runway asked, then plays the baseline's orders; its batch is played only when `buyout.perYear` is above 0.
+    (Extends rulings 25 and 29; decision 12, 5 Dec 2026)
+51. **The save's version 4.** The state holds last year's valuations, so the save's version is 4. A version 3 save is
+    migrated as it is read: the valuations come from its last report (for a company in the game that still holds its
+    seat; 0 for any other), and are all 0 with no report. A version 1 save gets its empty list of teams first
+    (ruling 39). The valuations must be one finite number of 0 or more for each company. A rival's milestone may say
+    it was bought, and by whom. The player's own milestones may not, and a save whose player went out as bought is
+    refused. (Extends ruling 39; decision 12, 5 Dec 2026)
+52. **What the player is told.** Every bid is public news: the rivals' moves tell each bid and its answer, wherever it
+    happens. A rival's cash stays private: a runway under the line is said as "short of cash", with no amount. The
+    reasons that move a board are listed with the bid, in words that name no rival's style, which the game shows
+    only once it is over. A bought rival is said to be bought, and by whom, wherever a company's exit is told; its
+    users and people are not said to be "set free" as a bankrupt rival's are: they went to its buyer, or, when the
+    buyer went out too, the year's report says so. (decision 12 and the calls told with it, 5 Dec 2026)
+
 ## Numbers added to B18
 
 Ten numbers are not in the design's table (B18) and were added so that the rules above have a number to read.
@@ -328,6 +448,21 @@ are starting values for the tuning.
 | `baseline.maxTeams` | 2 | The baseline bot, the player's stand-in, keeps at most two. |
 | `baseline.teamRunway` | 1.5 | The runway a hire must leave the baseline bot. Its office gate, `baseline.minRunway` 3, would keep it from a first team in 1990. |
 | `sim.targets.neverHiresShare` | 0.4 to 0.8 | The seventh target (ruling 38): teams help, but are not a must. |
+
+Decisions 11 and 12 (5 Dec 2026) added the ground's and the buyouts' numbers. B18 lists them too. All are starting
+values for the tuning.
+
+| Number | Value | Why |
+|---|---|---|
+| `reach.teamPresence` | 0.5; `MAP_DESIGN`: 0 | A team's presence on its own tile (ruling 41): half an office's, so a team takes ground without replacing a branch. `MAP_DESIGN` holds 0, the off switch. |
+| `reach.teamRadius` | 1 | Its own tile and the six round it. A whole number, never more than `units.sight`, so the ground a team takes is ground it sees. |
+| `cpu.teamGround` | 25; `MAP_DESIGN`: 0 | What the bots give the ground beside the work (ruling 44): winning a twenty-fifth of the year's new users is worth one unit of Product work. At 0 they weigh work alone. |
+| `buyout.perYear` | 1; `MAP_DESIGN`: 0 | The bids a company may make a year (ruling 46). `MAP_DESIGN` holds 0, the off switch; it is a number because the simulator's `set=` takes no true or false. |
+| `buyout.weakRatio` · `weakRunway` | 0.5 · 1 | B11's: worth half the buyer or less; a runway under a year. |
+| `buyout.premium` | 1.3 | B11's: the price over last year's closing valuation. |
+| `buyout.floorSalaryYears` | 1 | The least a company costs: a year of its payroll (ruling 45). At 0 the price is B11's alone, and a company with no users costs nothing. |
+| `buyout.base` · `min` · `max` · `reasons` | 0.5 · 0.1 · 0.9 · short of cash +0.3, rescued +0.2, hype +0.1, a Bootstrapper -0.3, public -0.2 | B11's table (ruling 47). |
+| `buyout.botYears` · `botBidAt` | 3 · 0.5 | B14's: a bot values a target's users at three years of revenue, and bids only at an even chance or better (ruling 50). |
 
 ## What Phase 1 found, left for Phase 2
 
@@ -370,9 +505,10 @@ owner's decisions, are not that trapped bot's.
    the career's own (`formatCareerReport`, read against `MAP_CAREER.map.sim`) with the map's facts under it: the map,
    the branches each style has as each checkpoint year closes with the share of the demand they reach, the dev teams
    each style holds as those years close with the Product work they added that year (only in a run where a team was
-   hired), and the wins by the type of the home city (a 1990 company's win only; the Incumbent's home is always a
-   consumer metro and is left out). The career's two blocks on what the final year and reading the timeline are worth
-   are not printed: the map career has no such pilots.
+   hired) and, in a run where a team won users, the users each style's teams won that year, and the wins by the type
+   of the home city (a 1990 company's win only; the Incumbent's home is always a consumer metro and is left out). The
+   career's two blocks on what the final year and reading the timeline are worth are not printed: the map career has
+   no such pilots.
 2. **The never-expands pilot's batch.** The baseline's plan and its dev teams, with no orders (rulings 29 and 38). It
    is the sixth target.
 3. **The never-hires pilot's batch.** The baseline bot holding no dev team (ruling 38). It is the seventh target.
@@ -398,8 +534,13 @@ batch was played. Like a flag, it is decided on 5,000 careers (ruling 38): on fe
 chance.
 
 `pilots=0` plays the baseline bot's batch alone, for trials while tuning: the loophole table reads "none run", the
-sixth target "not measured in this run", and the seventh has no line. `pilots=` is for `mode=map` and is an error with
-another mode. `strict=1` exits with code 1 when any of the six fails; the seventh, printed under them, is decided on
+sixth target "not measured in this run", and the seventh has no line. `pilot=<name>` plays the baseline bot's batch and
+that one pilot's, for the trials of a target or a row that one pilot decides (the names are `neverExpands`,
+`alwaysExpands`, `campaigner`, `poacher`, `neverHires` and `alwaysHires`): its batch stands where it stands in a full run,
+the never-expands pilot's as the sixth target, the never-hires pilot's as the seventh and any other as a one-row loophole
+table, and what was not played reads as it does with `pilots=0`. `pilot=` is refused beside `pilots=`, and a pilot about
+dev teams is refused when `units.cap.max` is 0. `pilots=` and `pilot=` are for `mode=map` and are an error with another
+mode. `strict=1` exits with code 1 when any of the six fails; the seventh, printed under them, is decided on
 5,000 careers as a flag is, and does not change the exit code. A batch of 1,000 careers takes about four minutes on the
 build machine (the saved Phase 4 baseline gives 24.2 s for a batch of 100), so the full run of seven batches takes about
 half an hour.

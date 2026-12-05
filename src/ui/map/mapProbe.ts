@@ -5,7 +5,7 @@
  */
 import type { MapCareerConfig } from "../../config";
 import { yearOf } from "../../engine/career";
-import { actionBlocker, mapViewFor, reachable, tileDistance, tilesWithin, unitOf, unitsOf } from "../../map";
+import { actionBlocker, mapViewFor, reachable, teamPresenceOf, tileDistance, tilesWithin, unitOf, unitsOf } from "../../map";
 import type { MapState, MapUnit } from "../../map";
 import type { MapGame, MapPhase } from "../../state/mapStore";
 import type { RivalRunner } from "../../state/mapRivals";
@@ -57,6 +57,10 @@ export interface MapCareerProbe {
   farthest(n: number): number | null;
   /** The tiles within a dev team's sight of the player's team `n`, its own among them; none with no such team. */
   sight(n: number): readonly number[];
+  /** The tiles where the player's dev teams give it presence above 0, ascending; none with no game, or with the ground off. */
+  groundTiles(): readonly number[];
+  /** The users the player's teams won in the year last reported; null with no report, or with none counted. */
+  teamsWon(): number | null;
   /** How long each rival's turn took, in ms, oldest first. */
   rivalTimes(): readonly number[];
   where(): "worker" | "main";
@@ -158,6 +162,17 @@ export const createMapProbe = ({ game, view, scene, rivals, config }: MapProbeLi
     if (team === null) return [];
     return tilesWithin(team.unit.tile, config.map.units.sight, team.map.grid.width, team.map.grid.height);
   },
+  groundTiles: () => {
+    const { state } = game();
+    const tiles: number[] = [];
+    if (state === null) return tiles;
+    // Ascending by construction: the tiles are visited in order.
+    teamPresenceOf(state.map, PLAYER_ID, config).forEach((presence, tile) => {
+      if (presence > 0) tiles.push(tile);
+    });
+    return tiles;
+  },
+  teamsWon: () => game().lastLog?.map.units?.won?.[PLAYER_ID] ?? null,
   rivalTimes: () => rivals.timings().slice(),
   where: () => rivals.where(),
 });

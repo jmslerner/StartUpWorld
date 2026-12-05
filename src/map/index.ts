@@ -30,6 +30,8 @@ export { demandFor, drawMap, generateMap, incumbentBranchCities } from "./genera
 export type { DrawnMap, GeneratedMap } from "./generate";
 export { CITY_NAMES } from "./cityNames";
 export { bonusFactor, branchesOf, citiesInRange, cityOf, demandReached, hasBonus, officeRadius, officesOf, presenceOf, sharedCities } from "./reach";
+export { campaignBoostOf, groundOf, teamPresenceOf } from "./ground";
+export type { Ground } from "./ground";
 export { citySeen, freshFog, refreshView, revealed, scoutBlocker, scouted } from "./fog";
 export { mapViewFor } from "./view";
 export { choiceView, homeChoiceOf, homePreview } from "./home";

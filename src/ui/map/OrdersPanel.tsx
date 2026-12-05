@@ -1,10 +1,10 @@
-import { useId, useRef } from "react";
+import { useId, useRef, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { MapAction } from "../../map";
 import { money } from "../format";
 import { BUTTON, HINT, LABEL, PRIMARY, TONE } from "../styles";
 import { useDialog } from "../useDialog";
-import type { OrderOption, OrdersView, TeamsView } from "./mapOrders";
+import type { OrderOption, OrdersView, TeamRow, TeamsView } from "./mapOrders";
 
 interface AskProps {
   question: string;
@@ -83,15 +83,22 @@ const Group = ({ title, orders, onPick }: GroupProps) =>
 
 interface TeamsProps {
   teams: TeamsView;
+  hereRef?: RefObject<HTMLUListElement | null>;
   onPick: (order: OrderOption) => void;
   onShow: (tile: number) => void;
 }
+
+/** What a row says its team works at: the rate where it stands, and the teams there where the crowd lowers it. */
+const worksAt = (row: TeamRow): string => `works at × ${row.rate}${row.crowd === null ? "" : ` with ${row.crowd} teams here`}`;
+
+/** The button a walk is given with, as the fine print names it: the one team's by its name, else any team's. */
+const moveButton = (rows: readonly TeamRow[]): string => `"Move ${rows.length === 1 ? rows[0].name : "Dev team …"} here"`;
 
 /**
  * The player's dev teams: how many it holds of how many it may, a row for each with a button that shows it on the map,
  * and what the selected tile offers them. Nothing at all while dev teams are switched off.
  */
-const Teams = ({ teams, onPick, onShow }: TeamsProps) =>
+const Teams = ({ teams, hereRef, onPick, onShow }: TeamsProps) =>
   teams.summary === null ? null : (
     <div className="mt-3">
       <h3 className={LABEL}>Dev teams</h3>
@@ -104,7 +111,7 @@ const Teams = ({ teams, onPick, onShow }: TeamsProps) =>
                 <div className="min-w-0 flex-1">
                   <span className="block text-sm text-gray-100">{row.name}</span>
                   <span className={`${HINT} block`}>
-                    {row.place} · works at × {row.rate} · {row.movesLeft} {row.movesLeft === 1 ? "move" : "moves"} left
+                    {row.place} · {worksAt(row)} · {row.movesLeft} {row.movesLeft === 1 ? "move" : "moves"} left
                   </span>
                 </div>
                 <button type="button" aria-label={`Show ${row.name}`} onClick={() => onShow(row.tile)} className={`${BUTTON} shrink-0 px-2.5 py-1.5 text-xs`}>
@@ -114,12 +121,13 @@ const Teams = ({ teams, onPick, onShow }: TeamsProps) =>
             ))}
           </ul>
           <p className={`${HINT} mt-1.5`}>
-            To move a team, select a tile on the map. With a team's own tile selected, the tiles it can still reach this year are drawn brighter.
+            To move a team, select a tile on the map, then press {moveButton(teams.rows)} below. With a team's own tile selected, the tiles it can still reach
+            this year are drawn brighter.
           </p>
         </>
       )}
       {teams.here.length > 0 && (
-        <ul className="mt-1.5 space-y-1.5">
+        <ul ref={hereRef} data-team-orders className="mt-1.5 space-y-1.5">
           {teams.here.map((order) => (
             <OrderButton key={order.key} order={order} onPick={onPick} />
           ))}
@@ -134,15 +142,17 @@ interface OrdersPanelProps {
   onOrder: (action: MapAction) => void;
   /** An order that asks first: the screen asks its question (Ask) and gives the order on "Do it". */
   onAsk: (order: OrderOption) => void;
-  /** "Show" on a dev team's row: its tile is the one to select on the map. */
+  /** "Show" on a dev team's row: its tile is the one to select on the map, and to bring into view. */
   onShow: (tile: number) => void;
+  /** The dev teams' orders for the selected tile, where the group has any: the screen brings them into view. */
+  teamOrdersRef?: RefObject<HTMLUListElement | null>;
 }
 
 /**
  * The year's orders: what the selected tile offers, the dev teams, funding, poaching, what has been taken, and where
  * the plan leaves the cash.
  */
-export const OrdersPanel = ({ view, onOrder, onAsk, onShow }: OrdersPanelProps) => {
+export const OrdersPanel = ({ view, onOrder, onAsk, onShow, teamOrdersRef }: OrdersPanelProps) => {
   const pick = (order: OrderOption): void => {
     if (order.confirm === null) onOrder(order.action);
     else onAsk(order);
@@ -153,7 +163,7 @@ export const OrdersPanel = ({ view, onOrder, onAsk, onShow }: OrdersPanelProps) 
         {view.left} of {view.budget} orders left
       </h2>
       <Group title="Here" orders={view.here} onPick={pick} />
-      <Teams teams={view.teams} onPick={pick} onShow={onShow} />
+      <Teams teams={view.teams} hereRef={teamOrdersRef} onPick={pick} onShow={onShow} />
       <Group title="Funding" orders={view.funding} onPick={pick} />
       <Group title="Poach from a rival" orders={view.poach} onPick={pick} />
       {view.taken.length > 0 && (
