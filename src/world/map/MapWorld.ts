@@ -30,7 +30,7 @@ import type {
 } from "../types";
 import { detectQuality, prefersReducedMotion } from "../ui/environment";
 import { HexMapSystem } from "./HexMapSystem";
-import { MAP_FRAME_FILL, MAP_PAN_MARGIN, mapFrame, type MapLayout } from "./mapLayout";
+import { MAP_FRAME_FILL, MAP_PAN_MARGIN, MAP_ZOOM_MAX, mapFrame, type MapLayout } from "./mapLayout";
 
 export { WorldUnsupportedError } from "../core/GpuLifetime";
 
@@ -75,7 +75,7 @@ class MapWorld {
     const { renderer } = this.gpu;
     const { scene, map } = this;
 
-    this.rig = new CameraRig({ reducedMotion });
+    this.rig = new CameraRig({ reducedMotion, zoomMax: MAP_ZOOM_MAX });
     this.lighting = new Lighting({ scene, quality, reducedMotion });
     this.interaction = new Interaction({ canvas, scene, rig: this.rig, callbacks, reducedMotion });
     this.interaction.setGroundPicker({

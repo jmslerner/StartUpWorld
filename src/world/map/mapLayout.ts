@@ -72,6 +72,13 @@ export const LABEL_LIFT = 0.12;
 /** As the office's. */
 export const MAP_PAN_MARGIN = 1.5;
 export const MAP_FRAME_FILL = 0.85;
+/**
+ * The map's nearest zoom, as a multiple of the whole map's frame. The office's camera stops at 2.6 (ZOOM_MAX in
+ * CameraRig.ts); the map's frame holds a career's 900 tiles, and a dev team's van in it is small: at 2.6, a speck
+ * 7 px long. At 8 a van is drawn 23 px long in a 1280x800 window and 17 px in a 1024x768 one, and reads as a
+ * vehicle in its company's colour, with some seven tiles across the canvas.
+ */
+export const MAP_ZOOM_MAX = 8;
 
 const SQRT3 = Math.sqrt(3);
 const FRAME_PADDING = 0.6;

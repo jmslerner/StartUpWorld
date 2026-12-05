@@ -27,7 +27,8 @@
  *      at both sizes, a reload mid-year and a click on the team's mark, the year's report with what the teams cost,
  *      the rivals' vans and marks only on tiles in view, a new year's reach, "Show" bringing the team back onto the
  *      canvas from a far corner, and no reach while the rivals' strip is up; then a save from before dev teams
- *      (rewriteSave), resumed with no team and saved again as this build's, and the van from near.
+ *      (rewriteSave), resumed with no team and saved again as this build's, and the van from as near as the camera
+ *      goes, the map drawn MAP_ZOOM_MAX times as large as in the frame the career opened on.
  *
  * A known limitation, left for the owner: a reload in the moment between End and the save that holds it (an IndexedDB
  * write, a few ms) loses the End with the page, as any unload before a write does; the save is then the year as it was
@@ -89,11 +90,13 @@ const TEAM_DRAW_CALLS_MOST = 21;
 const REST_MS = 1000;
 /** One wheel event zooms by 240 px of travel at most (src/world/interaction/Interaction.ts, MAX_WHEEL_STEP_PX). */
 const WHEEL_STEP_PX = 240;
+/** src/world/map/mapLayout.ts, MAP_ZOOM_MAX: the map's camera at its nearest, in times the frame a career opens on. */
+const MAP_ZOOM_MAX = 8;
 /**
- * Six such events would bring the camera about ten times nearer; it stops at its limit, 2.6 times as near as the frame
- * a career opens on (src/world/core/CameraRig.ts, ZOOM_MAX).
+ * Each such event brings the camera 1.47 times nearer, seven of them about fifteen times: enough from as far out as it
+ * goes (0.6 times the frame a career opens on: src/world/core/CameraRig.ts, ZOOM_MIN) to its nearest, where it stops.
  */
-const ZOOM_WHEELS = 6;
+const ZOOM_WHEELS = 7;
 /**
  * The seeds runs 2 and 8 try, in order: run 2 for one with a city to open an office in during 1990, run 8 for one that
  * leaves a rival's dev team out of the player's view in 1991.
@@ -478,9 +481,18 @@ const mapAtRest = async (page) => {
   );
 };
 
+/** The map's scale on the canvas: how far apart the live world draws its first two tiles, in CSS px; null without one. */
+const mapScale = (page) =>
+  page.evaluate(() => {
+    const a = window.__mapCareer?.project(0) ?? null;
+    const b = window.__mapCareer?.project(1) ?? null;
+    return a === null || b === null ? null : Math.hypot(b.x - a.x, b.y - a.y);
+  });
+
 /**
- * Zoom in on a tile: the pointer over it, then ZOOM_WHEELS wheel events toward it, then the pointer off the map and the
- * map at rest. Nothing is clicked, so the selection stays; the screen has no control that gives the camera back.
+ * Zoom in on a tile as far as the camera goes: the pointer over it, then ZOOM_WHEELS wheel events toward it, then the
+ * pointer off the map and the map at rest. Nothing is clicked, so the selection stays; the screen has no control that
+ * gives the camera back.
  */
 const zoomOn = async (page, tile) => {
   const point = await probe(page, "project", tile);
@@ -1517,8 +1529,13 @@ const saveBeforeTeams = async (browser) => {
     await saved(page, { kind: "unit", number: 1, tile: hqTile });
     await saved(page, { kind: "version", version: MAP_SAVE_VERSION });
 
-    // The van beside the headquarters' banner, from near, at both desktop sizes: this page's last act.
+    // The van beside the headquarters' banner, from as near as the camera goes, at both desktop sizes: this page's last
+    // act. Nothing has zoomed since the page was loaded, so the map is drawn in the frame a career opens on.
+    const whole = await mapScale(page);
     await zoomOn(page, hqTile);
+    const near = await mapScale(page);
+    must(whole !== null && near !== null, "the map has no world to read its scale from");
+    check(Math.abs(near / whole - MAP_ZOOM_MAX) < 0.01, `zoomed in as far as the camera goes, the map is drawn ${(near / whole).toFixed(2)} times as large as in the frame the career opened on, not ${MAP_ZOOM_MAX} times`);
     await shot(page, "map-career-teams-zoom-1280x800.png");
     await page.setViewportSize(SMALL_DESKTOP);
     await page.waitForTimeout(800);
