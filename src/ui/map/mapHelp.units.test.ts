@@ -96,6 +96,15 @@ describe("how to play the map career, with dev teams", () => {
     }
   });
 
+  it("an upkeep of a quarter of a year's salary is said as three months, and a whole or half year as before", () => {
+    const upkeep = (upkeepSalaryYears: number): string =>
+      sectionOf("Dev teams", withUnits({ cap: { base: 1, perBranch: 1, max: 4 }, devTeam: { ...SHIPPED.devTeam, upkeepSalaryYears } }));
+    expect(upkeep(0.25)).toContain("then three months of a salary every year you keep it.");
+    expect(upkeep(0.5)).toContain("then half a year of a salary every year you keep it.");
+    expect(upkeep(1)).toContain("then a year of a salary every year you keep it.");
+    expect(upkeep(2)).toContain("then 2 years of a salary every year you keep it.");
+  });
+
   it("teams that do not crowd each other are not said to", () => {
     const crowding = (list: readonly number[]): string =>
       sectionOf("Dev teams", withUnits({ cap: { base: 1, perBranch: 1, max: 4 }, devTeam: { ...SHIPPED.devTeam, crowding: list } }));

@@ -25,8 +25,9 @@ const CITY_TYPES: readonly CityType[] = ["consumerMetro", "techValley", "finance
 /** "1 hex", "3 hexes". */
 const hexes = (count: number): string => `${count} ${count === 1 ? "hex" : "hexes"}`;
 
-/** A span of years in words: "half a year", "a year", "2 years". */
-const years = (value: number): string => (value === 0.5 ? "half a year" : value === 1 ? "a year" : `${value} years`);
+/** A span of years in words: "three months", "half a year", "a year", "2 years". */
+const years = (value: number): string =>
+  value === 0.25 ? "three months" : value === 0.5 ? "half a year" : value === 1 ? "a year" : `${value} years`;
 
 /** "a tech valley or a finance hub". */
 const anyOf = (types: readonly CityType[]): string => {
