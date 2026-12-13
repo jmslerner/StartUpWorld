@@ -78,7 +78,7 @@ const shape = <T>(fields: { readonly [K in keyof T]-?: Check }): Check => {
 const names = <T extends string>(all: Readonly<Record<T, true>>): Check => oneOf(Object.keys(all));
 
 const controller = names<Controller>({ human: true, baseline: true, blitzscaler: true, bootstrapper: true, incumbent: true });
-const outReason = names<OutReason>({ bankrupt: true, fired: true });
+const outReason = names<OutReason>({ bankrupt: true, fired: true, acquired: true });
 const endingKind = names<EndingKind>({ ipo: true, lastStanding: true, turnLimit: true, wipeout: true });
 const priceTier = oneOf(PRICE_TIERS);
 

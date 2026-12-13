@@ -13,9 +13,10 @@ import { CAREER_PITCHES } from "../engine/cast";
 import type { CompanyId, GameSetup, Plan } from "../engine/types";
 import { actionBlocker, applyAction, createMapCareer, endYear, homePreview, startYear } from "../map";
 import type { HomeChoice, MapAction, MapCareerState, MapEvent, MapYearLog } from "../map";
-import { milestonesOf, type CareerRecord } from "./careerRecord";
+import type { CareerRecord } from "./careerRecord";
 import type { StorageLike } from "./gameStore";
 import { draftFor, refitDraft, settingsOf } from "./mapDraft";
+import { mapMilestonesOf } from "./mapMilestones";
 import type { RivalRunner } from "./mapRivals";
 import { MAP_FORGET_KEY, MAP_PLAYING_KEY, MAP_SAVE_VERSION, createMapSaver, parseMapSave } from "./mapSave";
 import type { MapSave, MapSaveStore } from "./mapSave";
@@ -177,7 +178,7 @@ export const createMapStore = ({ saves, rivals, flag, config = MAP_CAREER }: Map
           actions: over ? actions : [...actions, emptyYear(next)],
           // A career that is over keeps the plan it had: there is no year left to plan.
           draft: over ? draft : draftFor(next, config),
-          milestones: [...milestones, ...milestonesOf(before, log.career, after)],
+          milestones: [...milestones, ...mapMilestonesOf(before, log, after)],
           over,
           lastLog: log,
           reportOpen: true,

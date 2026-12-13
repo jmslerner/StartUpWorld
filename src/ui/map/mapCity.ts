@@ -7,7 +7,7 @@
 import type { MapCareerConfig } from "../../config";
 import { MAP_CAREER } from "../../config";
 import type { CompanyId } from "../../engine/types";
-import { branchRent, mapViewFor, privateCandidatesIn, talentAt, tilesWithin } from "../../map";
+import { branchRent, mapViewFor, privateCandidatesIn, talentAt, teamPresenceOf, tilesWithin } from "../../map";
 import type { City, MapCareerState, MapCompanyView, TileIndex } from "../../map";
 import { PLAYER_ID } from "../../state/player";
 import { bonusWords, cityTypeName, marketWords } from "./cityWords";
@@ -35,6 +35,11 @@ export interface TileTeams {
   readonly rivals: readonly { readonly name: string; readonly count: number }[];
   /** "A dev team here works at × 2 (tech valley)."; null on water, on unexplored ground and with dev teams switched off. */
   readonly rate: string | null;
+  /**
+   * "Your dev team gives you presence here." on a tile where the player's teams give it presence above 0; absent
+   * everywhere else, and always with a team's presence at 0. Nothing is said of a rival's presence, in view or out.
+   */
+  readonly ground?: string;
 }
 
 export interface TileView {
@@ -49,6 +54,9 @@ const GROUND = ["Open water", "Open land", "Hills"] as const;
 
 /** A tile's ground in words: "Open water", "Open land" or "Hills". */
 export const groundName = (state: MapCareerState, tile: TileIndex): string => GROUND[state.map.grid.terrain[tile] ?? 1] ?? "Open land";
+
+/** What the panel says of a tile where the player's dev teams give it presence. */
+const GROUND_WORDS = "Your dev team gives you presence here.";
 
 /** A tile that says nothing of dev teams: unexplored ground, and every tile while they are switched off. */
 const NO_TEAMS: TileTeams = { yours: [], rivals: [], rate: null };
@@ -112,6 +120,9 @@ const tileTeams = (
     return count === 0 ? [] : [{ name: company.name, count }];
   });
   const place = city === null ? "open ground" : cityTypeName(city.type).toLowerCase();
+  // The player's own presence only, as the rules count it (water included): the map handed over holds every team, but
+  // the words are about what the player's teams give it, so a rival's team, seen or not, changes none of them.
+  const held = config.map.reach.teamPresence > 0 && (teamPresenceOf(state.map, PLAYER_ID, config)[tile] as number) > 0;
   return {
     yours: here
       .filter((unit) => unit.companyId === PLAYER_ID)
@@ -119,11 +130,20 @@ const tileTeams = (
       .sort((a, b) => a - b),
     rivals,
     rate: state.map.grid.terrain[tile] === 0 ? null : `A dev team here works at × ${talentAt(state.map, tile, config)} (${place}).`,
+    ...(held ? { ground: GROUND_WORDS } : {}),
   };
 };
 
-export const tileView = (state: MapCareerState, tile: TileIndex, config: MapCareerConfig = MAP_CAREER): TileView => {
-  const view = mapViewFor(state, PLAYER_ID);
+/**
+ * What the panel says of a tile. `view` is the player's view of this same state when the caller has one already (the
+ * hover card makes it once for each state shown and reads many tiles from it); else it is made here.
+ */
+export const tileView = (
+  state: MapCareerState,
+  tile: TileIndex,
+  config: MapCareerConfig = MAP_CAREER,
+  view: MapCompanyView = mapViewFor(state, PLAYER_ID),
+): TileView => {
   const fog = (view.fog[tile] ?? 0) as 0 | 1 | 2;
   if (fog === 0) return { ground: "Not explored yet", fog, city: null, yourUsers: 0, teams: NO_TEAMS };
   const city = seenCityOn(state, view, tile);

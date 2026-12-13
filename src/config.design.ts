@@ -1350,12 +1350,12 @@ export const MAP_DESIGN: MapRules = {
   },
   fog: { startRadius: 4, scoutRange: 8, scoutRadius: 3 },
   homeChoice: { radius: 8, most: 4, viewRadius: 3 },
-  reach: { hqRadius: 3, branchRadius: 2, presenceFalloff: 0.7 },
+  reach: { hqRadius: 3, branchRadius: 2, presenceFalloff: 0.7, teamPresence: 0, teamRadius: 1 }, // teamPresence 0: a dev team gives no presence; the game holds 0.5
   offices: { expansionRange: 10, openSalaryYears: 1, openGrowth: 0.5, rentSalaryYears: 0.5, staff: 1 },
   orders: { base: 3, perBranch: 1, max: 8 },
   campaign: { salaryYears: 0.5, pull: 1.5 },
   units: {
-    cap: { base: 1, perBranch: 1, max: 0 }, // 0: no dev teams, so every test on the design's numbers plays without them; the game holds 4
+    cap: { base: 1, perBranch: 1, max: 0 }, // 0: no dev teams, so every test on the design's numbers plays without them; the game's own value switches them on
     moves: 3,
     hillsCost: 2,
     sight: 2,
@@ -1368,6 +1368,19 @@ export const MAP_DESIGN: MapRules = {
       crowding: [1, 0.75, 0.6, 0.5],
     },
   },
+  buyout: {
+    perYear: 0, // 0: no buyouts, so every test on the design's numbers plays without them; the game holds 1
+    weakRatio: 0.5,
+    weakRunway: 1,
+    premium: 1.3,
+    floorSalaryYears: 1,
+    base: 0.5,
+    min: 0.1,
+    max: 0.9,
+    reasons: { runway: 0.3, rescued: 0.2, hype: 0.1, bootstrapper: -0.3, public: -0.2 },
+    botYears: 3,
+    botBidAt: 0.5,
+  },
   market: { newUsersScale: 1 },
   compute: { firstYear: 2022, shareByEra: { "winter-ai": 0.2, agents: 0.35, ambient: 0.25 } },
   cpu: {
@@ -1376,6 +1389,7 @@ export const MAP_DESIGN: MapRules = {
     campaignGain: 0.5,
     scoutBelowCities: 2,
     teamDisbandRunway: 0.5,
+    teamGround: 0, // 0: the bots weigh a team's work alone; the game holds 25
     personalities: {
       blitzscaler: { expandWeight: 1.5, minRunway: 1, maxBranches: 13, campaignWeight: 0.5, buys: false, favours: ["consumerMetro"], maxTeams: 2 },
       bootstrapper: { expandWeight: 0.6, minRunway: 3, maxBranches: 3, campaignWeight: 0.5, buys: false, favours: ["universityTown", "powerTown"], maxTeams: 2 },

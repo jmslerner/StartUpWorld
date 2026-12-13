@@ -6,9 +6,10 @@ import { MAP_CAREER } from "../config";
 import type { MapCareerConfig } from "../config";
 import { eraIndexOf, marketTurn, rulesForTurn, yearOf } from "../engine/career";
 import { newUsersForTurn } from "../engine/formulas";
-import type { CompanyId } from "../engine/types";
+import type { Company, CompanyId } from "../engine/types";
 import { bonusFactor, branchesOf, cityOf } from "./reach";
 import type { MapCareerState, MapState, YearBook } from "./types";
+import { unitsOf, unitUpkeep } from "./units";
 
 /**
  * People off work this year: `offices.staff` for each branch open and for each branch closed this year (ruling 5),
@@ -85,4 +86,22 @@ export const climateFor = (state: MapCareerState, companyId: CompanyId, config: 
 export const orderBudget = (map: MapState, companyId: CompanyId, config: MapCareerConfig = MAP_CAREER): number => {
   const { base, perBranch, max } = config.map.orders;
   return Math.min(max, base + perBranch * branchesOf(map, companyId).length);
+};
+
+/**
+ * Years of runway after an order (ruling 24): the cash left after its cost, over last year's costs less last year's
+ * revenue (the payroll and no revenue before a first year), plus the rent of every branch the company opened this year,
+ * the rent the order adds, and the upkeep of every dev team it hired this year (ruling 37). The upkeep of a team from
+ * an earlier year is in last year's costs already, and is not counted again. null, no limit, when that burn is 0 or
+ * less. The bots read it for what an order leaves them, and a buyout's rules for who is short of cash.
+ */
+export const runwayAfter = (state: MapCareerState, companyId: CompanyId, cost: number, rent: number, config: MapCareerConfig): number | null => {
+  const self = state.companies[companyId] as Company;
+  const payroll = self.headcount * rulesForTurn(config, state.turn).salary;
+  const openedNow = branchesOf(state.map, companyId)
+    .filter((office) => office.openedTurn === state.turn)
+    .reduce((sum, office) => sum + branchRent(state, office.cityId, config), 0);
+  const hiredNow = unitsOf(state.map, companyId).filter((unit) => unit.hiredTurn === state.turn).length * unitUpkeep(state, config);
+  const burn = (self.lastCosts ?? payroll) - (self.lastRevenue ?? 0) + openedNow + rent + hiredNow;
+  return burn > 0 ? (self.cash - cost) / burn : null;
 };

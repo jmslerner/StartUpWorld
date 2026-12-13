@@ -3,14 +3,14 @@
  * one banner and one van. Never dispose one: the art kit's cache owns them (disposeSharedResources frees them with
  * the world).
  *
- * The tiles and the van are baked white and the banner white and grey, so the instance colour is the colour drawn: a
+ * The tiles are baked white, and the banner and the van white and grey, so the instance colour is the colour drawn: a
  * tile's ground, fog and owner tint, a banner's or a van's company. A city is baked in the palette's colours, one
  * silhouette per type and each a different height (CITY_TOP), and drawn white in view and grey where only seen.
  */
 import type * as THREE from "three";
 import { bakeModel, C, circlePoints, type ModelBuilder, type Point2 } from "../core/palette";
 import type { MapCityType } from "../types";
-import { BANNER_TOP, CITY_TOP, FLAG_HEIGHT, FLAG_WIDTH, HEX_SIZE, HILLS_TOP, TILE_TOP, WATER_TOP } from "./mapLayout";
+import { BANNER_TOP, CITY_TOP, FLAG_HEIGHT, FLAG_WIDTH, HEX_SIZE, HILLS_TOP, TILE_TOP, UNIT_LENGTH, UNIT_TOP, UNIT_WIDTH, WATER_TOP } from "./mapLayout";
 
 /** A tile stops this share of its hex short of each corner: the thin line of the page left round every hex. */
 const TILE_FILL = 0.97;
@@ -28,25 +28,28 @@ const FLAG_THICKNESS = 0.006;
 const POLE_GREY = 0xd0d0d0;
 
 /**
- * The van, as it is built along +x: its body's length and width, its width over the wheels, which stand a little
- * proud of the body, and its parts' heights. Its corners stay within UNIT_RADIUS of its axis whichever way it is
- * turned: half its length by half its width is 0.0595 from it.
+ * The van, as it is built along +x: its length, its body's width, its width over the wheels, which stand a little
+ * proud of the body, and its parts' heights. Turned as it stands, it fills its footprint (UNIT_LENGTH by UNIT_WIDTH)
+ * to within a hair, and its roof is just under UNIT_TOP.
  */
-const VAN_LENGTH = 0.108;
-const VAN_WIDTH = 0.05;
-const VAN_TRACK = 0.058;
-const WHEEL_RADIUS = 0.018;
-const WHEEL_WIDTH = 0.012;
+const VAN_LENGTH = UNIT_LENGTH - 0.002;
+const VAN_TRACK = UNIT_WIDTH - 0.002;
+const VAN_WIDTH = VAN_TRACK - 0.01;
+const WHEEL_RADIUS = 0.024;
+const WHEEL_WIDTH = 0.014;
 /** How far each axle is from the middle. */
-const AXLE = 0.03;
+const AXLE = 0.042;
 /** The floor, clear of the ground; the waist, where the cab and the box begin; the cab's roof; the box's, the van's top. */
-const VAN_FLOOR = 0.016;
-const VAN_WAIST = 0.058;
-const CAB_TOP = 0.088;
-const VAN_TOP = 0.11;
-const CAB_LENGTH = 0.034;
+const VAN_FLOOR = 0.02;
+const VAN_WAIST = 0.07;
+const CAB_TOP = 0.106;
+const VAN_TOP = UNIT_TOP - 0.002;
+const CAB_LENGTH = 0.046;
 /** Between the cab and the box. */
-const CAB_GAP = 0.004;
+const CAB_GAP = 0.005;
+/** The tyres and the cab's glass: greys, so they draw as darker shades of the van's company's colour. */
+const TYRE_GREY = 0x3a3a3a;
+const GLASS_GREY = 0x565656;
 
 /** A tile's hexagon in plan, pointy-top (a corner along ±z), as the layout lays the hexes. */
 const tileOutline = (): Point2[] => circlePoints(TILE_FILL * HEX_SIZE, 6, Math.PI / 6);
@@ -207,9 +210,10 @@ export const bannerGeometry = (): THREE.BufferGeometry =>
   });
 
 /**
- * A dev team's van: a box behind a lower cab, on four wheels, under UNIT_TOP and white all over, so its instance
- * colour is its company's. Built along +x and turned π/4 about y, as the banner's flag is: it drives toward screen
- * right and shows the camera its side.
+ * A dev team's van: a box behind a lower cab, on four wheels, under UNIT_TOP. Its body is white, so its instance
+ * colour is its company's; its tyres and the cab's glass are grey, and draw as darker shades of that colour, which is
+ * what makes a few pixels read as a vehicle. Built along +x and turned π/4 about y, as the banner's flag is: it drives
+ * toward screen right and shows the camera its side.
  */
 export const unitGeometry = (): THREE.BufferGeometry =>
   bakeModel("map:unit", (b) => {
@@ -217,11 +221,11 @@ export const unitGeometry = (): THREE.BufferGeometry =>
     const box = VAN_LENGTH - CAB_LENGTH - CAB_GAP;
     b.at(0, 0, 0, Math.PI / 4, () => {
       for (const x of [-AXLE, AXLE]) {
-        for (const side of [-1, 1]) b.cyl(WHEEL_RADIUS, WHEEL_WIDTH, white, x, 0, (side * (VAN_TRACK - WHEEL_WIDTH)) / 2, { axis: "z" });
+        for (const side of [-1, 1]) b.cyl(WHEEL_RADIUS, WHEEL_WIDTH, TYRE_GREY, x, 0, (side * (VAN_TRACK - WHEEL_WIDTH)) / 2, { axis: "z" });
       }
-      b.box(VAN_LENGTH, VAN_WAIST - VAN_FLOOR, VAN_WIDTH, white, 0, VAN_FLOOR, 0, { r: 0.006 });
-      b.box(box, VAN_TOP - VAN_WAIST, VAN_WIDTH, white, (box - VAN_LENGTH) / 2, VAN_WAIST, 0, { r: 0.006 });
-      // The cab: its windscreen leans back, so it is shorter at the roof than at the waist.
-      b.box(CAB_LENGTH, CAB_TOP - VAN_WAIST, VAN_WIDTH - 0.006, white, (VAN_LENGTH - CAB_LENGTH) / 2, VAN_WAIST, 0, { r: 0.004, taperX: 0.7 });
+      b.box(VAN_LENGTH, VAN_WAIST - VAN_FLOOR, VAN_WIDTH, white, 0, VAN_FLOOR, 0, { r: 0.008 });
+      b.box(box, VAN_TOP - VAN_WAIST, VAN_WIDTH, white, (box - VAN_LENGTH) / 2, VAN_WAIST, 0, { r: 0.008 });
+      // The cab's glass: its windscreen leans back, so it is shorter at the roof than at the waist.
+      b.box(CAB_LENGTH, CAB_TOP - VAN_WAIST, VAN_WIDTH - 0.008, GLASS_GREY, (VAN_LENGTH - CAB_LENGTH) / 2, VAN_WAIST, 0, { r: 0.005, taperX: 0.7 });
     });
   });

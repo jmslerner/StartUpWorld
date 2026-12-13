@@ -41,19 +41,27 @@ export const OFFICE_SLOTS: readonly Vec2[] = [
 ];
 /** A dev team's van above TILE_TOP, at most: low, so the ray under any pixel of it meets the ground on its own tile. */
 export const UNIT_TOP = 0.14;
-/** A van stays within this of its place. */
-export const UNIT_RADIUS = 0.06;
+/**
+ * A van's footprint at most, as it stands: this long across the screen, the way the flags fly (FLAG_SIDE), and this
+ * wide toward the camera. It is the largest that has four clear places on a tile: the place on the left has room for
+ * no more between the city's piece and the tile's edge.
+ */
+export const UNIT_LENGTH = 0.15;
+export const UNIT_WIDTH = 0.076;
+/** A van stays within this of its place: half its footprint's diagonal. */
+export const UNIT_RADIUS = 0.0841;
 /**
  * The vans' places on a tile, as the camera sees them: front right, front left, right, left. All in the half of the
- * tile toward the camera (x + z > 0), about 0.34 from the centre, between the banners' places: clear of the city's
- * piece and of every banner's foot. A van is drawn and never picked: under any pixel of one here, the picker's ground
- * point is on the van's own tile.
+ * tile toward the camera (x + z > 0), beside the banners' places: the two at the front side by side before the front
+ * banners, the other two each between a front banner and a side one. A van's footprint at each is clear of the city's
+ * piece, of every banner's foot and of the other vans. A van is drawn and never picked: under any pixel of one here,
+ * the picker's ground point is on the van's own tile.
  */
 export const UNIT_SLOTS: readonly Vec2[] = [
-  { x: 0.29, z: 0.17 },
-  { x: 0.17, z: 0.29 },
-  { x: 0.31, z: -0.13 },
-  { x: -0.13, z: 0.31 },
+  { x: 0.328, z: 0.198 },
+  { x: 0.158, z: 0.311 },
+  { x: 0.331, z: -0.139 },
+  { x: -0.127, z: 0.325 },
 ];
 /** TILE_TOP plus the larger of the tallest city piece and an HQ's banner: the tallest thing on the map. */
 export const MAP_TOP: number = TILE_TOP + Math.max(...Object.values(CITY_TOP), BANNER_TOP * HQ_SCALE);
@@ -64,6 +72,13 @@ export const LABEL_LIFT = 0.12;
 /** As the office's. */
 export const MAP_PAN_MARGIN = 1.5;
 export const MAP_FRAME_FILL = 0.85;
+/**
+ * The map's nearest zoom, as a multiple of the whole map's frame. The office's camera stops at 2.6 (ZOOM_MAX in
+ * CameraRig.ts); the map's frame holds a career's 900 tiles, and a dev team's van in it is small: at 2.6, a speck
+ * 7 px long. At 8 a van is drawn 23 px long in a 1280x800 window and 17 px in a 1024x768 one, and reads as a
+ * vehicle in its company's colour, with some seven tiles across the canvas.
+ */
+export const MAP_ZOOM_MAX = 8;
 
 const SQRT3 = Math.sqrt(3);
 const FRAME_PADDING = 0.6;

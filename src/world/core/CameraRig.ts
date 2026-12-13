@@ -7,7 +7,7 @@ export const CAMERA_AZIMUTH = Math.PI / 4;
 /** atan(1/√2) ≈ 35.26° — true isometric, so all three world axes foreshorten equally. */
 export const CAMERA_ELEVATION = Math.atan(Math.SQRT1_2);
 
-/** Zoom limits, as multiples of the current framing's default scale. */
+/** Zoom limits, as multiples of the current framing's default scale. A rig may be given another nearest zoom. */
 export const ZOOM_MIN = 0.6;
 export const ZOOM_MAX = 2.6;
 
@@ -81,6 +81,12 @@ export interface FocusPointOptions {
 export interface CameraRigOptions {
   /** Snap instead of tweening and ignore shake requests. */
   reducedMotion?: boolean;
+  /**
+   * The nearest zoom, as a multiple of the framing's default scale, for a world whose things are small in its
+   * default view. Default ZOOM_MAX, which also stands in for anything below 1 (the framing's own scale would be
+   * out of reach) or not a finite number. The farthest is ZOOM_MIN for every rig.
+   */
+  zoomMax?: number;
 }
 
 interface Tween {
@@ -110,6 +116,8 @@ export class CameraRig {
   readonly viewport = { width: 300, height: 150 };
 
   private readonly reducedMotion: boolean;
+  /** The nearest zoom this rig allows. */
+  private readonly zoomMax: number;
   private readonly target = { x: 0, z: 0 };
   private readonly framing = { x: 0, z: 0, viewHeight: 12, fitWidth: 0, fill: 1 };
   private readonly tween: Tween = {
@@ -133,6 +141,8 @@ export class CameraRig {
 
   constructor(options: CameraRigOptions = {}) {
     this.reducedMotion = options.reducedMotion ?? false;
+    const zoomMax = options.zoomMax ?? ZOOM_MAX;
+    this.zoomMax = Number.isFinite(zoomMax) && zoomMax >= 1 ? zoomMax : ZOOM_MAX;
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, CAMERA_NEAR, CAMERA_FAR);
     // Orientation is fixed for the camera's whole life; only its position moves.
     this.camera.position.set(TO_CAMERA.x, TO_CAMERA.y, TO_CAMERA.z);
@@ -212,7 +222,7 @@ export class CameraRig {
   focus(target: Vec2, viewHeight?: number, seconds: number = DEFAULT_FOCUS_SECONDS): void {
     const toZoom =
       viewHeight !== undefined && viewHeight > 0
-        ? clamp(this.defaultViewHeight / viewHeight, ZOOM_MIN, ZOOM_MAX)
+        ? clamp(this.defaultViewHeight / viewHeight, ZOOM_MIN, this.zoomMax)
         : this.zoomLevel;
     this.startTween(target.x, target.z, toZoom, seconds, this.viewHeight);
   }
@@ -315,7 +325,7 @@ export class CameraRig {
   zoomAt(factor: number, at?: ScreenPoint): void {
     if (!(factor > 0) || !Number.isFinite(factor)) return;
     this.tween.active = false;
-    const nextZoom = clamp(this.zoomLevel * factor, ZOOM_MIN, ZOOM_MAX);
+    const nextZoom = clamp(this.zoomLevel * factor, ZOOM_MIN, this.zoomMax);
     if (nextZoom === this.zoomLevel) return;
 
     const { width, height } = this.viewport;

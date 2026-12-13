@@ -55,11 +55,16 @@ const team = (store: Store, number = 1): MapUnit => unitOf(open(store).map, 0, n
 const hire = (cityId: number): MapAction => ({ kind: "hireUnit", unitKind: "devTeam", cityId });
 const move = (unit: number, tile: number): MapAction => ({ kind: "moveUnit", unit, tile });
 
-/** The player's Dev team 1 hired at its headquarters, then walked to the first tile it reaches: the two orders, as taken. */
+/**
+ * The player's Dev team 1 hired at its headquarters, then walked one step: to the first tile it reaches whose walk
+ * costs 1 move, so it stands there with moves left. The two orders, as taken.
+ */
 const hireAndWalk = (store: Store): readonly [MapAction, MapAction] => {
   const hired = hire(game(store).home as number);
   expect(game(store).act(hired)).toBeNull();
-  const walked = move(1, reachable(open(store).map, team(store), MAP_CAREER)[0] as number);
+  const from = team(store).tile;
+  const step = reachable(open(store).map, team(store), MAP_CAREER).find((tile) => walkCost(open(store).map, 0, from, tile, MAP_CAREER) === 1);
+  const walked = move(1, step as number);
   expect(game(store).act(walked)).toBeNull();
   return [hired, walked];
 };
@@ -101,7 +106,9 @@ describe("the map career's store, with dev teams", () => {
     const to = (walked as { tile: number }).tile;
     const cost = walkCost(open(first).map, 0, hq, to, MAP_CAREER) as number;
     const moves = MAP_CAREER.map.units.moves;
-    expect(cost).toBeGreaterThanOrEqual(1);
+    // One step of a year's several: the reload below is held with moves left.
+    expect(cost).toBe(1);
+    expect(moves - cost).toBeGreaterThan(0);
     expect(unitsOf(open(first).map, 0)).toEqual([{ kind: "devTeam", companyId: 0, number: 1, tile: to, hiredTurn: 1, movesLeft: moves - cost }]);
     expect(open(first).map.ordersLeft[0]).toBe(ordersBefore - 1);
     // Recorded: this year's actions hold both, in the order given.
@@ -120,12 +127,30 @@ describe("the map career's store, with dev teams", () => {
     expect(open(second).map.units).toEqual(open(first).map.units);
     expect(game(second).state).toEqual(game(first).state);
     expect(game(second).actions).toEqual(game(first).actions);
-    // It walks on from there with what it has left, and no farther: the walk back is taken only if the moves allow it.
-    expect(reachable(open(second).map, team(second), MAP_CAREER)).toEqual(reachable(open(first).map, team(first), MAP_CAREER));
-    const wayBack = walkCost(open(second).map, 0, to, hq, MAP_CAREER) as number;
-    const back = game(second).act(move(1, hq));
-    if (wayBack <= moves - cost) expect(back).toBeNull();
-    else expect(back).toMatch(/^Too far this year/);
+    // It walks on from there with what it has left, and no farther. Its reach is the same as before the reload, and
+    // is not empty.
+    const left = moves - cost;
+    const reach = reachable(open(second).map, team(second), MAP_CAREER);
+    expect(reach).toEqual(reachable(open(first).map, team(first), MAP_CAREER));
+    expect(reach.length).toBeGreaterThan(0);
+    // A tile it has a way to that costs more than it has left: refused, and nothing changes.
+    const { width, height } = open(second).map.grid;
+    const way = (tile: number): number | null => walkCost(open(second).map, 0, to, tile, MAP_CAREER);
+    const tooFar = Array.from({ length: width * height }, (_, tile) => tile).find((tile) => (way(tile) ?? 0) > left);
+    expect(tooFar).toBeDefined();
+    expect(reach).not.toContain(tooFar);
+    const before = game(second).state;
+    expect(game(second).act(move(1, tooFar as number))).toMatch(/^Too far this year/);
+    expect(game(second).state).toBe(before);
+    // The farthest tile of its reach: taken, and the team stands there with what that walk leaves it.
+    const on = reach.reduce((far, tile) => ((way(tile) as number) > (way(far) as number) ? tile : far));
+    const onCost = way(on) as number;
+    expect(onCost).toBeGreaterThanOrEqual(1);
+    expect(onCost).toBeLessThanOrEqual(left);
+    expect(game(second).act(move(1, on))).toBeNull();
+    expect(team(second).tile).toBe(on);
+    expect(team(second).movesLeft).toBe(left - onCost);
+    expect(game(second).actions).toEqual([[[hired, walked, move(1, on)], [], [], []]]);
   });
 
   it("after End, the record replays to the store's state", async () => {

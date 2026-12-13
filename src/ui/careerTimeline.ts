@@ -7,6 +7,7 @@ import type { ActiveEvent, DatedCard, GameState, RulesConfig } from "../engine/t
 import type { CareerRecord, Milestone } from "../state/careerRecord";
 import { PLAYER_ID } from "../state/player";
 import { money } from "./format";
+import { outWords } from "./outWords";
 
 export interface TimelineEra {
   readonly id: string;
@@ -75,10 +76,24 @@ const markText = (milestone: Milestone, config: RulesConfig, rescued: (Milestone
       if (rescued.reason === milestone.reason) return milestone.reason === "bankrupt" ? "Out: bankrupt a second time" : "Out: fired a second time";
       return milestone.reason === "bankrupt" ? "Out: bankrupt, after the rescue when the board fired you" : "Out: fired, after the rescue from bankruptcy";
     case "rivalOut":
+      if (milestone.reason === "acquired") return `${milestone.name} was ${outWords("acquired", milestone.buyer).past}`;
       return milestone.reason === "bankrupt" ? `${milestone.name} went bankrupt` : `${milestone.name}'s founder was fired`;
     case "rivalIn":
       return `${milestone.name} entered`;
   }
+};
+
+/**
+ * Who bought the company that last went out of each seat: for every seat whose last `rivalOut` milestone is a buyout
+ * that names its buyer ("you" for the player), that name. A seat whose bought company's place a newcomer has since lost
+ * to a failure has no entry, and neither has one bought with no buyer on the record.
+ */
+export const buyersBySeat = (record: CareerRecord): Readonly<Record<number, string>> => {
+  const last = new Map<number, Milestone & { readonly kind: "rivalOut" }>();
+  for (const milestone of record) if (milestone.kind === "rivalOut") last.set(milestone.seat, milestone);
+  const buyers: Record<number, string> = {};
+  for (const [seat, milestone] of last) if (milestone.reason === "acquired" && milestone.buyer !== undefined) buyers[seat] = milestone.buyer;
+  return buyers;
 };
 
 /** The career's milestones by year, in the record's order. Empty in a race. */

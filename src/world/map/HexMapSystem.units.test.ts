@@ -222,6 +222,15 @@ describe("dev teams on the hex map", () => {
           }
         }
       }
+      // And under every point of the piece itself, as it is built, at each of its places.
+      const piece = unitGeometry().getAttribute("position");
+      for (const [index, slot] of UNIT_SLOTS.entries()) {
+        for (let i = 0; i < piece.count; i++) {
+          const hit = map.hitAt(down(c.x + slot.x + piece.getX(i), TILE_TOP + piece.getY(i), c.z + slot.z + piece.getZ(i)));
+          if (hit?.target.kind !== "tile" || hit.target.tile !== 40) astray.push(`scene ${which}, place ${index}, point ${i} of the piece`);
+        }
+      }
+      expect(piece.count).toBeGreaterThan(8);
       expect(astray).toEqual([]);
       map.dispose();
     }

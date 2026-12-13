@@ -10,9 +10,11 @@ export type Milestone =
   | { readonly kind: "launch"; readonly turn: number }
   | { readonly kind: "office"; readonly turn: number; readonly from: number; readonly to: number }
   | { readonly kind: "listed"; readonly turn: number; readonly amount: number }
+  // The player's own, rescued and out, are never for "acquired": a record that says so is refused (isCareerRecord).
   | { readonly kind: "rescued"; readonly turn: number; readonly reason: OutReason }
   | { readonly kind: "out"; readonly turn: number; readonly reason: OutReason }
-  | { readonly kind: "rivalOut"; readonly turn: number; readonly seat: CompanyId; readonly name: string; readonly founded: number; readonly reason: OutReason }
+  // A rival's exit may be as bought (map careers), and may then name the buyer.
+  | { readonly kind: "rivalOut"; readonly turn: number; readonly seat: CompanyId; readonly name: string; readonly founded: number; readonly reason: OutReason; readonly buyer?: string }
   | { readonly kind: "rivalIn"; readonly turn: number; readonly seat: CompanyId; readonly name: string; readonly pitch: string };
 export type CareerRecord = readonly Milestone[];
 
@@ -50,7 +52,11 @@ const whole: Check = (value) => Number.isInteger(value) && (value as number) >= 
 const positive: Check = (value) => Number.isInteger(value) && (value as number) >= 1;
 const finite: Check = (value) => typeof value === "number" && Number.isFinite(value);
 const text: Check = (value) => typeof value === "string";
-const reason: Check = (value) => value === "bankrupt" || value === "fired";
+/** What may end a player's company, or rescue it: the player's is never bought. */
+const ownReason: Check = (value) => value === "bankrupt" || value === "fired";
+/** What may end a rival: it may be bought, too. */
+const rivalReason: Check = (value) => ownReason(value) || value === "acquired";
+const optionalText: Check = (value) => value === undefined || text(value);
 
 /** The fields each kind holds besides `kind` and `turn`, and their checks. */
 const fieldsOf = (seats: number): Readonly<Record<Milestone["kind"], Readonly<Record<string, Check>>>> => {
@@ -59,9 +65,9 @@ const fieldsOf = (seats: number): Readonly<Record<Milestone["kind"], Readonly<Re
     launch: {},
     office: { from: whole, to: whole },
     listed: { amount: finite },
-    rescued: { reason },
-    out: { reason },
-    rivalOut: { seat, name: text, founded: whole, reason },
+    rescued: { reason: ownReason },
+    out: { reason: ownReason },
+    rivalOut: { seat, name: text, founded: whole, reason: rivalReason, buyer: optionalText },
     rivalIn: { seat, name: text, pitch: text },
   };
 };

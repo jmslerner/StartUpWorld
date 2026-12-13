@@ -5,14 +5,17 @@
  */
 import type { MapCareerConfig } from "../../config";
 import { yearOf } from "../../engine/career";
-import { actionBlocker, mapViewFor, reachable, tileDistance, tilesWithin, unitOf, unitsOf } from "../../map";
+import { actionBlocker, buyoutOdds, buyoutPrice, mapViewFor, reachable, teamPresenceOf, tileDistance, tilesWithin, unitOf, unitsOf } from "../../map";
 import type { MapState, MapUnit } from "../../map";
 import type { MapGame, MapPhase } from "../../state/mapStore";
 import type { RivalRunner } from "../../state/mapRivals";
 import { PLAYER_ID } from "../../state/player";
+import { soundsHeard } from "../careerSound";
+import { buyersBySeat } from "../careerTimeline";
 import type { ScreenPoint } from "../../world/types/handle";
 import type { MapScene, MapWorldStats } from "../../world/types/map";
 import type { MapViewState } from "../../world/map/mountMapWorld";
+import type { HoverCard } from "./hoverCard";
 
 /** Where the screen installs the probe. */
 export const MAP_PROBE_GLOBAL = "__mapCareer";
@@ -34,6 +37,8 @@ export interface MapCareerProbe {
   /** Where the live world draws a tile, in canvas CSS px; null without one. */
   project(tile: number): ScreenPoint | null;
   stats(): MapWorldStats | null;
+  /** A rival's move is being played on the map: its frames are being drawn. False at rest, and with no world. */
+  animating(): boolean;
   /** The offices in the scene the map shows. */
   offices(): number | null;
   /** The dev teams' vans in the scene the map shows; null with no scene. */
@@ -57,8 +62,27 @@ export interface MapCareerProbe {
   farthest(n: number): number | null;
   /** The tiles within a dev team's sight of the player's team `n`, its own among them; none with no such team. */
   sight(n: number): readonly number[];
+  /** The tiles where the player's dev teams give it presence above 0, ascending; none with no game, or with the ground off. */
+  groundTiles(): readonly number[];
+  /** The users the player's teams won in the year last reported; null with no report, or with none counted. */
+  teamsWon(): number | null;
+  /**
+   * A bid for each rival still in the game, by seat: the rules' reason it is blocked now, or null, its price in whole
+   * dollars and the chance its board says yes. None with buyouts off, or with no game.
+   */
+  bids(): readonly { readonly id: number; readonly blocked: string | null; readonly price: number; readonly chance: number }[];
+  /** Who bought the company that last went out of the seat ("you" for the player's buyout); null when none was bought. */
+  boughtBy(seat: number): string | null;
   /** How long each rival's turn took, in ms, oldest first. */
   rivalTimes(): readonly number[];
+  /** The hover card the page shows now, as the player reads it; null when it shows none. A pointer's: a check moves it first. */
+  hoverCard(): HoverCard | null;
+  /** The tiles of the walk's path the page has given the map now, the first step first; null when none is shown. */
+  walkPath(): readonly number[] | null;
+  /** The number of the dev team whose chip is being dragged now, from the 6th px to the drop; null when none is. */
+  walkDrag(): number | null;
+  /** The last sounds asked for, oldest first (at most twenty): the career's, which the map's cues go through. */
+  sounds(): readonly string[];
   where(): "worker" | "main";
 }
 
@@ -68,6 +92,12 @@ export interface MapProbeLink {
   readonly scene: () => MapScene | null;
   readonly rivals: RivalRunner;
   readonly config: MapCareerConfig;
+  /** What the hover card shows now; absent where there is no card to read. */
+  readonly card?: () => HoverCard | null;
+  /** The path shown on the map now; absent where there is no path to read. */
+  readonly path?: () => readonly number[] | null;
+  /** The team being dragged now; absent where there is no drag to read. */
+  readonly drag?: () => number | null;
 }
 
 declare global {
@@ -85,7 +115,7 @@ const playerTeam = (game: MapGame, n: number): { readonly map: MapState; readonl
 };
 
 /** The probe on a link: `installMapProbe` puts one on `window`, and a test makes one from a link made by hand. */
-export const createMapProbe = ({ game, view, scene, rivals, config }: MapProbeLink): MapCareerProbe => ({
+export const createMapProbe = ({ game, view, scene, rivals, config, card, path, drag }: MapProbeLink): MapCareerProbe => ({
   phase: () => game().phase,
   year: () => {
     const { state } = game();
@@ -105,6 +135,7 @@ export const createMapProbe = ({ game, view, scene, rivals, config }: MapProbeLi
   status: () => view().status,
   project: (tile) => view().handle?.project({ kind: "tile", tile }) ?? null,
   stats: () => view().handle?.stats() ?? null,
+  animating: () => view().handle?.motion?.().active ?? false,
   offices: () => scene()?.offices.length ?? null,
   sceneUnits: () => scene()?.units.map(({ seat, tile }) => ({ seat, tile })) ?? null,
   sceneReach: () => {
@@ -158,7 +189,35 @@ export const createMapProbe = ({ game, view, scene, rivals, config }: MapProbeLi
     if (team === null) return [];
     return tilesWithin(team.unit.tile, config.map.units.sight, team.map.grid.width, team.map.grid.height);
   },
+  groundTiles: () => {
+    const { state } = game();
+    const tiles: number[] = [];
+    if (state === null) return tiles;
+    // Ascending by construction: the tiles are visited in order.
+    teamPresenceOf(state.map, PLAYER_ID, config).forEach((presence, tile) => {
+      if (presence > 0) tiles.push(tile);
+    });
+    return tiles;
+  },
+  teamsWon: () => game().lastLog?.map.units?.won?.[PLAYER_ID] ?? null,
+  bids: () => {
+    const { state } = game();
+    if (state === null || config.map.buyout.perYear <= 0) return [];
+    return state.companies
+      .filter((rival) => rival.id !== PLAYER_ID && rival.out === null)
+      .map((rival) => ({
+        id: rival.id,
+        blocked: actionBlocker(state, PLAYER_ID, { kind: "buyout", targetId: rival.id }, config),
+        price: buyoutPrice(state, rival.id, config),
+        chance: buyoutOdds(state, PLAYER_ID, rival.id, config).chance,
+      }));
+  },
+  boughtBy: (seat) => buyersBySeat(game().milestones)[seat] ?? null,
   rivalTimes: () => rivals.timings().slice(),
+  hoverCard: () => card?.() ?? null,
+  walkPath: () => path?.() ?? null,
+  walkDrag: () => drag?.() ?? null,
+  sounds: () => soundsHeard(),
   where: () => rivals.where(),
 });
 

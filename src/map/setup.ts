@@ -1,7 +1,7 @@
 // A map career's opening state (docs/map-career-rules.md, B3 to B6): the career's own opening state with the map
 // added last. Every company has its HQ in its home city and the Incumbent its branches; the Incumbent's starting
 // users are spread over the tiles it reaches (ruling 7); each company sees 4 hexes round its offices and has its reach
-// in view. No year is open yet: no orders, no movers, and every year book empty.
+// in view. No year is open yet: no orders, no movers, every year book empty, and no valuation closed (0 for every company).
 
 import { MAP_CAREER } from "../config";
 import type { MapCareerConfig } from "../config";
@@ -70,6 +70,7 @@ export const buildMapState = (
     open: false,
     generated: layout.generated,
     books: game.companies.map(emptyBook),
+    lastValuation: zeros.slice(),
   };
   const map: MapState = {
     ...placed,

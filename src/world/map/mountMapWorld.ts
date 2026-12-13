@@ -9,7 +9,7 @@
  */
 import { createStore, type StoreApi } from "zustand/vanilla";
 import { holdWorld, releaseWorld, takeOverWorld } from "../core/oneWorld";
-import type { InteractableHit, InteractableTarget, MapScene, MapWorldHandle } from "../types";
+import type { InteractableHit, InteractableTarget, MapChange, MapScene, MapWorldHandle } from "../types";
 import { targetKey } from "../targets";
 import { detectQuality, hasFinePointer, prefersReducedMotion } from "../ui/environment";
 import type { StageSize, StageStatus } from "../ui/stage";
@@ -18,6 +18,12 @@ import { createMapWorld, WorldUnsupportedError } from "./MapWorld";
 /** Where the maps come from: the one being shown now, and word of each change. `subscribe` returns its undoing. */
 export interface MapSceneSource {
   get(): MapScene;
+  /**
+   * What moved between the map shown before and the one `get` gives now, handed over once: a second call, or a map
+   * that came with none, gives undefined. The world gets it only for another map of the same run; the first map of a
+   * world, and another run's, are drawn as they stand.
+   */
+  change?(): MapChange | undefined;
   subscribe(listener: () => void): () => void;
 }
 
@@ -169,10 +175,13 @@ export const mountMapWorld = (canvas: HTMLCanvasElement, viewport: HTMLElement, 
       const scene = source.get();
       // Word of a change with the very same map is no change.
       if (scene === shown) return;
+      const change = source.change?.();
       // Another map: whatever was selected belonged to the old one.
       if (shown !== null && shown.runId !== scene.runId) stage.select(null);
+      const moves = shown !== null && shown.runId === scene.runId && change !== undefined;
       shown = scene;
-      handle.setMap(scene);
+      if (moves) handle.setMap(scene, change);
+      else handle.setMap(scene);
     };
     show();
     undo.push(

@@ -3,9 +3,11 @@ import type { GameState, RulesConfig } from "../../engine/types";
 import type { CareerRecord } from "../../state/careerRecord";
 import { useGame } from "../../state/useGame";
 import { careerEndView } from "../careerEnd";
+import type { CareerStanding } from "../careerEnd";
 import { timelineView } from "../careerTimeline";
 import { Timeline } from "../components/Timeline";
 import { count, money, percent } from "../format";
+import { outWords } from "../outWords";
 import { BUTTON, HINT, LABEL, PRIMARY, TONE } from "../styles";
 import { endView } from "../viewModel";
 import { wordsFor } from "../words";
@@ -33,7 +35,7 @@ export const EndView = ({ game, seed, record, config, hasReport, onReport, onNew
   if (view === null) return null;
 
   const won = career?.won ?? view.won;
-  const standings = career?.standings ?? view.standings.map((standing) => ({ ...standing, publicSince: null }));
+  const standings: readonly CareerStanding[] = career?.standings ?? view.standings.map((standing) => ({ ...standing, publicSince: null }));
 
   return (
     <main className={`mx-auto flex min-h-[100dvh] w-full ${career !== null ? "max-w-4xl" : "max-w-2xl"} flex-col justify-center gap-3 px-3 py-6`}>
@@ -61,7 +63,7 @@ export const EndView = ({ game, seed, record, config, hasReport, onReport, onNew
               </div>
               <p className={`${HINT} mt-0.5 tabular-nums`}>
                 {standing.out !== null
-                  ? `${standing.out.reason === "bankrupt" ? "Bankrupt" : "Founder fired"} in ${words.when(standing.out.turn)} with ${count(standing.users)} users.`
+                  ? `${outWords(standing.out.reason, standing.boughtBy).title} in ${words.when(standing.out.turn)} with ${count(standing.users)} users.`
                   : `${count(standing.users)} users, worth ${money(standing.valuation)}. Founder owns ${percent(standing.equity)}: a stake of ${money(standing.stake)}.`}
               </p>
             </li>
@@ -74,7 +76,7 @@ export const EndView = ({ game, seed, record, config, hasReport, onReport, onNew
             <ul className={`${HINT} mt-2 space-y-0.5`}>
               {career.gone.map((company) => (
                 <li key={`${company.name}-${company.outYear}`}>
-                  {`${company.name}, founded ${company.foundedYear}: ${company.reason === "bankrupt" ? "went bankrupt" : "founder fired"} in ${company.outYear}.`}
+                  {`${company.name}, founded ${company.foundedYear}: ${outWords(company.reason, company.buyer).past} in ${company.outYear}.`}
                 </li>
               ))}
             </ul>

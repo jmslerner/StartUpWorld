@@ -17,7 +17,7 @@ export type CpuKind = "blitzscaler" | "bootstrapper" | "incumbent";
 
 export type PriceTier = "budget" | "standard" | "premium";
 export type Department = "product" | "growth" | "recruiting";
-export type OutReason = "bankrupt" | "fired";
+export type OutReason = "bankrupt" | "fired" | "acquired";
 export type EndingKind = "ipo" | "lastStanding" | "turnLimit" | "wipeout";
 
 export const DEPARTMENTS: readonly Department[] = ["product", "growth", "recruiting"];

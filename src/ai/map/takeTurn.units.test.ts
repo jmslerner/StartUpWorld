@@ -132,6 +132,7 @@ describe("a bot's turn with dev teams", () => {
         scout: 5,
         openOffice: 5,
         campaign: 5,
+        buyout: 5,
         closeOffice: 5,
         settings: 6,
         endTurn: 7,

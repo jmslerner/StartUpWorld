@@ -4,7 +4,7 @@
  * through. Types only, taken from the world's other type files. Re-exported by ../types.
  */
 
-import type { Vec3Like } from "./geometry";
+import type { Vec2, Vec3Like } from "./geometry";
 import type { ScreenPoint } from "./handle";
 import type { InteractableTarget } from "./interaction";
 import type { MarketSeatState } from "./market";
@@ -72,6 +72,36 @@ export interface MapScene {
   readonly companies: readonly MapCompany[];
 }
 
+/** A walk the player watched, both ends in its view: a rival's van glides from one tile to the other. */
+export interface MapGlide {
+  readonly seat: number;
+  readonly from: number;
+  readonly to: number;
+}
+
+/** A city's tile to mark for a moment: a rival opened an office in a city the player has seen, or ran a campaign there. */
+export interface MapPulse {
+  readonly tile: number;
+  readonly kind: "office" | "campaign";
+}
+
+/**
+ * What the map may show moving from one scene to the next, built outside the world from what the player's view shows
+ * (src/scene/mapChange.ts). It is plain data and never stored: the scene alone is the truth, drawn in full first.
+ */
+export interface MapChange {
+  readonly glides: readonly MapGlide[];
+  readonly pulses: readonly MapPulse[];
+}
+
+/** What is moving on the map now. */
+export interface MapMotion {
+  /** Something is on the move: the world draws every frame until it ends. */
+  readonly active: boolean;
+  /** Per van, in the scene's order, how far its drawn place is from its mark's, on the ground; null while no van is away. */
+  readonly shifts: readonly Vec2[] | null;
+}
+
 /** Where each city shown is drawn on the canvas, for the labels over them: the point over its piece, in CSS px. */
 export interface MapScreenMarks {
   readonly cities: readonly { readonly id: number; readonly at: ScreenPoint }[];
@@ -95,8 +125,16 @@ export interface MapWorldStats {
 
 /** The map's own world, as the view drives it. */
 export interface MapWorldHandle {
-  /** Draw this map. The same object again changes nothing; another run or size is framed whole, at once. */
-  setMap(scene: MapScene): void;
+  /**
+   * Draw this map. The same object again changes nothing; another run or size is framed whole, at once. With a change,
+   * of the map shown to this one, the pieces it names move to their places in a fraction of a second; without, or under
+   * reduced motion, the map is drawn as it stands.
+   */
+  setMap(scene: MapScene, change?: MapChange): void;
+  /** End whatever is moving at once: the map as the last scene gave it, drawn at rest. */
+  snap?(): void;
+  /** What is moving now. */
+  motion?(): MapMotion;
   /** Canvas CSS size changed. */
   resize(width: number, height: number): void;
   /** Highlight a target as selected (null clears). */
@@ -105,10 +143,26 @@ export interface MapWorldHandle {
   project(target: InteractableTarget): ScreenPoint | null;
   /** Where a world point is drawn, in canvas CSS px, with the camera as it stands; null once disposed. */
   projectPoint(point: Vec3Like): ScreenPoint | null;
+  /**
+   * The tile the map draws at a canvas point (CSS px from its corner), as hovering would name it; null off the canvas,
+   * with no map, and once disposed. Reads the picture only: it moves no camera and asks for no frame.
+   */
+  tileAt(screen: ScreenPoint): number | null;
   /** Where each city shown is drawn, those on the canvas only; null before a map. */
   mapMarks(): MapScreenMarks | null;
   /** Back to the whole map. */
   resetCamera(): void;
+  /**
+   * Bring a tile into view: where its footing is drawn off the canvas, or within 48 CSS px of its edge, the camera
+   * glides to it at the zoom it has; otherwise nothing moves. A tile the map lacks, or no map: nothing.
+   */
+  showTile(tile: number): void;
+  /**
+   * Draw these tiles as a walk's path, in the path's colour through the tiles' own colours (no mesh, no draw call); the
+   * last path's tiles go back to their own. Null or none clears it. It is kept as the map changes within a run and ends
+   * with another map; a tile not explored yet stays as the fog draws it. Asks for a frame only when the path changed.
+   */
+  setPath(tiles: readonly number[] | null): void;
   /** Pause/resume the render loop (tab hidden, canvas off-screen). */
   setPaused(paused: boolean): void;
   stats(): MapWorldStats;

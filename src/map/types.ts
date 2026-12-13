@@ -68,6 +68,10 @@ export interface MapState {
   readonly open: boolean; // true from startYear until endYear
   readonly generated: Generated;
   readonly books: readonly YearBook[]; // by company id
+  // By company id: the valuation each company closed last year at (after the exit step, so a rescue's new valuation
+  // counts); 0 for a company that has closed no year, for one that went out, and for a newcomer. What a buyout's price
+  // and its weakness are read from (docs/map-career-rules.md, B11).
+  readonly lastValuation: readonly number[];
 }
 export interface MapCareerState extends GameState {
   readonly map: MapState;
@@ -92,17 +96,40 @@ export type MapAction =
   | { readonly kind: "hireUnit"; readonly unitKind: UnitKind; readonly cityId: number }
   | { readonly kind: "moveUnit"; readonly unit: number; readonly tile: TileIndex }
   | { readonly kind: "disbandUnit"; readonly unit: number }
-  | { readonly kind: "endTurn" }; // Phase 5 adds buyout, choose and research
+  | { readonly kind: "buyout"; readonly targetId: CompanyId } // a bid for a rival: an order (B11)
+  | { readonly kind: "endTurn" }; // Phase 5 adds choose and research
 
 /** A settings action without its kind: what a company keeps from one year to the next. */
 export type MapSettings = Omit<Extract<MapAction, { readonly kind: "settings" }>, "kind">;
 
+/** Why a board's chance to agree to a buyout moves (docs/map-career-rules.md, B11); each has its own change in `map.buyout.reasons`. */
+export type BuyoutReason = "runway" | "rescued" | "hype" | "bootstrapper" | "public";
+
+/** A deal agreed in the year: who buys whom, and the price in whole dollars. */
+export interface BuyoutDeal {
+  readonly buyerId: CompanyId;
+  readonly targetId: CompanyId;
+  readonly price: number;
+}
+
+/** A deal as the year closed it, in the log. */
+export interface BuyoutClosed extends BuyoutDeal {
+  readonly taken: boolean; // false: the buyer was out as the year closed, and took nothing
+  readonly users: number; // moved to the buyer, tile by tile
+  readonly people: number; // joined the buyer
+  readonly freed: number; // found no room, and joined the shared pool
+  readonly cash: number; // moved to the buyer; 0 when the target had none
+  readonly offices: readonly number[]; // the cities where the buyer gained a branch, ascending
+  readonly teams: number; // dev teams that joined the buyer
+}
+
 // One per thing that happened, for the screens and the log. Kinds: settings, raised, listed, scouted, officeOpened,
-// officeClosed, campaign, poachWon, poachLost, unitHired, unitMoved, unitDisbanded, turnEnded (Phase 5 adds its own).
-// Fields beside `kind` and `companyId`: raised: percent, valuation, amount · listed: valuation, amount · scouted:
-// tile, revealed · officeOpened: cityId, cost · officeClosed: cityId · campaign: cityId, cost · poachWon and
-// poachLost: targetId, chance, cost · unitHired: unit (the team's number), unitKind, cityId, cost · unitMoved: unit,
-// from and to (tiles), moves (what the walk cost) · unitDisbanded: unit, tile (where it stood).
+// officeClosed, campaign, poachWon, poachLost, unitHired, unitMoved, unitDisbanded, buyoutWon, buyoutLost, turnEnded
+// (Phase 5 adds its own). Fields beside `kind` and `companyId`: raised: percent, valuation, amount · listed: valuation,
+// amount · scouted: tile, revealed · officeOpened: cityId, cost · officeClosed: cityId · campaign: cityId, cost · poachWon
+// and poachLost: targetId, chance, cost · unitHired: unit (the team's number), unitKind, cityId, cost · unitMoved: unit,
+// from and to (tiles), moves (what the walk cost) · unitDisbanded: unit, tile (where it stood) · buyoutWon and
+// buyoutLost: targetId, price (in whole dollars), chance (the board's, when it answered).
 export type MapEvent = { readonly kind: string; readonly companyId: CompanyId } & Readonly<Record<string, unknown>>;
 export interface MapStep {
   readonly state: MapCareerState;
@@ -126,7 +153,7 @@ export interface YearBook {
 
 // The map's part of the year's log: each company's actions and their events, users won and lost per city by company,
 // unserved users, private hires, rent and compute by company, the generator's spread in year 1, and the dev teams'
-// work and money in a year with teams (ruling 40).
+// work and money in a year with teams (ruling 40), with the users their presence won when a team has presence (ruling 43).
 // A tile's city, for `wonByCity` and `lostByCity`, is the nearest city within `demand.radius`, the lower id on a tie.
 export interface MapLog {
   readonly actions: readonly (readonly MapAction[])[]; // by company id
@@ -139,10 +166,19 @@ export interface MapLog {
   readonly compute: readonly number[]; // by company id
   readonly orders: readonly number[]; // by company id: office and campaign costs paid this turn
   readonly generated?: Generated; // in turn 1's log only
+  // The deals the year closed, in the order accepted; only in a year with one.
+  readonly buyouts?: readonly BuyoutClosed[];
   // The dev teams' year, each list by company id: the Product work a company's teams added, the upkeep of the teams it
   // held as the year ended, and the prices of those it hired. 0 for a company with no desk. Only in the log of a year
-  // in which a company held a team as the year closed or hired one.
-  readonly units?: { readonly work: readonly number[]; readonly upkeep: readonly number[]; readonly hired: readonly number[] };
+  // in which a company held a team as the year closed or hired one. `won`, only with `reach.teamPresence` above 0: the
+  // users each company's teams won this year, on each tile the users it won there x its teams' part of its presence
+  // there, summed and rounded once (ruling 43); 0 for a company with no team, or not launched.
+  readonly units?: {
+    readonly work: readonly number[];
+    readonly upkeep: readonly number[];
+    readonly hired: readonly number[];
+    readonly won?: readonly number[];
+  };
 }
 export interface MapYearLog {
   readonly career: TurnLog;

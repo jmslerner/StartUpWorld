@@ -7,7 +7,7 @@
 
 import type { BaselineConfig, CareerSimConfig, CareerTargets, CpuConfig, SimConfig } from "./ai/types";
 import type { CareerRules, CpuKind, EraConfig, Overlay, RulesConfig } from "./engine/types";
-import type { CityType } from "./map/types";
+import type { BuyoutReason, CityType } from "./map/types";
 
 const K = 1_000;
 const M = 1_000_000;
@@ -1421,6 +1421,21 @@ export interface UnitRules {
   readonly devTeam: DevTeamRules;
 }
 
+/** The buyouts' numbers (docs/map-career-rules.md, B11 and rulings 45 to 52). */
+export interface BuyoutRules {
+  readonly perYear: number; // bids a company may make a year; 0: no buyouts in the game
+  readonly weakRatio: number; // weakened: worth at most this share of the buyer
+  readonly weakRunway: number; // weakened: runway (ruling 24, no order) under this many years
+  readonly premium: number; // the price: last year's closing valuation × this
+  readonly floorSalaryYears: number; // the price is never under this × the target's head count × the salary
+  readonly base: number; // the chance before its reasons
+  readonly min: number;
+  readonly max: number;
+  readonly reasons: Readonly<Record<BuyoutReason, number>>; // what each reason adds to the chance
+  readonly botYears: number; // a bot values a target's users at this many years of revenue
+  readonly botBidAt: number; // a bot bids only at this chance or more
+}
+
 /** Every number of the map career's own rules. */
 export interface MapRules {
   readonly grid: { readonly width: number; readonly height: number; readonly waterShare: number;
@@ -1435,12 +1450,17 @@ export interface MapRules {
   readonly fog: { readonly startRadius: number; readonly scoutRange: number; readonly scoutRadius: number };
   /** The player's choice of home: the cities offered lie within `radius` of the generator's, at most `most`; the view reaches `viewRadius` round each. */
   readonly homeChoice: { readonly radius: number; readonly most: number; readonly viewRadius: number };
-  readonly reach: { readonly hqRadius: number; readonly branchRadius: number; readonly presenceFalloff: number };
+  readonly reach: { readonly hqRadius: number; readonly branchRadius: number; readonly presenceFalloff: number;
+    /** A dev team's presence on its own tile; 0: a team gives none. */
+    readonly teamPresence: number;
+    /** How many hexes out it reaches, falling by `presenceFalloff` a hex; a whole number, at most `units.sight`. */
+    readonly teamRadius: number };
   readonly offices: { readonly expansionRange: number; readonly openSalaryYears: number; readonly openGrowth: number;
     readonly rentSalaryYears: number; readonly staff: number };
   readonly orders: { readonly base: number; readonly perBranch: number; readonly max: number };
   readonly campaign: { readonly salaryYears: number; readonly pull: number };
   readonly units: UnitRules;
+  readonly buyout: BuyoutRules;
   readonly market: { readonly newUsersScale: number };
   readonly compute: { readonly firstYear: number; readonly shareByEra: Readonly<Record<string, number>> };
   readonly cpu: { readonly rentYears: number; readonly favour: number;
@@ -1450,6 +1470,8 @@ export interface MapRules {
     readonly scoutBelowCities: number;
     /** A rival disbands its dev teams while its runway with no order is under this many years (ruling 37). */
     readonly teamDisbandRunway: number;
+    /** What a bot's unit step gives the share of the year's new users a team would win, beside its Product work; 0: work alone. */
+    readonly teamGround: number;
     readonly personalities: Readonly<Record<CpuKind, MapCpuPersonality>> };
   readonly baseline: { readonly minRunway: number; readonly minWorkers: number; readonly scouts: boolean;
     readonly campaigns: boolean; readonly poaches: boolean; readonly buys: boolean;
@@ -1493,7 +1515,7 @@ export const MAP_CAREER: MapCareerConfig = {
     },
     fog: { startRadius: 4, scoutRange: 8, scoutRadius: 3 },
     homeChoice: { radius: 8, most: 4, viewRadius: 3 },
-    reach: { hqRadius: 3, branchRadius: 2, presenceFalloff: 0.7 },
+    reach: { hqRadius: 3, branchRadius: 2, presenceFalloff: 0.7, teamPresence: 0.5, teamRadius: 1 },
     offices: { expansionRange: 10, openSalaryYears: 3, openGrowth: 0.5, rentSalaryYears: 0.5, staff: 1 },
     orders: { base: 3, perBranch: 1, max: 8 },
     campaign: { salaryYears: 2, pull: 1.5 },
@@ -1511,6 +1533,19 @@ export const MAP_CAREER: MapCareerConfig = {
         crowding: [1, 0.75, 0.6, 0.5],
       },
     },
+    buyout: {
+      perYear: 1, // MAP_DESIGN holds 0, which switches buyouts off
+      weakRatio: 0.5,
+      weakRunway: 1,
+      premium: 1.3,
+      floorSalaryYears: 1,
+      base: 0.5,
+      min: 0.1,
+      max: 0.9,
+      reasons: { runway: 0.3, rescued: 0.2, hype: 0.1, bootstrapper: -0.3, public: -0.2 },
+      botYears: 3,
+      botBidAt: 0.5,
+    },
     market: { newUsersScale: 2.75 },
     compute: { firstYear: 2022, shareByEra: { "winter-ai": 0.2, agents: 0.35, ambient: 0.25 } },
     cpu: {
@@ -1519,6 +1554,7 @@ export const MAP_CAREER: MapCareerConfig = {
       campaignGain: 0.5,
       scoutBelowCities: 2,
       teamDisbandRunway: 0.5,
+      teamGround: 25,
       personalities: {
         blitzscaler: { expandWeight: 1.5, minRunway: 1, maxBranches: 13, campaignWeight: 0.5, buys: false, favours: ["consumerMetro"], maxTeams: 2 },
         bootstrapper: { expandWeight: 0.3, minRunway: 3, maxBranches: 13, campaignWeight: 0.5, buys: false, favours: ["universityTown", "powerTown"], maxTeams: 2 },

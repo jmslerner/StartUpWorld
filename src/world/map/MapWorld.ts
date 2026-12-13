@@ -17,6 +17,8 @@ import { SystemRunner } from "../core/SystemRunner";
 import { Interaction } from "../interaction/Interaction";
 import type {
   InteractableTarget,
+  MapChange,
+  MapMotion,
   MapScene,
   MapScreenMarks,
   MapWorldHandle,
@@ -30,9 +32,12 @@ import type {
 } from "../types";
 import { detectQuality, prefersReducedMotion } from "../ui/environment";
 import { HexMapSystem } from "./HexMapSystem";
-import { MAP_FRAME_FILL, MAP_PAN_MARGIN, mapFrame, type MapLayout } from "./mapLayout";
+import { MAP_FRAME_FILL, MAP_PAN_MARGIN, MAP_ZOOM_MAX, mapFrame, type MapLayout } from "./mapLayout";
 
 export { WorldUnsupportedError } from "../core/GpuLifetime";
+
+/** showTile leaves the camera alone while the tile's footing is drawn at least this far inside the canvas, in CSS px. */
+const SHOW_TILE_MARGIN = 48;
 
 /** The render loop's layout before any map: one object for good, so the first map is a new layout to it. */
 const NO_MAP: object = Object.freeze({});
@@ -71,8 +76,9 @@ class MapWorld {
     this.gpu = new GpuLifetime(canvas, quality);
     const { renderer } = this.gpu;
     const { scene, map } = this;
+    map.setReducedMotion(reducedMotion);
 
-    this.rig = new CameraRig({ reducedMotion });
+    this.rig = new CameraRig({ reducedMotion, zoomMax: MAP_ZOOM_MAX });
     this.lighting = new Lighting({ scene, quality, reducedMotion });
     this.interaction = new Interaction({ canvas, scene, rig: this.rig, callbacks, reducedMotion });
     this.interaction.setGroundPicker({
@@ -113,13 +119,18 @@ class MapWorld {
     this.loop.applySize(canvas.clientWidth || canvas.width, canvas.clientHeight || canvas.height);
 
     this.handle = {
-      setMap: (next) => this.setMap(next),
+      setMap: (next, change) => this.setMap(next, change),
+      snap: () => this.snap(),
+      motion: () => this.motion(),
       resize: (width, height) => this.resize(width, height),
       setSelected: (target) => this.setSelected(target),
       project: (target) => this.project(target),
       projectPoint: (point) => this.projectPoint(point),
+      tileAt: (screen) => this.tileAt(screen),
       mapMarks: () => this.mapMarks(),
       resetCamera: () => this.resetCamera(),
+      showTile: (tile) => this.showTile(tile),
+      setPath: (tiles) => this.setPath(tiles),
       setPaused: (paused) => this.setPaused(paused),
       stats: () => this.stats(),
       loseContext: () => this.loseContext(),
@@ -132,9 +143,9 @@ class MapWorld {
 
   // ── MapWorldHandle ────────────────────────────────────────────────────────
 
-  private setMap(scene: MapScene): void {
+  private setMap(scene: MapScene, change?: MapChange): void {
     if (this.disposed) return;
-    this.map.show(scene);
+    this.map.show(scene, change);
     const layout = this.map.layout();
     if (layout !== null && layout !== this.framed) {
       // Another map: framed whole, at once. Bounds first, so the framing's target is clamped against them; the
@@ -150,6 +161,17 @@ class MapWorld {
     // seed's map of the same size): asked again on the next frame, so its word and ring are the new map's.
     this.interaction.refreshHover();
     this.loop.wake();
+  }
+
+  /** Whatever moves ends at once, and the map is drawn at rest. */
+  private snap(): void {
+    if (this.disposed) return;
+    this.map.snap();
+    this.loop.wake();
+  }
+
+  private motion(): MapMotion {
+    return this.disposed ? { active: false, shifts: null } : { active: this.map.busy(), shifts: this.map.vanShifts() };
   }
 
   private resize(width: number, height: number): void {
@@ -172,6 +194,15 @@ class MapWorld {
     return this.disposed ? null : this.rig.project(point);
   }
 
+  /** The tile drawn at a canvas point, found as a hover finds it; null off the canvas, with no map, or once disposed. */
+  private tileAt(screen: ScreenPoint): number | null {
+    if (this.disposed) return null;
+    const { width, height } = this.rig.viewport;
+    if (!(screen.x >= 0 && screen.y >= 0 && screen.x <= width && screen.y <= height)) return null;
+    const hit = this.map.hitAt(this.rig.screenToGround(screen, this.groundPoint));
+    return hit !== null && hit.target.kind === "tile" ? hit.target.tile : null;
+  }
+
   /** The cities' label points projected with the camera as it stands now, those on the canvas only; null before a map. */
   private mapMarks(): MapScreenMarks | null {
     if (this.disposed) return null;
@@ -190,6 +221,27 @@ class MapWorld {
     if (this.disposed) return;
     this.rig.reset();
     this.loop.wake();
+  }
+
+  /**
+   * A tile brought into view: the camera glides to it, its zoom kept, only when the tile's footing is drawn off the
+   * canvas or within SHOW_TILE_MARGIN of its edge. A tile the map lacks, or no map yet: nothing.
+   */
+  private showTile(tile: number): void {
+    if (this.disposed) return;
+    const hit = this.map.locate({ kind: "tile", tile });
+    if (hit === null) return;
+    const at = this.rig.project(hit.at);
+    const { width, height } = this.rig.viewport;
+    const inside = at.x >= SHOW_TILE_MARGIN && at.x <= width - SHOW_TILE_MARGIN && at.y >= SHOW_TILE_MARGIN && at.y <= height - SHOW_TILE_MARGIN;
+    if (inside) return;
+    this.rig.focus({ x: hit.at.x, z: hit.at.z });
+    this.loop.wake();
+  }
+
+  private setPath(tiles: readonly number[] | null): void {
+    if (this.disposed) return;
+    if (this.map.setPath(tiles)) this.loop.wake();
   }
 
   private setPaused(paused: boolean): void {

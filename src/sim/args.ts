@@ -1,6 +1,11 @@
 // What `npm run sim` was asked to do. Anything it does not understand is an error: a mistyped
 // argument that is quietly ignored gives a report for a run nobody asked for.
 
+import { MAP_PILOT_NAMES } from "./mapPilots";
+
+/** The name of a map pilot as `pilot=` takes it: a key of the names the report gives the pilots. */
+export type MapPilotKey = keyof typeof MAP_PILOT_NAMES;
+
 export interface SimArgs {
   /** Games to play; null = the config's own batch size. */
   readonly games: number | null;
@@ -14,9 +19,11 @@ export interface SimArgs {
   readonly mode?: "career" | "map";
   /** pilots=0: the baseline bot's batch alone, without the map's pilots. Present only when given, and only for mode=map. */
   readonly pilots?: boolean;
+  /** pilot=<name>: the baseline bot's batch and that one pilot's, for the trials of a target one pilot decides. Present only when given, and only for mode=map. */
+  readonly pilot?: MapPilotKey;
 }
 
-export const USAGE = "Usage: npm run sim -- [mode=race|mode=career|mode=map] [games=1000] [seed=1] [set=path=value ...] [strict=1] [pilots=0]";
+export const USAGE = "Usage: npm run sim -- [mode=race|mode=career|mode=map] [games=1000] [seed=1] [set=path=value ...] [strict=1] [pilots=0] [pilot=name]";
 
 const YES = ["1", "true", "yes"];
 const NO = ["0", "false", "no"];
@@ -33,6 +40,7 @@ export const parseSimArgs = (argv: readonly string[]): SimArgs => {
   let strict = false;
   let mode: "career" | "map" | null = null;
   let pilots: boolean | null = null;
+  let pilot: MapPilotKey | null = null;
   const overrides: Record<string, number | string> = {};
 
   for (const arg of argv) {
@@ -52,6 +60,11 @@ export const parseSimArgs = (argv: readonly string[]): SimArgs => {
     } else if (key === "pilots") {
       if (value === null || (!YES.includes(value) && !NO.includes(value))) throw new Error(`pilots=${value ?? ""} is neither yes nor no: use pilots=1 or pilots=0`);
       pilots = YES.includes(value);
+    } else if (key === "pilot") {
+      const keys = Object.keys(MAP_PILOT_NAMES) as MapPilotKey[];
+      const named = keys.find((each) => each === value);
+      if (named === undefined) throw new Error(`pilot=${value ?? ""} is not a pilot: use one of ${keys.join(", ")}`);
+      pilot = named;
     } else if (key === "set" && value !== null) {
       const at = value.indexOf("=");
       const path = at === -1 ? "" : value.slice(0, at);
@@ -63,6 +76,9 @@ export const parseSimArgs = (argv: readonly string[]): SimArgs => {
     }
   }
   if (pilots !== null && mode !== "map") throw new Error("pilots= is for mode=map");
+  if (pilot !== null && mode !== "map") throw new Error("pilot= is for mode=map");
+  if (pilot !== null && pilots !== null) throw new Error("pilot= names the one pilot to play: leave pilots= out");
   const named = mode === null ? { games, seed, strict, overrides } : { games, seed, strict, overrides, mode };
-  return pilots === null ? named : { ...named, pilots };
+  const withPilots = pilots === null ? named : { ...named, pilots };
+  return pilot === null ? withPilots : { ...withPilots, pilot };
 };

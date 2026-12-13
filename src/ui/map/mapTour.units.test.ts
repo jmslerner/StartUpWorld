@@ -7,7 +7,7 @@ import { mapTourSteps } from "./mapTour";
 /** The game's config with dev teams on (`max` at most) or, at 0, off. */
 const teams = (max: number): MapCareerConfig => withMap({ units: { cap: { base: 1, perBranch: 1, max } } }, MAP_CAREER);
 
-const SENTENCE = " A dev team, hired with an order where you have an office, walks the map and builds your product faster.";
+const SENTENCE = " A dev team, hired with an order where you have an office, walks the map, builds your product faster and wins you users where it stands.";
 
 const officeText = (config: MapCareerConfig): string => mapTourSteps(config).find((step) => step.id === "office")?.text ?? "";
 
